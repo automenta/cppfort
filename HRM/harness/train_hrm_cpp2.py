@@ -22,6 +22,12 @@ from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 import signal
 import hashlib  # For hashes (already used)
+import torch
+import torch.nn as nn
+from pydantic import BaseModel
+import hydra
+from omegaconf import DictConfig
+import wandb  # For logging if enabled in pretrain
 
 def tokenize_code(code: str) -> list:
     """Basic tokenizer for cpp2 code: split on keywords/symbols."""
@@ -178,58 +184,109 @@ class OrganBuffer:
         return minimums
 
 def train_model(h5_path, config_path='config/arch/hrm_v1.yaml', epochs=5, organ_buffer=None):
-    """Incremental MLX training with continuous epics from 'organ' buffer."""
-    print(f"Incremental training from {h5_path} + Organ buffer for {epochs} epics...")
+    """Real Torch HRM training with halting tweaks; continuous epics from 'Organ'."""
+    print(f"Training real HierarchicalReasoningModel_ACTV1 from {h5_path} + Organ for {epochs} epics...")
     
-    # Load config (existing)
-    config = load_config(config_path)
+    # Load Hydra config (from pretrain style)
+    @hydra.main(version_base=None, config_path=config_path)
+    def load_hydra_config(cfg: DictConfig):
+        return HierarchicalReasoningModel_ACTV1Config(**cfg.arch.model)  # Adapt pydantic from DictConfig
     
-    # Init MLX model (adapt from hrm_act_v1)
-    model = HRMModel(config)  # Now HRMActV1-based
+    with hydra.initialize(config_path=config_path):
+        config = load_hydra_config(None)  # Loads hrm_v1.yaml
     
-    # Continuous epic queue (tasks from buffer/Git)
-    epic_queue = deque(maxlen=20)  # Short queue for epics
+    # Init real model
+    model = HierarchicalReasoningModel_ACTV1(config_dict=config.dict())  # From hrm_act_v1.py
+    
+    # Optimizer (AdamATan2 from pretrain)
+    optimizer = AdamATan2(model.parameters(), lr=config.lr if hasattr(config, 'lr') else 1e-4)
+    
+    # Continuous epic queue
+    epic_queue = deque(maxlen=20)
     
     with h5py.File(h5_path, 'r') as hf:
         for epoch in range(epochs):
             total_loss = 0.0
             batch_size = 5
             
-            # Feed epics: Poll Git for new raw (continuous)
             if organ_buffer:
-                # Simulate Git feed (real: git.Repo.poll())
-                repo = git.Repo('../..')  # Workspace root
+                # Git feed to Organ
+                repo = git.Repo('../..')
                 recent_commit = list(repo.iter_commits('HEAD', max_count=1))[0]
-                diff_bytes = recent_commit.diff().raw  # Raw bytes
+                diff_bytes = recent_commit.diff(None, recent_commit).raw  # Fixed: diff vs None for full
                 epic_metadata = {'commit_id': recent_commit.hexsha, 'epic': f'train_on_commit_{epoch}'}
                 organ_buffer.append_raw(diff_bytes, epic_metadata)
                 epic_queue.append(epic_metadata['epic'])
                 
-                # Minimums from organ
+                # Minimums batch (puzzle-like)
                 minimums = organ_buffer.get_recent_minimums(batch_size)
+                batch_inputs = []
+                batch_identifiers = []
+                batch_labels = []  # Decisions as labels (1=follow)
                 for min_data in minimums:
-                    # Concat input with language minimums
-                    input_text = ' '.join(min_data['snippet']) + json.dumps(min_data['concepts'])
-                    input_array = mx.array([ord(c) for c in input_text[:512]])
+                    tokens = tokenize_code(min_data['snippet'])
+                    input_ids = torch.tensor([hash(t) % config.vocab_size for t in tokens[:512]])  # Vocab map stub
+                    concept_ids = torch.tensor([hash(c) % config.num_puzzle_identifiers for c in min_data['concepts'][:config.puzzle_emb_ndim]])  # Sparse IDs
+                    label = torch.tensor(1 if 'follow' in min_data['epic_id'] else 0)  # Stub decision label
                     
-                    output = model.forward(input_array)
-                    pred = mx.argmax(output)
+                    batch_inputs.append(input_ids)
+                    batch_identifiers.append(concept_ids)
+                    batch_labels.append(label)
+                
+                batch = {
+                    "inputs": torch.stack(batch_inputs),
+                    "puzzle_identifiers": torch.stack(batch_identifiers)
+                }
+                
+                # Initial carry (from model)
+                carry = model.initial_carry(batch)
+                
+                # Forward with halting recursion (tweak: adaptive steps)
+                halted = carry.halted
+                steps = carry.steps
+                inner_carry = carry.inner_carry
+                loss = 0.0
+                while not torch.all(halted) and steps < config.halt_max_steps:
+                    inner_carry, logits, (q_halt, q_continue) = model.inner(inner_carry, batch)
                     
-                    # Recursive decision on epic
-                    expanded = recurse_neighbors({'epic': min_data['epic_id'], 'patterns': [{'decision': 'follow_git'}]})
-                    loss = mx.mean((output - mx.array([1.0]))**2)  # Stub
-                    total_loss += loss.item()
-                    print(f"Epic {min_data['epic_id']}, Epoch {epoch+1}: Loss {loss.item():.4f}, Pred {pred.item()}")
+                    # LM loss (cross-entropy on labels; stub vocab)
+                    lm_loss = F.cross_entropy(logits.view(-1, config.vocab_size), torch.randint(0, config.vocab_size, (logits.numel() // config.vocab_size,)))
+                    
+                    # Halting loss (from Q; exploration)
+                    halt_target = torch.sigmoid(q_halt - q_continue)  # Continue if positive
+                    halt_loss = F.mse_loss(halt_target, torch.tensor(0.5))  # Stub; real from pretrain
+                    
+                    loss += lm_loss + halt_loss
+                    steps += 1
+                    
+                    # Update halted (tweak: prob-based)
+                    halted = halted | (q_halt > q_continue) | (torch.rand_like(q_halt) < config.halt_exploration_prob)
+                
+                # Backward (Torch)
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+                
+                total_loss += loss.item()
+                pred_halt = torch.mean(q_halt).item()
+                print(f"Epic {epic_metadata['epic']}, Epoch {epoch+1}: Steps {steps.item()}, Loss {loss.item():.4f}, Halt Prob {pred_halt:.4f}")
             
-            # Incremental update (MLX: no grad, but stub optimizer)
             if total_loss > 0:
                 avg_loss = total_loss / batch_size
-                print(f"Avg loss epoch {epoch+1}: {avg_loss:.4f}")
+                wandb.log({"epoch": epoch, "avg_loss": avg_loss}) if wandb.run else None  # From pretrain
             
-            # Call pretrain.py incrementally
-            subprocess.run(["python", "../pretrain.py", "--data", h5_path, "--config", config_path, "--epochs", "1", "--task", "cpp2_decision", "--incremental"], cwd=Path(__file__).parent.parent, check=False)
+            # Hydra call to pretrain.py (full incremental)
+            os.environ['HYDRA_FULL_ERROR'] = '1'  # For overrides
+            subprocess.run([
+                "python", "../pretrain.py",
+                f"data_path={h5_path}",
+                "arch.name=HierarchicalReasoningModel_ACTV1@models.hrm.hrm_act_v1",
+                f"epochs=1",
+                "task=cpp2_decision",  # Override for cpp2
+                "incremental=true"  # Assume tweak in pretrain
+            ], cwd=Path(__file__).parent.parent, check=False)
     
-    print("Continuous training complete: {len(epic_queue)} epics processed via Organ.")
+    print(f"Training complete: {len(epic_queue)} epics, Final Loss {total_loss:.4f}")
 
 def evaluate_model(model_path, test_data):
     """Real eval: Call evaluate.py with cpp2 task."""

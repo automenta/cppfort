@@ -1,7 +1,7 @@
 #!/bin/bash
 # Setup for HRM Harness v0.1-Alpha
 
-cd $(dirname $0)
+cd "$(dirname "$0")" || exit 1
 python -m venv venv_harness
 source venv_harness/bin/activate
 pip install -r requirements_harness.txt
