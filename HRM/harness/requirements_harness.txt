@@ -1,0 +1,9 @@
+networkx
+pydot==1.4.2
+sentence-transformers
+wikipedia-api
+h5py
+mlx
+gitpython  # For raw Git bytes/continuous feed
+bitarray  # For entropy bit extensions in Organ
+watchdog  # Optional: File watch for Git changes
