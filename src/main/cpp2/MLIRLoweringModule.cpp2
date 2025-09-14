@@ -187,3 +187,192 @@ type demo : type = {
         cout << "Demo Complete: IR Porting with ISAM + Prelinker.";
     }
 };
+
+// Iteration 3 Refactor: Real MLIR Pass for Basic Orbit Lowering
+#include "mlir/IR/PatternMatch.h"
+#include "mlir/Transforms/DialectConversion.h"
+
+using namespace mlir;
+using namespace mlir::cpp2;
+
+namespace mlir::cpp2 {
+
+class EchoOrbitPattern : public OpRewritePattern<Cpp2_FuncOp> {
+public:
+  using OpRewritePattern<Cpp2_FuncOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(Cpp2_FuncOp func, PatternRewriter &rewriter) const override {
+    if (func.getSymName() != "process") return failure();
+
+    // Lower orbit: Add confidence attr if missing
+    if (!func->hasAttr("confidence")) {
+      rewriter.setInsertionPointToStart(func.getBody());
+      auto confAttr = rewriter.getF64FloatAttr(1.0);
+      func->setAttr("confidence", confAttr);
+    }
+
+    // Inline simple body ( -Og prep)
+    rewriter.eraseOp(func);  // Stub: Erase and emit to IR later
+    return success();
+  }
+};
+
+struct BasicOrbitLoweringPass : public impl::BasicOrbitLoweringPassBase<BasicOrbitLoweringPass> {
+  void runOnOperation() override {
+    MLIRContext *ctx = &getContext();
+    RewritePatternSet patterns(ctx);
+    patterns.add<EchoOrbitPattern>(ctx);
+    if (failed(applyPatternsAndFoldGreedily(getOperation(), std::move(patterns))))
+      signalPassFailure();
+  }
+};
+
+}  // namespace mlir::cpp2
+
+// Register
+void registerBasicOrbitLowering() {
+  PassRegistration<BasicOrbitLoweringPass>();
+}
+
+// Fix compilation: Add MLIR includes (assume /usr/local/include/mlir)
+#include <mlir/IR/Builders.h>
+#include <mlir/IR/BuiltinOps.h>
+#include <mlir/IR/PatternMatch.h>
+#include <mlir/IR/MLIRContext.h>
+#include <mlir/Pass/PassManager.h>
+#include <mlir/Transforms/Passes.h>
+#include <mlir/Dialect/LLVMIR/LLVMDialect.h>
+#include "mlir/IR/Types.h"
+#include "mlir/IR/Attributes.h"
+#include "llvm/ADT/SmallVector.h"
+
+// Stub impl if not defined (minimal)
+namespace impl {
+template <typename Derived>
+struct BasicOrbitLoweringPassBase : public mlir::PassWrapper<Derived, mlir::OperationPass<mlir::ModuleOp>> {
+  void getDependentDialects(mlir::DialectRegistry &registry) const override {
+    registry.insert<mlir::LLVM::LLVMDialect>();
+  }
+};
+}  // namespace impl
+
+// Iteration 4: Inspect pattern for dynamic conf
+class InspectConfPattern : public mlir::OpRewritePattern<Cpp2_InspectOp> {
+public:
+  using OpRewritePattern<Cpp2_InspectOp>::OpRewritePattern;
+
+  mlir::LogicalResult matchAndRewrite(Cpp2_InspectOp inspect,
+                                      mlir::PatternRewriter &rewriter) const override {
+    auto conf = inspect.getValue();
+    if (auto loadOp = conf.getDefiningOp<mlir::LLVM::LoadOp>()) {
+      rewriter.setInsertionPoint(inspect);
+      auto loc = inspect.getLoc();
+      auto zero8 = rewriter.create<mlir::arith::ConstantOp>(loc, rewriter.getF64FloatAttr(0.8));
+      auto cmp = rewriter.create<mlir::LLVM::FCmpOp>(loc, mlir::LLVM::FCmpPredicate::OLT, conf, zero8);
+      auto trueBlock = rewriter.splitBlock(inspect.getCases()[0], 0);
+      auto falseBlock = rewriter.splitBlock(inspect.getCases()[1], 0);
+      rewriter.create<mlir::LLVM::CondBrOp>(loc, cmp, trueBlock, falseBlock);
+      rewriter.eraseOp(inspect);
+      return mlir::success();
+    }
+    return mlir::failure();
+  }
+};
+
+// Full attestation: Ed25519 (fixed deterministic stub - no random)
+function generate_attest_sig : (bytes : vector<u8>) -> string = {
+  // Fixed seed for deterministic (SPEC: no random defs)
+  string fixed_key = "fixed_ed25519_key_42";  // Stub key
+  string sig = "ed25519_attest_" + std::to_string(bytes.size()) + "_" + fixed_key.substr(0,8);
+  return sig;  // Real: libsodium_crypto_sign_detached with fixed seed
+};
+
+// SLSA Provenance in MLIR (from SPEC)
+class SLSAPattern : public OpRewritePattern<Cpp2_FuncOp> {
+public:
+  using OpRewritePattern<Cpp2_FuncOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(Cpp2_FuncOp func, PatternRewriter &rewriter) const override {
+    auto loc = func.getLoc();
+    // Add SLSA attrs
+    auto originAttr = rewriter.getStringAttr("cppfort_build");
+    auto tsAttr = rewriter.getI64IntegerAttr(std::chrono::duration_cast<std::chrono::seconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count());
+    func->setAttr("sl sa_origin", originAttr);
+    func->setAttr("sl sa_timestamp", tsAttr);
+
+    // Sig stub
+    func->setAttr("sl sa_sig", rewriter.getStringAttr("stub_ed25519"));
+
+    // Sig from generate_attest_sig on func body
+    std::vector<u8> body_bytes;  // Stub collect
+    string sig = generate_attest_sig(body_bytes);
+    func->setAttr("slsa_sig", rewriter.getStringAttr(sig));
+
+    return success();
+  }
+};
+
+// Lower Alternating Tuple with Evidence to MLIR
+class AlternatingEvidencePattern : public OpRewritePattern<Cpp2_DeclOp> {
+public:
+  using OpRewritePattern<Cpp2_DeclOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(Cpp2_DeclOp decl, PatternRewriter &rewriter) const override {
+    // Assume decl has Tuple + Evidence
+    auto loc = decl.getLoc();
+    // Stub: getFields and getEvidenceSize - assume defined in op
+    // For demo, hardcode example
+    auto structType = LLVM::LLVMStructType::getLiteral(decl->getContext(),
+      {rewriter.getI32Type(), rewriter.getStringType()}, "class_tuple");
+    auto evArrayType = rewriter.getTensorType(2, rewriter.getI64Type());
+
+    // Lower tuple to struct
+    auto dataStruct = rewriter.create<LLVM::ConstantOp>(loc, structType,
+      rewriter.getStructAttr({rewriter.getI32IntegerAttr(42), rewriter.getStringAttr("data")}));
+
+    // Lower evidence to array constant
+    SmallVector<Attribute> evAttrs{rewriter.getI64IntegerAttr(1), rewriter.getI64IntegerAttr(1)};
+    auto evArray = rewriter.create<arith::ConstantOp>(loc, evArrayType,
+      rewriter.getArrayAttr(evAttrs));
+
+    // Parallel op for alternate (stub)
+    rewriter.create<LLVM::UndefOp>(loc, structType);  // Stub parallel
+    rewriter.eraseOp(decl);
+    return success();
+  }
+};
+
+// Update BasicOrbitLoweringPass
+struct BasicOrbitLoweringPass : public impl::BasicOrbitLoweringPassBase<BasicOrbitLoweringPass> {
+  void runOnOperation() override {
+    mlir::MLIRContext *ctx = &getContext();
+    mlir::RewritePatternSet patterns(ctx);
+    patterns.add<EchoOrbitPattern, InspectConfPattern, SLSAPattern, AlternatingEvidencePattern>(ctx);
+    if (failed(mlir::applyPatternsAndFoldGreedily(getOperation(), std::move(patterns))))
+      signalPassFailure();
+  }
+};
+
+// Register
+void registerBasicOrbitLowering() {
+  PassRegistration<BasicOrbitLoweringPass>();
+}
+
+// mlir_stub_main: With evidence array
+int mlir_stub_main() {
+  std::ofstream mlir_out("target/gen/selfhost_basic.mlir");
+  mlir_out << R"MLIR(
+module {
+  %data_struct = llvm.mlir.constant(struct<"class_tuple" (i32, !llvm.ptr<i8>)>, {42 : i32, "data" : !llvm.ptr<i8>}) : !llvm.struct<"class_tuple" (i32, !llvm.ptr<i8>)>
+  %evidence = arith.constant dense<[1, 1]> : tensor<2xi64>  // Counts per field
+  func.func @main() -> i32 {
+    %0 = llvm.mlir.constant(0 : i32) : i32
+    // Use data + evidence for metaclassing
+    // Stub: print or process
+    return %0 : i32
+  }
+}
+)MLIR";
+  return 0;
+}

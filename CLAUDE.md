@@ -2,94 +2,77 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Build System
+## Project Structure
 
-This is a cppfront (cpp2) project using Ninja as the build system. The codebase appears to be an experimental C++ successor language implementation inspired by Herb Sutter's cppfront.
+Standard Maven/Gradle-style directory layout:
+- `src/main/cpp2/` - Production cpp2 source files
+- `src/main/resources/` - Headers, MLIR definitions, module interfaces
+- `src/test/cpp2/` - Test cpp2 source files
+- `src/test/resources/` - Test resources
+- `target/gen/` - Generated cpp files and build artifacts
+- `docs/` - Architecture documentation
 
-### Core Build Commands
+## Build Commands
 
 ```bash
-# Transpile cpp2 to cpp and build
+# Build default target
 ninja
 
-# Build specific targets (examples from build.ninja)
-ninja build/simple_test
-ninja build/mlir_demo
-ninja build/hrm_demo
+# Build all production executables
+ninja all
+
+# Build and run tests
+ninja tests
 
 # Clean build artifacts
-rm -rf build/
+ninja clean
+
+# Build specific target
+ninja <target_name>
 ```
 
-### Build Prerequisites
+## Architecture
 
-- **cppfront**: The cpp2 transpiler (expected at `../cppfront/cppfront` or in PATH)
-- **g++-13**: GCC 13+ with C++23 module support
-- **ninja**: Build system
+### Compilation Pipeline
+1. **cpp2 → cpp**: Transpilation via cppfront
+2. **cpp → object**: C++23 compilation with module support
+3. **object → executable**: Linking with pthread support
 
-## Architecture Overview
+### Core Systems
 
-### Source Organization
+**Orbit Parser**: Statistical parse tree navigation with Bayesian confidence tracking. Adjacency relationships drive coroutine fanout.
 
-The codebase consists of experimental cpp2 implementations exploring various advanced concepts:
+**Bridge System**: Stage transitions using deferred coroutine metadata in RowVec structures. Key-based injection for context propagation.
 
-1. **Content-Addressable Storage (CAS)**: Files prefixed with `cas_` implement a content-addressable storage system with IPFS-like capabilities
-2. **MLIR Integration**: Multiple files explore MLIR dialect generation and lowering from cpp2
-3. **Orbit System**: Parser and semantic analysis system with "orbit" concepts for token analysis
-4. **Stage System**: Progressive compilation stages (stage0, stage1, stage1k, stage3)
-5. **Test Suites**: Extensive cpp2 test cases from the cppfront project
+**CAS (Content-Addressable Storage)**: Hermetic compilation with content-addressed headers. Manifest-driven dependency resolution.
 
-### Key Components
+**MLIR Integration**: Dialect generation from cpp2, lowering passes to various targets.
 
-- **src/**: Contains all cpp2 source files, including:
-  - Parser orbit implementations for advanced parsing
-  - MLIR dialect and lowering experiments
-  - CAS (Content-Addressable Storage) implementations
-  - Various pure2 and mixed cpp1/cpp2 test cases
-- **include/**: Header files and MLIR dialect definitions
-- **modules/**: C++23 module implementations (`.cppm` files)
-- **tests/**: Test implementations including CAS tests
-- **build/**: Generated cpp files and build artifacts (created by ninja)
-
-### Build Process Flow
-
-1. cpp2 files are transpiled to cpp using cppfront
-2. C++23 modules are compiled with `-fmodules-ts`
-3. Final linking produces executables
+**Stage Progression**:
+- STAGE0: Basic parsing and tokenization
+- STAGE1: Enhanced parsing with metaclasses
+- STAGE2: MLIR lowering and optimization
+- STAGE3: Code generation and linking
+- STAGE4: Modal compilation and orbital dispatch
 
 ### Module System
 
-The project uses C++23 modules with hermetic builds:
-- Standard module (`std.gcm`) is compiled first
-- Module files use `.cppm` extension
-- Modules are compiled with `-fmodule-file` flags
+C++23 modules with hermetic builds:
+- Standard module compilation precedes all builds
+- Module interfaces use `.cppm` extension
+- Zero external dependencies enforced
 
-## Development Workflow
+## Development Notes
 
-When modifying cpp2 files:
-1. Edit the `.cpp2` source file
-2. Run `ninja` to transpile and compile
-3. Generated `.cpp` files appear in `build/`
-4. Executables are created in project root
+- One ninja file per module (current: main module)
+- No shell scripts - all build logic in ninja
+- Production compiler - no demos or sample code in main
+- All generated files go to `target/gen/`
 
-When debugging transpilation issues:
-- Check generated cpp files in `build/` directory
-- The transpiler is located at `../cppfront/cppfront` or in PATH
+## Build Requirements
 
-## Content-Addressable Storage (CAS) System
+- **cppfront**: cpp2 transpiler (expected at `../cppfront/cppfront`)
+- **g++-13**: GCC 13+ with C++23 module support
+- **ninja**: Build system
 
-The project includes a sophisticated CAS implementation:
-- Header manifest at `include/cas_header_manifest.json`
-- CAS-related source files handle content addressing similar to IPFS
-- Supports hermetic compilation with content-addressed headers
-
-## MLIR Integration
-
-Multiple components explore MLIR integration:
-- MLIR dialect definitions in `include/`
-- Lowering passes from cpp2 to MLIR
-- Orbit-based MLIR generation
-
-Copyright 2025 James R. Northrup Jr. DBA - Credit to Herb Sutter for the inspirational cppfront project.
-- code style is 1 ninja file max per module.  no shell scripts. {target/gen/},src/{main,test}/{resources,cpp2,...}/
-- this project is a production compiler do not downsize anything, no demos, no hype, clinical project banter.
+Copyright 2025 James R. Northrup Jr. DBA - Credit to Herb Sutter for cppfront.

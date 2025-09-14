@@ -38,8 +38,8 @@ def Cpp2_ContractType : TypeDef<Cpp2_Dialect, "Contract"> {
 // Cpp2 Operations
 
 // Function definition with Cpp2 syntax
-def Cpp2_FuncOp : Cpp2_Op<"func", [FunctionOpInterface, IsolatedFromAbove]> {
-  let summary = "Cpp2 function definition";
+def Cpp2_FuncOp : Cpp2_Op<"func", [FunctionLike, IsolatedFromAbove]> {
+  let summary = "Cpp2 function with SLSA provenance";
   let description = [{
     Represents a Cpp2 function with contracts and return type deduction.
     Example:
@@ -50,11 +50,13 @@ def Cpp2_FuncOp : Cpp2_Op<"func", [FunctionOpInterface, IsolatedFromAbove]> {
 
   let arguments = (ins
     SymbolNameAttr:$sym_name,
-    TypeAttrOf<FunctionType>:$function_type,
-    OptionalAttr<DictArrayAttr>:$arg_attrs,
-    OptionalAttr<DictArrayAttr>:$res_attrs
+    FunctionTypeAttr:$type,
+    OptionalAttr<FloatAttr>:$confidence,  // Refactored: Orbit confidence attr
+    OptionalAttr<StringAttr>:$slsa_origin,  // SLSA: Origin
+    OptionalAttr<IntegerAttr>:$slsa_timestamp,  // SLSA: Timestamp
+    OptionalAttr<StringAttr>:$slsa_sig  // SLSA: Signature
   );
-
+  let results = (outs AnyTypeList:$results);
   let regions = (region AnyRegion:$body);
 
   let builders = [
@@ -221,6 +223,16 @@ def Cpp2_ForwardOp : Cpp2_Op<"forward", [Pure]> {
 
   let arguments = (ins AnyType:$value);
   let results = (outs AnyType:$result);
+}
+
+// Add pattern for lowering
+def EchoLoweringPattern : Pass<"basic-orbit-lowering"> {
+  // Stub TableGen for pattern
+}
+
+// SLSAPattern for lowering
+def SLSALoweringPattern : Pass<"slsa-provenance"> {
+  // Stub
 }
 
 #endif // CPP2_DIALECT

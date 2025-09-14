@@ -1,0 +1,50 @@
+# Build artifacts
+target/
+build/
+*.o
+*.gcm
+*.pcm
+*.a
+*.so
+*.dylib
+
+# Generated files - NO C++ (dogfooding cpp2)
+*.cpp
+*.cxx
+*.cc
+*.C
+*.CPP
+*.c++
+*.cp
+
+# Executables
+simple_test
+mlir_demo
+hrm_demo
+cas_cli
+comprehensive_orbit_test
+cas_tests
+cppfort_orbits_presence_test
+
+# Binary data
+*.bin
+isam_model.bin
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Temporary files
+tmp_*
+temp_*
+*.tmp
+*.bak
+
+# Old structure (to be removed)
+modules/
+include/
+tests/
