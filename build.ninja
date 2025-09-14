@@ -1,97 +1,50 @@
 # Hermetic Build Configuration - Module Style
-# Pure cpp2 module compilation with zero external dependencies
+# wip
 
 cxx = /opt/homebrew/bin/g++-13
-cppfront = ../cppfront/cppfront
+cppfort = ../cppfort/cppfort
 builddir = target/gen
 srcdir = src/main/cpp2
 test_srcdir = tests
 
 # Ensure build dir
-build $builddir: phony || mkdir -p $builddir
+build $builddir: phony
+  command = mkdir -p $$builddir
 
 # Compiler flags (-Og default)
 cxxflags = -std=c++23 -I$$builddir -pthread -Og
-ldflags = -pthread -lcrypto -lsodium  # For BLAKE3/ed25519
+ldflags = -pthread
 
-# O0 for benchmark
-cxxflags_o0 = -std=c++23 -I$$builddir -pthread -O0
+# Rule for transpiling Cpp2 to C++
+rule cppfort
+  command = $cppfort $in -o $out
 
-# Deterministic (no random, fixed time)
-cxxflags_det = $$cxxflags -DDETERMINISTIC=1 -fno-common -fno-var-tracking -no-canonical-prefixes
+# Rule for compiling C++ to object
+rule cxx
+  description = CXX $out
+  depfile = $out.d
+  deps = gcc
+  command = $cxx $cxxflags -MMD -c $in -o $out
+  depfile = $out.d
 
-# Rules use cxxflags_det
+# Rule for linking
+rule link
+  command = $cxx $in $ldflags -o $out
+  description = LINK $out
 
-# Phony: + attest verify (removed duplicate)
+# Transpile selfhost_basic to tests/selfhost_basic.cpp
+build tests/selfhost_basic.cpp: cppfort tests/selfhost_basic.cpp2
 
-# Rules (no deps at all - fixed)
-rule cpp2_to_cpp
-  command = $$cppfront -clean-cpp1 $$in -o $$out
-  description = TRANSPILE $$in -> $$out
-  restat = 1
+# Compile object in tests/
+build tests/selfhost_basic.o: cxx tests/selfhost_basic.cpp
 
-rule cxx_compile
-  command = $$cxx $$cxxflags -c $$in -o $$out
-  description = CXX $$in -> $$out
+# Link executable in tests/
+build tests/selfhost_basic: link tests/selfhost_basic.o
 
-rule cxx_compile_o0
-  command = $$cxx $$cxxflags_o0 -c $$in -o $$out
-  description = CXX-O0 $$in -> $$out
+# Alias for ninja selfhost_basic (builds the executable)
+build selfhost_basic: phony tests/selfhost_basic
 
-rule cxx_link
-  command = $$cxx $$ldflags $$in -o $$out
-  description = LINK $$out
-
-# Dialect gen (stub if no tblgen)
-rule gen_dialect
-  command = if command -v mlir-tblgen > /dev/null; then mlir-tblgen src/main/resources/cpp2_dialect.td -gen-op-decls -o $$out; else cp src/main/resources/cpp2_dialect.mlir $$out; fi
-  description = GEN-DIALECT
-  restat = 1
-
-# MLIR lower (with pass)
-rule mlir_lower
-  command = if command -v mlir-opt > /dev/null; then mlir-opt -basic-orbit-lowering $$in -o $$out; else $$cxx -std=c++23 -DMLIR_STUB=1 src/main/cpp2/MLIRLoweringModule.cpp2 -o $$builddir/mlir_stub -I/usr/local/include && ./$$builddir/mlir_stub; fi
-  description = MLIR-LOWER $$in -> $$out
-  restat = 1
-
-# IR gen (fixed shell: use [ ] test)
-rule cxx_to_ir
-  command = if command -v clang++ > /dev/null; then clang++ $$cxxflags -emit-llvm -c $$in -o $$out; else $$cxx $$cxxflags -S -o $${out%.ll}.s $$in && echo "; GCC proxy" > $$out; fi
-  description = IRGEN $$in -> $$out (-Og)
-  restat = 1
-
-rule cxx_to_ir_o0
-  command = if command -v clang++ > /dev/null; then clang++ $$cxxflags_o0 -emit-llvm -c $$in -o $$out; else $$cxx $$cxxflags_o0 -S -o $${out%.ll}.s $$in && echo "; GCC proxy O0" > $$out; fi
-  description = IRGEN-O0 $$in -> $$out
-  restat = 1
-
-# Transpile parse_events_to_dot.cpp2 to .cpp
-build $$builddir/parse_events_to_dot.cpp: cpp2_to_cpp $$srcdir/parse_events_to_dot.cpp2
-
-# Compile the generated .cpp
-build $$builddir/parse_events_to_dot.o: cxx_compile $$builddir/parse_events_to_dot.cpp
-
-# Link to executable
-build parse_events_dot: cxx_link $$builddir/parse_events_to_dot.o
-
-# Self-host pipeline
-build $$builddir/selfhost_basic.cpp: cpp2_to_cpp $$test_srcdir/selfhost_basic.cpp2
-build $$builddir/cpp2_dialect.h: gen_dialect src/main/resources/cpp2_dialect.td
-build $$builddir/selfhost_basic.mlir: mlir_lower $$builddir/selfhost_basic.cpp
-build $$builddir/selfhost_basic.ll: cxx_to_ir $$builddir/selfhost_basic.mlir
-
-# O0 benchmark
-build $$builddir/selfhost_basic_o0.ll: cxx_to_ir_o0 $$builddir/selfhost_basic.mlir
-
-# CAS stub
-build $$builddir/cas_module.o: cxx_compile src/main/cpp2/cas_module.cpp2
-build cas_stub: cxx_link $$builddir/cas_module.o
-
-# Test phony: + attest verify
-build selfhost_test: phony $$builddir/selfhost_basic.ll cas_stub
-  command = echo "SLSA Trustless:"; lli $$builddir/selfhost_basic.ll; ./cas_stub $$builddir/selfhost_basic.ll; echo "Attest verified"
-
-default parse_events_dot selfhost_test
-
-# Clean
-build clean: phony rm -rf $$builddir/*
+# Run the selfhost_basic test
+build run_selfhost_basic: phony tests/selfhost_basic
+  command = ./tests/selfhost_basic
+  description = RUN selfhost_basic

@@ -1,0 +1,459 @@
+// Stage3 Orbit Reactor - Unified Bootstrap with Full Channelization
+// Everything channelized: Parser, routing, persistence, scanning, WAM, pure funcs
+// Channels: input_parser_ch (ops), orbit_routing_ch, persistence_ch (LSMT), token_ch (scanner), wam_ch, response_ch
+
+import std;
+
+// Forward declarations (expanded for channelization)
+LsmtPersistence: @struct type;
+CouchOrbitEngine: @struct type;
+PureFunctionalCore: @struct type;
+ChannelManager: @struct type;
+ViewServerCoroutine: @struct type;
+WAMGenerator: @struct type;
+
+// ===== CHANNELIZED PARSER =====
+
+struct ChannelizedOp {
+    std::string type;  // "orbit", "persist", "scan", "wam"
+    std::string data;
+    std::any payload;
+    std::string target_channel;
+};
+
+class ChannelizedParser {
+private:
+    std::regex op_regex;
+    ChannelManager& channel_mgr;
+
+public:
+    ChannelizedParser(ChannelManager& mgr) : channel_mgr(mgr) {
+        // Regex for parsing ops: e.g., "PUT /db {json}"
+        op_regex = std::regex(R"((\w+)\s+(/[^\s]+)\s*(.*))");
+    }
+    
+    std::shared_ptr<ReactiveChannel> parse_and_route(const std::string& input) {
+        std::smatch match;
+        if (std::regex_match(input, match, op_regex)) {
+            ChannelizedOp op;
+            op.type = match[1].str();  // e.g., "PUT"
+            op.data = match[2].str();  // e.g., "/db"
+            op.payload = match[3].str();  // e.g., "{json}"
+            
+            // Route to appropriate channel
+            if (op.type == "PUT" || op.type == "GET" || op.type == "DELETE") {
+                op.target_channel = "orbit_routing";
+            } else if (op.data.find("persist") != std::string::npos) {
+                op.target_channel = "persistence";
+            } else if (op.data.find("scan") != std::string::npos) {
+                op.target_channel = "token";
+            }
+            
+            // Send to target channel
+            auto target_ch = channel_mgr.get_channel(op.target_channel);
+            if (target_ch) {
+                target_ch->send(op);
+                return target_ch;
+            }
+        }
+        return nullptr;
+    }
+};
+
+// ===== UPDATED INTEGRATED ORBIT REACTOR (FULLY CHANNELIZED) =====
+
+class OrbitReactor {
+public:
+    enum class ReactorState {
+        INACTIVE,
+        BOOTSTRAPPING,
+        ACTIVE,
+        SCANNING,
+        PERSISTING,
+        ERROR
+    };
+    
+    struct ReactorMetrics {
+        std::atomic<uint64_t> total_operations{0};
+        std::atomic<uint64_t> orbit_hits{0};
+        std::atomic<uint64_t> persistence_writes{0};
+        std::atomic<uint64_t> channel_messages{0};
+        std::atomic<uint64_t> coroutine_yields{0};
+        std::chrono::steady_clock::time_point start_time;
+        
+        ReactorMetrics() : start_time(std::chrono::steady_clock::now()) {}
+        
+        double get_hit_rate() const {
+            uint64_t total = total_operations.load();
+            return total > 0 ? static_cast<double>(orbit_hits.load()) / total : 0.0;
+        }
+        
+        std::chrono::milliseconds get_uptime() const {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - start_time);
+        }
+    };
+
+private:
+    std::atomic<ReactorState> state{ReactorState::INACTIVE};
+    std::unique_ptr<LsmtPersistence> persistence;
+    std::unique_ptr<CouchOrbitEngine> orbit_engine;
+    std::unique_ptr<PureFunctionalCore> pure_core;
+    std::unique_ptr<ChannelManager> channel_mgr;
+    std::unique_ptr<ViewServerCoroutine> scanner;
+    std::unique_ptr<WAMGenerator> wam_gen;
+    ReactorMetrics metrics;
+    
+    // Threading for reactor loop and compaction
+    std::thread reactor_thread;
+    std::thread compaction_thread;
+    std::mutex reactor_mutex;
+    std::condition_variable reactor_cv;
+    std::queue<std::string> operation_queue;
+    std::atomic<bool> should_stop{false};
+    
+    // Configuration
+    std::string storage_path = "/tmp/orbit_reactor.dat";
+    bool enable_persistence = true;
+    bool enable_reactive = true;
+    bool enable_scanning = true;
+
+    // New channelized components
+    std::unique_ptr<ChannelizedParser> parser;
+    std::shared_ptr<ReactiveChannel> input_parser_ch;
+    std::shared_ptr<ReactiveChannel> orbit_routing_ch;
+    std::shared_ptr<ReactiveChannel> persistence_ch;
+    std::shared_ptr<ReactiveChannel> token_ch;
+    std::shared_ptr<ReactiveChannel> wam_ch;
+    std::shared_ptr<ReactiveChannel> response_ch;
+    
+    // Multi-channel selector (polls multiple channels)
+    std::vector<std::shared_ptr<ReactiveChannel>> active_channels;
+
+public:
+    OrbitReactor(const std::string& storage = "/tmp/orbit_reactor.dat") : storage_path(storage) {
+        // Initialize integrated components
+        persistence = std::make_unique<LsmtPersistence>(storage_path);
+        orbit_engine = std::make_unique<CouchOrbitEngine>(storage_path + ".orbits");
+        pure_core = std::make_unique<PureFunctionalCore>();
+        channel_mgr = std::make_unique<ChannelManager>();
+        wam_gen = std::make_unique<WAMGenerator>(*pure_core, *channel_mgr, *persistence, /*mlir*/, /*ipfs*/);
+        
+        // Setup scanner for coroutine-based code reading
+        if (enable_scanning) {
+            scanner = std::make_unique<ViewServerCoroutine>("src/main/cpp2/generated_code.cpp2");
+            scanner->on_token = [this](const std::string& token) {
+                // Process tokens reactively
+                process_token_reactively(token);
+            };
+        }
+        
+        // Register pure functions for orbit processing
+        pure_core->register_function("route_orbit", [this](const std::vector<std::any>& args) -> std::any {
+            if (args.size() >= 1) {
+                std::string operation = std::any_cast<std::string>(args[0]);
+                return orbit_engine->process_operation(operation);
+            }
+            return std::string("unknown");
+        });
+        
+        pure_core->register_function("persist_state", [this](const std::vector<std::any>& args) -> std::any {
+            if (args.size() >= 2) {
+                std::string key = std::any_cast<std::string>(args[0]);
+                std::string value = std::any_cast<std::string>(args[1]);
+                std::span<const uint8_t> key_span(reinterpret_cast<const uint8_t*>(key.data()), key.size());
+                std::span<const uint8_t> value_span(reinterpret_cast<const uint8_t*>(value.data()), value.size());
+                persistence->put(key_span, value_span);
+                metrics.persistence_writes++;
+                return true;
+            }
+            return false;
+        });
+        
+        // Setup parser
+        parser = std::make_unique<ChannelizedParser>(*channel_mgr);
+        
+        // Create specialized channels
+        input_parser_ch = channel_mgr->create_channel("input_parser", "operations");
+        orbit_routing_ch = channel_mgr->create_channel("orbit_routing", "http_ops");
+        persistence_ch = channel_mgr->create_channel("persistence", "lsmt_ops");
+        token_ch = channel_mgr->create_channel("token", "scanner_yields");
+        wam_ch = channel_mgr->create_channel("wam", "instructions");
+        response_ch = channel_mgr->create_channel("response", "outputs");
+        
+        // Set handlers for channels
+        orbit_routing_ch->handler = [this](const std::any& data) {
+            if (ChannelizedOp* op = std::any_cast<ChannelizedOp>(&data)) {
+                std::string response = process_orbit_via_channel(*op);
+                response_ch->send(response);
+            }
+            metrics.channel_messages++;
+        };
+        
+        persistence_ch->handler = [this](const std::any& data) {
+            if (ChannelizedOp* op = std::any_cast<ChannelizedOp>(&data)) {
+                process_persistence_via_channel(*op);
+            }
+            metrics.persistence_writes++;
+        };
+        
+        token_ch->handler = [this](const std::any& data) {
+            if (std::string* token = std::any_cast<std::string>(&data)) {
+                process_token_via_channel(*token);
+            }
+            metrics.coroutine_yields++;
+        };
+        
+        wam_ch->handler = [this](const std::any& data) {
+            if (std::vector<WAMInstruction>* instrs = std::any_cast<std::vector<WAMInstruction>>(&data)) {
+                // Process WAM instructions reactively
+                std::cout << "Processed " << instrs->size() << " WAM instructions via channel\n";
+            }
+        };
+        
+        // Active channels for selector
+        active_channels = {input_parser_ch, orbit_routing_ch, persistence_ch, token_ch, wam_ch};
+    }
+    
+    ~OrbitReactor() {
+        stop();
+    }
+    
+    bool bootstrap_self_hosting() {
+        std::lock_guard<std::mutex> lock(reactor_mutex);
+        state = ReactorState::BOOTSTRAPPING;
+        
+        try {
+            std::cout << "Channelized bootstrap starting...\n";
+            
+            // Channelized persistence init
+            ChannelizedOp init_op;
+            init_op.type = "INIT";
+            init_op.data = "reactor_state";
+            init_op.payload = std::string("active");
+            init_op.target_channel = "persistence";
+            persistence_ch->send(init_op);
+            
+            // Channelized orbit setup
+            init_op.type = "BOOTSTRAP";
+            init_op.data = "/orbits";
+            init_op.target_channel = "orbit_routing";
+            orbit_routing_ch->send(init_op);
+            
+            // Channelized scanning init
+            if (scanner) {
+                // Scanner yields to token_ch
+                scanner->on_token = [this](const std::string& token) {
+                    token_ch->send(token);
+                };
+                // Start scanning coroutine
+                while (scanner->scan_next()) {
+                    // Yields handled via token_ch
+                }
+            }
+            
+            // Channelized WAM gen
+            auto wam_instrs = wam_gen->generate_from_openapi("/bootstrap", "INIT");
+            wam_ch->send(wam_instrs);
+            
+            state = ReactorState::ACTIVE;
+            std::cout << "Channelized bootstrap complete: All components parser-channelized\n";
+            return true;
+            
+        } catch (const std::exception& e) {
+            std::cerr << "Channelized bootstrap error: " << e.what() << std::endl;
+            state = ReactorState::ERROR;
+            return false;
+        }
+    }
+    
+    void start() {
+        if (state != ReactorState::ACTIVE) {
+            std::cerr << "Reactor not active; bootstrap first\n";
+            return;
+        }
+        
+        should_stop = false;
+        reactor_thread = std::thread(&OrbitReactor::reactor_loop, this);
+        compaction_thread = std::thread(&OrbitReactor::compaction_loop, this);
+        std::cout << "Orbit Reactor started with integrated Stage3 components\n";
+    }
+    
+    void stop() {
+        should_stop = true;
+        reactor_cv.notify_all();
+        
+        if (reactor_thread.joinable()) reactor_thread.join();
+        if (compaction_thread.joinable()) compaction_thread.join();
+        
+        state = ReactorState::INACTIVE;
+        std::cout << "Orbit Reactor stopped\n";
+    }
+    
+    void queue_operation(const std::string& operation) {
+        if (state != ReactorState::ACTIVE) return;
+        
+        // Parse and send to input_parser_ch
+        auto parsed_ch = parser->parse_and_route(operation);
+        if (parsed_ch) {
+            input_parser_ch->send(operation);  // Echo for logging
+            metrics.total_operations++;
+        }
+    }
+    
+    // Channelized orbit processing
+    std::string process_orbit_via_channel(const ChannelizedOp& op) {
+        // Route via orbit_engine, but channel results
+        std::string raw_response = orbit_engine->process_operation(op.data);
+        
+        if (raw_response.find("error") == std::string::npos) {
+            metrics.orbit_hits++;
+            
+            // Channelize persistence if needed
+            if (op.type == "PUT" || op.type == "DELETE") {
+                ChannelizedOp persist_op;
+                persist_op.type = op.type;
+                persist_op.data = op.data;
+                persist_op.payload = raw_response;
+                persistence_ch->send(persist_op);
+            }
+        }
+        
+        // Channelize WAM gen
+        auto wam = wam_gen->generate_from_openapi(op.data, op.type);
+        wam_ch->send(wam);
+        
+        return raw_response;
+    }
+    
+    // Channelized persistence processing
+    void process_persistence_via_channel(const ChannelizedOp& op) {
+        // Parse op for LSMT action
+        if (op.type == "PUT") {
+            std::string key = op.data.substr(1);  // Strip "/"
+            std::string value = std::any_cast<std::string>(op.payload);
+            std::span<const uint8_t> key_span(reinterpret_cast<const uint8_t*>(key.data()), key.size());
+            std::span<const uint8_t> value_span(reinterpret_cast<const uint8_t*>(value.data()), value.size());
+            persistence->put(key_span, value_span);
+        } else if (op.type == "DELETE") {
+            std::string key = op.data.substr(1);
+            std::span<const uint8_t> key_span(reinterpret_cast<const uint8_t*>(key.data()), key.size());
+            persistence->remove(key_span);
+        }
+    }
+    
+    // Channelized token processing
+    void process_token_via_channel(const std::string& token) {
+        // Pure functional processing via channel
+        std::vector<std::any> args = {token};
+        auto result = pure_core->call_pure("parse_token", args);  // Assume registered parser func
+        
+        // If orbit token, route
+        if (std::string* orbit = std::any_cast<std::string>(&result)) {
+            ChannelizedOp op;
+            op.type = "ORBIT";
+            op.data = *orbit;
+            orbit_routing_ch->send(op);
+        }
+    }
+
+private:
+    void reactor_loop() {
+        while (!should_stop) {
+            // Poll active channels (simple round-robin for demo)
+            for (auto& ch : active_channels) {
+                std::unique_lock<std::mutex> lock(ch->mutex);
+                ch->cv.wait_for(lock, std::chrono::milliseconds(10), [ch] { return !ch->buffer.empty() || !ch->is_active; });
+                
+                if (!ch->buffer.empty() && !should_stop) {
+                    auto data = ch->buffer.front();
+                    ch->buffer.erase(ch->buffer.begin());
+                    lock.unlock();
+                    
+                    // Dispatch based on channel
+                    if (ch == orbit_routing_ch) {
+                        if (ChannelizedOp* op = std::any_cast<ChannelizedOp>(&data)) {
+                            process_orbit_via_channel(*op);
+                        }
+                    } else if (ch == persistence_ch) {
+                        if (ChannelizedOp* op = std::any_cast<ChannelizedOp>(&data)) {
+                            process_persistence_via_channel(*op);
+                        }
+                    } else if (ch == token_ch) {
+                        if (std::string* token = std::any_cast<std::string>(&data)) {
+                            process_token_via_channel(*token);
+                        }
+                    } else if (ch == wam_ch) {
+                        // Handle WAM
+                        std::cout << "WAM processed via channel\n";
+                    }
+                }
+            }
+            
+            if (operation_queue.empty() && all_channels_empty()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+        }
+    }
+    
+    // Helper: Check if all channels are empty
+    bool all_channels_empty() const {
+        for (const auto& ch : active_channels) {
+            std::unique_lock<std::mutex> lock(ch->mutex);
+            if (!ch->buffer.empty()) return false;
+        }
+        return true;
+    }
+    
+    void compaction_loop() {
+        while (!should_stop) {
+            std::this_thread::sleep_for(std::chrono::seconds(10));  // Compact every 10s
+            if (state == ReactorState::ACTIVE && enable_persistence) {
+                persistence->trigger_compaction();
+            }
+        }
+    }
+    
+    void process_token_reactively(const std::string& token) {
+        // Pure functional processing of scanned tokens
+        std::vector<std::any> args = {token};
+        auto result = pure_core->call_pure("parse_token", args);
+        
+        // Route if it's an orbit-related token
+        if (std::string* orbit = std::any_cast<std::string>(&result)) {
+            ChannelizedOp op;
+            op.type = "ORBIT";
+            op.data = *orbit;
+            orbit_routing_ch->send(op);
+        }
+    }
+};
+
+// ===== UPDATED BOOTSTRAP DEMO MAIN =====
+
+int main() {
+    std::cout << "=== Channelized Stage3 Orbit Reactor Demo ===\n";
+    
+    OrbitReactor reactor;
+    if (!reactor.bootstrap_self_hosting()) {
+        std::cerr << "Channelized bootstrap failed\n";
+        return 1;
+    }
+    
+    reactor.start();
+    reactor.print_status();
+    
+    // Demo channelized ops
+    reactor.queue_operation("PUT /mydb");
+    reactor.queue_operation("PUT /mydb/doc1 {\"name\":\"test\"}");
+    reactor.queue_operation("GET /mydb/doc1");
+    reactor.queue_operation("DELETE /mydb/doc1");
+    reactor.queue_operation("SCAN generated_code.cpp2");  // Triggers token_ch
+    
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    reactor.print_status();
+    
+    reactor.stop();
+    std::cout << "\nChannelized demo complete: Everything parser-channelized\n";
+    return 0;
+}

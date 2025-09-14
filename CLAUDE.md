@@ -34,7 +34,7 @@ ninja <target_name>
 ## Architecture
 
 ### Compilation Pipeline
-1. **cpp2 → cpp**: Transpilation via cppfront
+1. **cpp2 → cpp**: Transpilation via cppfort
 2. **cpp → object**: C++23 compilation with module support
 3. **object → executable**: Linking with pthread support
 
@@ -71,7 +71,7 @@ C++23 modules with hermetic builds:
 
 ## Build Requirements
 
-- **cppfront**: cpp2 transpiler (expected at `../cppfront/cppfront`)
+- **cppfort**: cpp2 transpiler (expected at `../cppfort/cppfort`)
 - **g++-13**: GCC 13+ with C++23 module support
 - **ninja**: Build system
 

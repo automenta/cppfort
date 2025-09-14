@@ -1,0 +1,31 @@
+type HRMConfig = {
+    batch_size : i32 = 1;
+    seq_len : i32 = 512;
+    puzzle_emb_ndim : i32 = 512;
+    num_puzzle_identifiers : i32 = 1000;
+    vocab_size : i32 = 10000;
+    H_cycles : i32 = 2;
+    L_cycles : i32 = 2;
+    H_layers : i32 = 4;
+    L_layers : i32 = 4;
+    hidden_size : i32 = 512;
+    expansion : f32 = 4.0f;
+    num_heads : i32 = 8;
+    pos_encodings : string = "rope";
+    rms_norm_eps : f32 = 1e-5f;
+    rope_theta : f32 = 10000.0f;
+    halt_max_steps : i32 = 16;
+    halt_exploration_prob : f32 = 0.1f;
+    forward_dtype : string = "float32";
+};
+
+type InnerCarry = {
+    z_H : [512] f32 = [0.0f] * 512;
+    z_L : [512] f32 = [0.0f] * 512;
+};
+
+type Carry = {
+    inner_carry : InnerCarry;
+    steps : i32 = 0;
+    halted : bool = true;
+};

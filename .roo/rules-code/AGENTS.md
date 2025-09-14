@@ -1,0 +1,11 @@
+# Project Coding Rules (Non-Obvious Only)
+- Always use IntegratedWideScanner from src/main/cpp2/ for evidence-driven parsing (hierarchical_evidence_collector required for orbits).
+- Orbit management: open_orbit(ORBIT_FUNCTION) on "function:", close on "}"; mismatches cause silent parsing failures.
+- Evidence arrays [counts] post-class (e.g., [1,1] for fields); ignored in transpile but essential for MLIR lowering verification.
+- Includes must use .h2 extensions (e.g., #include "trikeshed.h2"); .h triggers Cpp1 fallback in stage1.
+- Hybrid parsing: Cpp2 (:=, ->) uses wide_scanner_combinators; Cpp1 falls back to WideTokenParser (no orbits).
+- XACML gates mandatory in tests: subject.add_attribute("api_key", {"apikey_12345"}); deny without exact match.
+- SLSA metadata in comments: origin/timestamp/sig format; required for CAS/IPFS integration in cas_module.cpp2.
+- Naming: stageX_* for modules (e.g., stage1k.cpp2), orbit_* for protocols; wide_scanner_* for combinators.
+- No raw SQL; use isam_core.cpp2 for persistence (LSMT only, no rollback).
+- Git diffs fed to OrganBuffer in HRM/: zlib + Huffman (40% savings); circular maxlen=100, evicts on overflow.

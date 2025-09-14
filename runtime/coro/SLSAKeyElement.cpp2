@@ -1,0 +1,38 @@
+export module cppfort.coro.SLSAKeyElement;
+
+import std;
+import cppfort.crypto;
+
+SLSAKeyElement : type = struct {
+    key_id : string = {};
+    public_key_pem : string = {};
+
+    compute_merkle : () const -> string = {
+        leaves : vector<string> = {key_id, public_key_pem};
+        return merkle_root(leaves);
+    };
+};
+
+merkle_root : (leaves: vector<string>) -> string = {
+    if leaves.empty() {
+        return {};
+    };
+    level : vector<string> = {};
+    for auto& l : leaves {
+        enc : string = to_string(l.size()) + ":" + l;
+        level.push_back(hash_hex(enc));
+    };
+    while level.size() > 1 {
+        next : vector<string> = {};
+        for size_t i = 0; i < level.size(); i += 2 {
+            combined : string = (i + 1 < level.size()) ? level[i] + level[i+1] : level[i] + level[i];
+            next.push_back(hash_hex(combined));
+        };
+        level = move(next);
+    };
+    return level[0];
+};
+
+hash_hex : (s: string) -> string = {
+    return crypto::blake3_hex(s);
+};

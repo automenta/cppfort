@@ -2,7 +2,7 @@
 // Orbit-based compiler flag management with C++ standard detection and uplift
 // Integrates with WAM deopt/profiling for adaptive compilation
 
-namespace cppfront {
+namespace cppfort {
 
 // C++ standard levels with orbit detection
 StandardLevel: @enum type = {
@@ -292,15 +292,15 @@ compiler_flags: type = {
 
     // Load environment flags
     load_environment: (inout this) = {
-        cppfront_flags := std::getenv("CPPFRONT_CXXFLAGS");
-        if cppfront_flags != nullptr {
-            env_flags = split_flags(std::string(cppfront_flags));
+        cppfort_flags := std::getenv("CPPFRONT_CXXFLAGS");
+        if cppfort_flags != nullptr {
+            env_flags = split_flags(std::string(cppfort_flags));
         }
     }
 
     // Parse command line arguments
     parse_args: (inout this, argc: int, argv: cpp2::impl::in<char* const*>) -> std::vector<std::string> = {
-        cppfront_args: std::vector<std::string> = ();
+        cppfort_args: std::vector<std::string> = ();
         found_separator := false;
 
         i := 1;
@@ -346,12 +346,12 @@ compiler_flags: type = {
                 }
             }
             else {
-                cppfront_args.push_back(arg);
+                cppfort_args.push_back(arg);
             }
             i++;
         }
 
-        return cppfront_args;
+        return cppfort_args;
     }
 
     // Set compilation mode
@@ -563,4 +563,4 @@ compiler_flags: type = {
     }
 }
 
-} // namespace cppfront
+} // namespace cppfort

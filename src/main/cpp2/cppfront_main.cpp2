@@ -13,7 +13,7 @@
 
 main: () -> int = {
     std::cout << "Stage1 Compiler with Wide Tensor Scanning\n";
-    return 0
+    return 0;
 }
 
 // Enhanced compilation using wide scanner combinators
@@ -184,5 +184,5 @@ compile_cpp2_to_cpp: (source: std::string, filename: std::string) -> std::string
         }
     }
 
-    return result
+    return result;
 }

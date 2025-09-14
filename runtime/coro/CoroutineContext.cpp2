@@ -1,0 +1,32 @@
+export module cppfort.coro.CoroutineContext;
+
+import std;
+
+CoroutineContext : type = struct {
+    CoroutineContext : () -> void = {};
+
+    template <typename T>
+    set : (value: shared_ptr<T>) -> void = {
+        k : type_index = typeid(T);
+        ctx_[k] = value;
+    };
+
+    template <typename T>
+    get : () -> shared_ptr<T> = {
+        it : auto = ctx_.find(type_index(typeid(T)));
+        if it == ctx_.end() {
+            return nullptr;
+        };
+        return any_cast<shared_ptr<T>>(it->second);
+    };
+
+    template <typename T>
+    emplace_and_get : (value: T) -> shared_ptr<T> = {
+        p : shared_ptr<T> = make_shared<T>(move(value));
+        set<T>(p);
+        return p;
+    };
+
+private:
+    ctx_ : unordered_map<type_index, any> = {};
+};
