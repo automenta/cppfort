@@ -1,0 +1,122 @@
+// io_reactor_core.h2
+// Core I/O reactor infrastructure for event-driven processing
+// Unified interface for all I/O reactor implementations
+
+#pragma once
+
+#include <string>
+#include <vector>
+#include <memory>
+#include <functional>
+#include <unordered_map>
+#include <chrono>
+
+// Forward declarations
+class SelectableChannel;
+class SelectionKey;
+
+// Event types for I/O reactor processing
+enum class IOEvent {
+    CHANNEL_READY,
+    CHANNEL_ACCEPT,
+    CHANNEL_CONNECT,
+    CHANNEL_READ,
+    CHANNEL_WRITE,
+    TIMEOUT,
+    ERROR,
+    SHUTDOWN
+};
+
+// Interest operations for channels
+enum class InterestOps {
+    NONE = 0,
+    READ = 1,
+    WRITE = 2,
+    ACCEPT = 4,
+    CONNECT = 8
+};
+
+// Selection key representing a channel registration
+struct SelectionKey {
+    SelectableChannel* channel = nullptr;
+    InterestOps interest_ops = InterestOps::NONE;
+    InterestOps ready_ops = InterestOps::NONE;
+    void* attachment = nullptr;
+    bool valid = true;
+
+    // Get the channel
+    SelectableChannel* getChannel() { return channel; }
+
+    // Get ready operations
+    InterestOps readyOps() { return ready_ops; }
+
+    // Check if operation is ready
+    bool isReadable() { return (ready_ops & InterestOps::READ) != InterestOps::NONE; }
+    bool isWritable() { return (ready_ops & InterestOps::WRITE) != InterestOps::NONE; }
+    bool isAcceptable() { return (ready_ops & InterestOps::ACCEPT) != InterestOps::NONE; }
+    bool isConnectable() { return (ready_ops & InterestOps::CONNECT) != InterestOps::NONE; }
+
+    // Get attachment
+    void* attachment() { return attachment; }
+};
+
+// Abstract selectable channel interface
+class SelectableChannel {
+public:
+    virtual ~SelectableChannel() = default;
+
+    // Channel lifecycle
+    virtual bool isOpen() const = 0;
+    virtual void close() = 0;
+
+    // Registration
+    virtual SelectionKey* registerWith(IOReactor* reactor, InterestOps ops, void* attachment = nullptr) = 0;
+    virtual SelectionKey* keyFor(IOReactor* reactor) = 0;
+
+    // Data operations
+    virtual int read(void* buffer, size_t length) = 0;
+    virtual int write(const void* buffer, size_t length) = 0;
+
+    // Channel configuration
+    virtual bool isBlocking() const = 0;
+    virtual void configureBlocking(bool block) = 0;
+
+    // Channel type identification
+    virtual std::string channelType() const = 0;
+};
+
+// I/O event handler
+using IOEventHandler = std::function<void(IOEvent, SelectionKey*, void*)>;
+
+// Abstract I/O reactor interface
+class IOReactor {
+public:
+    virtual ~IOReactor() = default;
+
+    // Lifecycle
+    virtual void start() = 0;
+    virtual void stop() = 0;
+    virtual bool isRunning() const = 0;
+
+    // Channel registration
+    virtual SelectionKey* registerChannel(SelectableChannel* channel, InterestOps ops, IOEventHandler handler = nullptr, void* attachment = nullptr) = 0;
+    virtual void unregisterChannel(SelectableChannel* channel) = 0;
+
+    // Event processing
+    virtual int select(long timeout_ms = -1) = 0;
+    virtual int selectNow() = 0;
+
+    // Wakeup mechanism
+    virtual void wakeup() = 0;
+
+    // Reactor identification
+    virtual std::string reactorType() const = 0;
+};
+
+// Factory functions for creating optimized reactors
+std::unique_ptr<IOReactor> create_optimized_io_reactor();
+std::unique_ptr<IOReactor> create_platform_io_reactor();
+
+// Channel factory functions
+std::unique_ptr<SelectableChannel> create_socket_channel();
+std::unique_ptr<SelectableChannel> create_server_socket_channel();

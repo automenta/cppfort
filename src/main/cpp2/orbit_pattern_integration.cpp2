@@ -1,0 +1,262 @@
+// orbit_pattern_integration.cpp2 - Simple orbit pattern integration for stage4
+// Based on stage0k orbit system with BBCursive parser integration
+
+#include <iostream>
+#include <string>
+#include <vector>
+#include <span>
+#include <chrono>
+#include <unordered_map>
+#include <any>
+
+// Core orbit result structure
+struct orbit_result {
+    uint32_t orbit_id = 0;
+    uint64_t pattern_mask = 0;
+    double confidence = 0.0;
+    std::string protocol_version = "";
+    std::unordered_map<std::string, std::any> orbit_metadata = {};
+    uint64_t timestamp = 0;
+    uint32_t pattern_strength = 0;
+    std::vector<std::string> bbcursive_matches = {}
+};
+
+// Orbit pattern definition
+struct orbit_pattern {
+    std::string name = "";
+    uint32_t orbit_id = 0;
+    std::vector<std::string> signature_patterns = {};
+    std::vector<std::string> protocol_indicators = {};
+    std::vector<std::string> version_patterns = {};
+    double weight = 1.0;
+    std::string bbcursive_parser = ""
+};
+
+// BBCursive-style pattern combinators
+class bbcursive_combinator {
+public:
+    // Character literal matching (chlit_)
+    std::string chlit_(char c) {
+        return "chlit_(" + std::string(1, c) + ")"
+    }
+
+    // Sequential matching (allOf_)
+    std::string allOf_(const std::vector<std::string>& patterns) {
+        std::string result = "allOf_(";
+        for (size_t i = 0; i < patterns.size(); ++i) {
+            if (i > 0) result += ", ";
+            result += patterns[i]
+        }
+        result += ")";
+        return result
+    }
+
+    // Alternative matching (anyOf_)
+    std::string anyOf_(const std::vector<std::string>& patterns) {
+        std::string result = "anyOf_(";
+        for (size_t i = 0; i < patterns.size(); ++i) {
+            if (i > 0) result += ", ";
+            result += patterns[i]
+        }
+        result += ")";
+        return result
+    }
+
+    // Bracketed content (confix_)
+    std::string confix_(const std::string& start, const std::string& content, const std::string& end) {
+        return "confix_(" + start + ", " + content + ", " + end + ")"
+    }
+
+    // Zero or more repetitions (repeat_)
+    std::string repeat_(const std::string& pattern) {
+        return "repeat_(" + pattern + ")"
+    }
+};
+
+// Orbit detector with BBCursive integration
+class orbit_detector {
+private:
+    bbcursive_combinator combinator;
+
+    std::vector<orbit_pattern> cpp_patterns = {
+        {
+            "cpp1_compilation",
+            1,
+            {"#include", "std::", "namespace", "class ", "struct "},
+            {"gcc", "clang", "msvc", "c++11", "c++14", "c++17"},
+            {"__cplusplus=201103L", "__cplusplus=201402L", "__cplusplus=201703L"},
+            0.9,
+            ""
+        },
+        {
+            "cpp2_compilation",
+            2,
+            {"import std;", ": type =", "-> void =", "std::span", "std::any"},
+            {"cppfront", "cpp2", "densified", "metaclass"},
+            {"cpp2_syntax", "unified_declarations", "pattern_matching"},
+            0.95,
+            ""
+        }
+    };
+
+    double calculate_pattern_confidence(std::string_view text, const orbit_pattern& pattern) {
+        double total_score = 0.0;
+        double max_score = pattern.signature_patterns.size() * pattern.weight;
+
+        for (const auto& sig_pattern : pattern.signature_patterns) {
+            if (text.find(sig_pattern) != std::string::npos) {
+                total_score += pattern.weight
+            }
+        }
+
+        return total_score / max_score
+    }
+
+    std::string detect_version(std::string_view text, const orbit_pattern& pattern) {
+        for (const auto& version_pattern : pattern.version_patterns) {
+            if (text.find(version_pattern) != std::string::npos) {
+                return version_pattern
+            }
+        }
+        return "unknown"
+    }
+
+    uint64_t dense_timestamp() {
+        auto now = std::chrono::system_clock::now();
+        return std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count()
+    }
+
+public:
+    orbit_detector() {
+        // Initialize BBCursive parsers for patterns
+        for (auto& pattern : cpp_patterns) {
+            if (pattern.orbit_id == 1) {
+                pattern.bbcursive_parser = combinator.allOf_({
+                    combinator.chlit_('#'),
+                    combinator.repeat_(combinator.anyOf_({
+                        combinator.chlit_('i'), combinator.chlit_('n'), combinator.chlit_('c'),
+                        combinator.chlit_('l'), combinator.chlit_('u'), combinator.chlit_('d'),
+                        combinator.chlit_('e'), combinator.chlit_(' ')
+                    }))
+                })
+            } else if (pattern.orbit_id == 2) {
+                pattern.bbcursive_parser = combinator.allOf_({
+                    combinator.anyOf_({
+                        combinator.chlit_('i'), combinator.chlit_('f'), combinator.chlit_('s')
+                    }),
+                    combinator.repeat_(combinator.anyOf_({
+                        combinator.chlit_('m'), combinator.chlit_('p'), combinator.chlit_('o'),
+                        combinator.chlit_('r'), combinator.chlit_('t'), combinator.chlit_(' ')
+                    }))
+                })
+            }
+        }
+    }
+
+    std::optional<orbit_result> detect_orbit(std::span<uint8_t> data) {
+        std::string text(data.begin(), data.end());
+
+        for (const auto& pattern : cpp_patterns) {
+            double confidence = calculate_pattern_confidence(text, pattern);
+            if (confidence > 0.7) {
+                orbit_result result{
+                    pattern.orbit_id,
+                    1ULL << pattern.orbit_id,
+                    confidence,
+                    detect_version(text, pattern),
+                    {},
+                    dense_timestamp(),
+                    static_cast<uint32_t>(confidence * 100),
+                    {pattern.bbcursive_parser}
+                };
+
+                result.orbit_metadata["pattern_name"] = pattern.name;
+                result.orbit_metadata["detection_method"] = std::string("bbcursive_orbit_analysis");
+                result.orbit_metadata["parser_expression"] = pattern.bbcursive_parser;
+
+                return result
+            }
+        }
+
+        return std::nullopt
+    }
+};
+
+// Pseudo-regex engine using orbit patterns
+class pseudo_regex_engine {
+private:
+    orbit_detector detector;
+    bbcursive_combinator combinator;
+
+public:
+    std::string compile_orbit_to_regex(const orbit_pattern& pattern) {
+        return pattern.bbcursive_parser
+    }
+
+    std::vector<orbit_result> match_orbit_patterns(std::string_view text) {
+        std::vector<orbit_result> results;
+
+        std::span<uint8_t> data(reinterpret_cast<uint8_t*>(const_cast<char*>(text.data())), text.size());
+        if (auto result = detector.detect_orbit(data)) {
+            results.push_back(*result)
+        }
+
+        return results
+    }
+
+    std::string create_custom_pattern(const std::string& pattern_type, const std::vector<std::string>& elements) {
+        if (pattern_type == "sequential") {
+            return combinator.allOf_(elements)
+        } else if (pattern_type == "alternative") {
+            return combinator.anyOf_(elements)
+        } else if (pattern_type == "bracketed" && elements.size() >= 3) {
+            return combinator.confix_(elements[0], elements[1], elements[2])
+        } else if (pattern_type == "repeated" && !elements.empty()) {
+            return combinator.repeat_(elements[0])
+        }
+        return ""
+    }
+};
+
+// Global pseudo-regex system instance
+pseudo_regex_engine orbit_pattern_system;
+
+int main() {
+    std::cout << "🚀 Orbit Pattern Integration Demo" << std::endl;
+    std::cout << "BBCursive-enhanced orbit pattern recognition for stage4" << std::endl;
+    std::cout << std::endl;
+
+    // Test Cpp2 source code
+    std::string test_source = R"cpp2(
+        import std;
+        main: () -> int = {
+            std::cout << "Hello from Cpp2!" << std::endl;
+            return 0
+        }
+    )cpp2";
+    )";
+
+    std::cout << "📝 Test Source:" << std::endl;
+    std::cout << test_source << std::endl;
+    std::cout << std::endl;
+
+    // Test orbit pattern detection
+    auto results = orbit_pattern_system.match_orbit_patterns(test_source);
+
+    if (!results.empty()) {
+        std::cout << "✅ Orbit Pattern Detected:" << std::endl;
+        for (const auto& result : results) {
+            std::cout << "  • Orbit ID: " << result.orbit_id << std::endl;
+            std::cout << "  • Pattern: " << std::any_cast<std::string>(result.orbit_metadata.at("pattern_name")) << std::endl;
+            std::cout << "  • Confidence: " << result.confidence << std::endl;
+            std::cout << "  • BBCursive Parser: " << result.bbcursive_matches[0] << std::endl
+        }
+    } else {
+        std::cout << "❌ No orbit patterns detected" << std::endl
+    }
+
+    std::cout << std::endl;
+    std::cout << "🎯 Pseudo-regex integration complete!" << std::endl;
+
+    return 0
+}

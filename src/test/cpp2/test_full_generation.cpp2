@@ -1,0 +1,44 @@
+// Test full generation and save output
+#include <iostream>
+#include <fstream>
+#include "pure_core.cpp2"
+
+main: () -> int = {
+    cout << "=== Testing Complete Protocol Orbits Generation ===\n";
+    
+    // Generate complete code
+    generated: string = SelfBootstrapCompiler::one_shot_orbits("../couchdb_1.7.2_openapi.yaml");
+    
+    // Save to output file
+    output_file: ofstream = ofstream("protocol_orbits_generated.cpp2");
+    output_file << generated;
+    output_file.close();
+    
+    cout << "Generated complete protocol orbits code:\n";
+    cout << "- Length: " << generated.size() << " characters\n";
+    cout << "- Saved to: protocol_orbits_generated.cpp2\n";
+    
+    // Show structure summary
+    enum_count: size_t = 0;
+    type_count: size_t = 0;
+    channel_count: size_t = 0;
+    coroutine_count: size_t = 0;
+    
+    line: string = "";
+    ss: stringstream = stringstream(generated);
+    while (getline(ss, line)) {
+        if (line.find("enum {") != string::npos) { enum_count++; }
+        if (line.find(": type =") != string::npos) { type_count++; }
+        if (line.find("Channel") != string::npos) { channel_count++; }
+        if (line.find("coroutine =") != string::npos) { coroutine_count++; }
+    }
+    
+    cout << "\nGenerated components:\n";
+    cout << "- Enums: " << enum_count << "\n";
+    cout << "- Types: " << type_count << "\n"; 
+    cout << "- Channels: " << channel_count << "\n";
+    cout << "- Coroutines: " << coroutine_count << "\n";
+    
+    cout << "\n=== Generation completed successfully! ===\n";
+    return 0
+}

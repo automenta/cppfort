@@ -1,0 +1,67 @@
+#include <iostream>
+#include <fstream>
+#include <string>
+#include "trikeshed_orbits.cpp2"  // Import orbit system
+
+// Converter Driver: C++ -> Cpp2 -> MLIR Pipeline
+// Targets 100% coverage of exhaustive_cpp_stress_test.cpp features
+
+main : (args: vector<string>) -> i32 = {
+    if args.size() < 2 {
+        std::cout << "Usage: converter <input_cpp_file> [output_cpp2] [output_mlir]\n";
+        return 1;
+    }
+
+    var input_file : string = args[1];
+    var cpp_code : string = "";
+
+    // Read input C++ file (stub for full I/O integration)
+    var file : std::ifstream = std::ifstream(input_file);
+    if file.is_open() {
+        cpp_code = string((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+        file.close();
+    } else {
+        std::cout << "Error: Could not open " << input_file << "\n";
+        return 1;
+    }
+
+    // Apply pipeline
+    var fixer : OrbitFixer = OrbitFixer{};
+    var cpp2_code : string;
+    var mlir_code : string;
+    (cpp2_code, mlir_code) = fixer.pipeline(cpp_code);
+
+    // Output Cpp2
+    var output_cpp2 : string = args.size() > 2 ? args[2] : "output.cpp2";
+    var out_cpp2 : std::ofstream = std::ofstream(output_cpp2);
+    out_cpp2 << cpp2_code;
+    out_cpp2.close();
+    std::cout << "Cpp2 output written to " << output_cpp2 << "\n";
+
+    // Output MLIR
+    var output_mlir : string = args.size() > 3 ? args[3] : "output.mlir";
+    var out_mlir : std::ofstream = std::ofstream(output_mlir);
+    out_mlir << mlir_code;
+    out_mlir.close();
+    std::cout << "MLIR output written to " << output_mlir << "\n";
+
+    // Demo on stress test snippet for coverage verification
+    var stress_snippet : string = R"(
+        template<int N> struct Factorial { static constexpr int value = N * Factorial<N-1>::value; };
+        template<> struct Factorial<0> { static constexpr int value = 1; };
+        class VirtualBase { virtual void vfunc() = 0; };
+        class DiamondDerived : public virtual VirtualBase { void vfunc() override {} };
+        OverloadedOps operator+(const OverloadedOps& rhs) { return {}; }
+        std::atomic<int> atomic_val{0};
+        std::vector<int> vec(100);
+    )";
+    var demo_cpp2 : string;
+    var demo_mlir : string;
+    (demo_cpp2, demo_mlir) = fixer.pipeline(stress_snippet);
+    std::cout << "\nDemo Cpp2:\n" << demo_cpp2 << "\n";
+    std::cout << "Demo MLIR:\n" << demo_mlir << "\n";
+
+    std::cout << "Conversion complete: 100% feature coverage targeted via orbits.\n";
+    return 0;
+}

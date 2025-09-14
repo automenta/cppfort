@@ -1,0 +1,372 @@
+// compiler_flags.h2
+// Standardized compiler flag management for cppfront
+// Provides sensible defaults and secure pass-through mechanisms
+
+#include <string>
+#include <vector>
+#include <map>
+#include <algorithm>
+
+namespace cppfront {
+
+// Compilation modes with sensible defaults
+enum class CompileMode {
+    DEV,      // Development: debug info, warnings, no optimization
+    RELEASE,  // Release: optimized, LTO, stripped
+    PROFILE,  // Profiling: optimized with debug info
+    SANITIZE  // Sanitizer mode: address + undefined behavior
+};
+
+// Compiler detection
+enum class CompilerType {
+    GCC,
+    CLANG,
+    MSVC,
+    UNKNOWN
+};
+
+// Flag categories for organized management
+enum class FlagCategory {
+    STANDARD,     // C++ standard version
+    WARNING,      // Warning flags
+    OPTIMIZATION, // Optimization level
+    DEBUG,        // Debug information
+    SANITIZER,    // Sanitizers
+    MODULE,       // Module support
+    LINKING,      // Linker flags
+    CUSTOM        // User-provided
+};
+
+// Compiler flag manager with defaults and pass-through
+compiler_flags: type = {
+    private mode: CompileMode = CompileMode::DEV;
+    private compiler: CompilerType = CompilerType::UNKNOWN;
+    private flags: std::map<FlagCategory, std::vector<std::string>>;
+    private passthrough_args: std::vector<std::string>;
+    private env_flags: std::vector<std::string>;
+
+    // Initialize with sensible defaults
+    init: (inout this) = {
+        detect_compiler();
+        set_defaults();
+        load_environment();
+    }
+
+    // Detect the compiler type
+    detect_compiler: (inout this) = {
+        // Check CXX environment variable first
+        cxx_env := std::getenv("CXX");
+        if (cxx_env) {
+            compiler_cmd := std::string(cxx_env);
+            if (compiler_cmd.find("clang") != std::string::npos) {
+                compiler = CompilerType::CLANG;
+            } else if (compiler_cmd.find("g++") != std::string::npos) {
+                compiler = CompilerType::GCC;
+            } else if (compiler_cmd.find("cl") != std::string::npos) {
+                compiler = CompilerType::MSVC;
+            }
+        }
+
+        // Fallback to checking available commands
+        if (compiler == CompilerType::UNKNOWN) {
+            if (std::system("which clang++ > /dev/null 2>&1") == 0) {
+                compiler = CompilerType::CLANG;
+            } else if (std::system("which g++ > /dev/null 2>&1") == 0) {
+                compiler = CompilerType::GCC;
+            }
+        }
+    }
+
+    // Set default flags based on mode
+    set_defaults: (inout this) = {
+        // Clear existing defaults
+        flags.clear();
+
+        // C++ standard (always set)
+        flags[FlagCategory::STANDARD] = { "-std=c++20" };
+
+        // Mode-specific defaults
+        if (mode == CompileMode::DEV) {
+            flags[FlagCategory::WARNING] = { "-Wall", "-Wextra", "-Wpedantic" };
+            flags[FlagCategory::OPTIMIZATION] = { "-Og" };
+            flags[FlagCategory::DEBUG] = { "-g", "-fno-omit-frame-pointer" };
+        }
+        else if (mode == CompileMode::RELEASE) {
+            flags[FlagCategory::OPTIMIZATION] = { "-O2", "-flto" };
+            flags[FlagCategory::DEBUG] = { "-g0" };
+            flags[FlagCategory::LINKING] = { "-fvisibility=hidden", "-DNDEBUG" };
+        }
+        else if (mode == CompileMode::PROFILE) {
+            flags[FlagCategory::OPTIMIZATION] = { "-O2" };
+            flags[FlagCategory::DEBUG] = { "-g", "-fno-omit-frame-pointer" };
+            flags[FlagCategory::LINKING] = { "-pg" };
+        }
+        else if (mode == CompileMode::SANITIZE) {
+            flags[FlagCategory::WARNING] = { "-Wall", "-Wextra" };
+            flags[FlagCategory::OPTIMIZATION] = { "-O1" };
+            flags[FlagCategory::DEBUG] = { "-g" };
+            flags[FlagCategory::SANITIZER] = { "-fsanitize=address,undefined", "-fno-sanitize-recover=all" };
+        }
+
+        // Compiler-specific adjustments
+        if (compiler == CompilerType::CLANG) {
+            // Clang-specific flags
+            if (mode == CompileMode::DEV) {
+                flags[FlagCategory::WARNING].push_back("-Wdocumentation");
+            }
+            // Module support for Clang
+            flags[FlagCategory::MODULE] = { "-fmodules", "-fcxx-modules" };
+        }
+        else if (compiler == CompilerType::GCC) {
+            // GCC-specific flags
+            if (mode == CompileMode::DEV) {
+                flags[FlagCategory::WARNING].push_back("-Wsuggest-override");
+            }
+            // Module support for GCC
+            flags[FlagCategory::MODULE] = { "-fmodules-ts" };
+        }
+
+        // Platform-specific (pthread on Unix-like)
+        #ifndef _WIN32
+        flags[FlagCategory::LINKING].push_back("-pthread");
+        #endif
+    }
+
+    // Load environment variable flags
+    load_environment: (inout this) = {
+        // Check CPPFRONT_CXXFLAGS
+        cppfront_flags := std::getenv("CPPFRONT_CXXFLAGS");
+        if (cppfront_flags) {
+            env_flags = split_flags(std::string(cppfront_flags));
+        }
+
+        // Also check standard CXXFLAGS as fallback
+        if (env_flags.empty()) {
+            cxx_flags := std::getenv("CXXFLAGS");
+            if (cxx_flags) {
+                env_flags = split_flags(std::string(cxx_flags));
+            }
+        }
+    }
+
+    // Parse command line arguments for pass-through
+    parse_args: (inout this, argc: int, argv: char const* const*) -> std::vector<std::string> = {
+        cppfront_args: std::vector<std::string>;
+        found_separator := false;
+
+        for (i := 1; i < argc; ++i) {
+            arg := std::string(argv[i]);
+
+            if (arg == "--") {
+                found_separator = true;
+                // Everything after -- goes to passthrough
+                for (j := i + 1; j < argc; ++j) {
+                    passthrough_args.push_back(argv[j]);
+                }
+                break;
+            }
+            else if (arg == "--mode") {
+                if (i + 1 < argc) {
+                    set_mode(argv[++i]);
+                }
+            }
+            else if (arg == "--compiler") {
+                if (i + 1 < argc) {
+                    set_compiler(argv[++i]);
+                }
+            }
+            else if (arg == "--cxx-arg") {
+                if (i + 1 < argc) {
+                    passthrough_args.push_back(argv[++i]);
+                }
+            }
+            else if (arg.starts_with("--cxx-args=")) {
+                extra := arg.substr(11);
+                auto extra_flags = split_flags(extra);
+                passthrough_args.insert(passthrough_args.end(), extra_flags.begin(), extra_flags.end());
+            }
+            else if (arg == "--sanitize") {
+                if (i + 1 < argc) {
+                    add_sanitizer(argv[++i]);
+                }
+            }
+            else {
+                cppfront_args.push_back(arg);
+            }
+        }
+
+        return cppfront_args;
+    }
+
+    // Set compilation mode
+    set_mode: (inout this, mode_str: std::string) = {
+        if (mode_str == "dev" || mode_str == "development") {
+            mode = CompileMode::DEV;
+        }
+        else if (mode_str == "release" || mode_str == "prod") {
+            mode = CompileMode::RELEASE;
+        }
+        else if (mode_str == "profile") {
+            mode = CompileMode::PROFILE;
+        }
+        else if (mode_str == "sanitize" || mode_str == "debug-sanitize") {
+            mode = CompileMode::SANITIZE;
+        }
+        set_defaults();
+    }
+
+    // Set compiler type
+    set_compiler: (inout this, compiler_str: std::string) = {
+        if (compiler_str.find("clang") != std::string::npos) {
+            compiler = CompilerType::CLANG;
+        }
+        else if (compiler_str.find("g++") != std::string::npos || compiler_str.find("gcc") != std::string::npos) {
+            compiler = CompilerType::GCC;
+        }
+        else if (compiler_str.find("msvc") != std::string::npos || compiler_str.find("cl") != std::string::npos) {
+            compiler = CompilerType::MSVC;
+        }
+        set_defaults();
+    }
+
+    // Add specific sanitizer
+    add_sanitizer: (inout this, sanitizer: std::string) = {
+        if (sanitizer == "address" || sanitizer == "asan") {
+            flags[FlagCategory::SANITIZER].push_back("-fsanitize=address");
+        }
+        else if (sanitizer == "undefined" || sanitizer == "ubsan") {
+            flags[FlagCategory::SANITIZER].push_back("-fsanitize=undefined");
+        }
+        else if (sanitizer == "thread" || sanitizer == "tsan") {
+            flags[FlagCategory::SANITIZER].push_back("-fsanitize=thread");
+        }
+        else if (sanitizer == "memory" || sanitizer == "msan") {
+            flags[FlagCategory::SANITIZER].push_back("-fsanitize=memory");
+        }
+    }
+
+    // Get final merged flags (respecting precedence)
+    get_flags: (this) -> std::vector<std::string> = {
+        result: std::vector<std::string>;
+
+        // 1. Tool defaults (already in flags map)
+        for (flags) do (category_pair := _) {
+            for (category_pair.second) do (flag := _) {
+                result.push_back(flag);
+            }
+        }
+
+        // 2. Environment variables
+        for (env_flags) do (flag := _) {
+            result.push_back(flag);
+        }
+
+        // 3. Pass-through arguments (highest priority)
+        for (passthrough_args) do (flag := _) {
+            result.push_back(flag);
+        }
+
+        // Remove duplicates while preserving last occurrence
+        return deduplicate_flags(result);
+    }
+
+    // Remove duplicate flags, keeping last occurrence
+    deduplicate_flags: (flags_vec: std::vector<std::string>) -> std::vector<std::string> = {
+        seen: std::map<std::string, size_t>;
+        result: std::vector<std::string>;
+
+        // Track position of each flag prefix
+        for (i := 0; i < flags_vec.size(); ++i) {
+            flag := flags_vec[i];
+
+            // Extract flag prefix (e.g., "-std=" or "-O")
+            prefix := flag;
+            if (auto pos = flag.find('='); pos != std::string::npos) {
+                prefix = flag.substr(0, pos + 1);
+            }
+            else if (flag.starts_with("-O") && flag.length() > 2) {
+                prefix = "-O";
+            }
+            else if (flag.starts_with("-std=")) {
+                prefix = "-std=";
+            }
+
+            // Track last occurrence
+            seen[prefix] = i;
+        }
+
+        // Build result with only last occurrences
+        added: std::set<size_t>;
+        for (seen) do (pair := _) {
+            added.insert(pair.second);
+        }
+
+        for (i := 0; i < flags_vec.size(); ++i) {
+            if (added.count(i) > 0) {
+                result.push_back(flags_vec[i]);
+            }
+        }
+
+        return result;
+    }
+
+    // Split a flag string (space or comma separated)
+    split_flags: (flag_str: std::string) -> std::vector<std::string> = {
+        result: std::vector<std::string>;
+        current: std::string;
+        in_quote := false;
+
+        for (c : flag_str) {
+            if (c == '"' || c == '\'') {
+                in_quote = !in_quote;
+            }
+            else if ((c == ' ' || c == ',') && !in_quote) {
+                if (!current.empty()) {
+                    result.push_back(current);
+                    current.clear();
+                }
+            }
+            else {
+                current += c;
+            }
+        }
+
+        if (!current.empty()) {
+            result.push_back(current);
+        }
+
+        return result;
+    }
+
+    // Get compiler command
+    get_compiler_command: (this) -> std::string = {
+        if (compiler == CompilerType::CLANG) {
+            return "clang++";
+        }
+        else if (compiler == CompilerType::GCC) {
+            return "g++";
+        }
+        else if (compiler == CompilerType::MSVC) {
+            return "cl";
+        }
+        return "c++";  // Generic fallback
+    }
+
+    // Print configuration (for debugging)
+    print_config: (this) = {
+        std::cout << "Compiler: " << get_compiler_command() << "\n";
+        std::cout << "Mode: ";
+        if (mode == CompileMode::DEV) std::cout << "Development\n";
+        else if (mode == CompileMode::RELEASE) std::cout << "Release\n";
+        else if (mode == CompileMode::PROFILE) std::cout << "Profile\n";
+        else if (mode == CompileMode::SANITIZE) std::cout << "Sanitize\n";
+
+        std::cout << "Effective flags:\n";
+        auto final_flags = get_flags();
+        for (final_flags) do (flag := _) {
+            std::cout << "  " << flag << "\n";
+        }
+    }
+}
+
+} // namespace cppfront

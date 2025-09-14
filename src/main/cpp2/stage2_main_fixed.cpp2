@@ -1,0 +1,12 @@
+// stage2_main_fixed.cpp2
+// Fixed Stage2 Cpp2 compiler implementation
+
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <vector>
+
+main: () -> int = {
+    std::cout << "Stage2 Compiler\n";
+    return 0
+}

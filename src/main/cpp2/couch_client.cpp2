@@ -1,0 +1,178 @@
+#include <curl/curl.h>
+#include <json/json.h>
+#include <string>
+#include <vector>
+#include <optional>
+#include <chrono>
+#include <iostream>
+#include "tensor_types.h"
+
+// Callback for CURL write
+size_t write_callback(void *contents, size_t size, size_t nmemb, std::string *userp) {
+    ((std::string*)userp)->append((char*)contents, size * nmemb);
+    return size * nmemb;
+}
+
+// Helper to get current timestamp
+std::string current_timestamp() {
+    auto now = std::chrono::system_clock::now();
+    auto time_t = std::chrono::system_clock::to_time_t(now);
+    std::stringstream ss;
+    ss << std::put_time(std::localtime(&time_t), "%Y-%m-%dT%H:%M:%SZ");
+    return ss.str();
+}
+
+// Get next version (dummy: increment from 1)
+int get_next_version() {
+    return 1; // Placeholder; in real impl, query DB for latest
+}
+
+type CouchClient = struct {
+    std::string base_url = "http://localhost:5984/tensor_mapping";
+    
+    // Store training tensor pair
+    store_training_pair: (inout this, std::string test_name, Tensor2D cpp2_tensor, Tensor2D cpp_tensor) -> bool = {
+        Json::Value doc;
+        doc["_id"] = "training_" + test_name;
+        doc["type"] = "training_pair";
+        doc["test_name"] = test_name;
+        doc["cpp2_tensor"] = tensor_to_json(cpp2_tensor);
+        doc["cpp_tensor"] = tensor_to_json(cpp_tensor);
+        doc["created_at"] = current_timestamp();
+        
+        return post_document(doc);
+    }
+    
+    // Store transformation matrix
+    store_transformation_matrix: (inout this, std::string direction, Tensor2D matrix, float performance) -> bool = {
+        Json::Value doc;
+        doc["_id"] = "matrix_" + direction + "_v" + std::to_string(get_next_version());
+        doc["type"] = "transformation_matrix";
+        doc["direction"] = direction;  // "cpp2_to_cpp" or "cpp_to_cpp2"
+        doc["matrix"] = tensor_to_json(matrix);
+        doc["performance"] = performance;
+        doc["version"] = get_next_version();
+        doc["created_at"] = current_timestamp();
+        
+        return post_document(doc);
+    }
+    
+    // Load latest transformation matrix
+    load_transformation_matrix: (inout this, std::string direction) -> std::optional<Tensor2D> = {
+        std::string url = base_url + "/_design/tensor_mapping/_view/transformation_matrices?startkey=[\"" + 
+                         direction + "\",{}]&endkey=[\"" + direction + "\"]&descending=true&limit=1";
+        
+        std::string response = get_request(url);
+        if (response.empty()) return std::nullopt;
+        
+        Json::Value json_response;
+        Json::Reader reader;
+        if (!reader.parse(response, json_response)) return std::nullopt;
+        
+        if (json_response["rows"].isArray() && json_response["rows"].size() > 0) {
+            Json::Value matrix_json = json_response["rows"][0]["value"]["matrix"];
+            return json_to_tensor(matrix_json);
+        }
+        
+        return std::nullopt;
+    }
+    
+    // Store validation result
+    store_validation_result: (inout this, std::string test_name, float similarity) -> bool = {
+        Json::Value doc;
+        doc["_id"] = "validation_" + test_name + "_" + current_timestamp();
+        doc["type"] = "validation_result";
+        doc["test_name"] = test_name;
+        doc["similarity"] = similarity;
+        doc["timestamp"] = current_timestamp();
+        doc["roundtrip_success"] = similarity > 0.9f;
+        
+        return post_document(doc);
+    }
+    
+    // Helper: Convert tensor to JSON
+    tensor_to_json: (Tensor2D tensor) -> Json::Value = {
+        Json::Value json_tensor(Json::arrayValue);
+        
+        for (int i = 0; i < tensor.rows(); ++i) {
+            Json::Value row(Json::arrayValue);
+            for (int j = 0; j < tensor.cols(); ++j) {
+                row.append(tensor(i, j));
+            }
+            json_tensor.append(row);
+        }
+        
+        return json_tensor;
+    }
+    
+    // Helper: Convert JSON to tensor
+    json_to_tensor: (Json::Value json_tensor) -> Tensor2D = {
+        if (!json_tensor.isArray() || json_tensor.size() == 0) {
+            return Tensor2D::Zero(1, 1);
+        }
+        int rows = json_tensor.size();
+        int cols = json_tensor[0].isArray() ? json_tensor[0].size() : 0;
+        
+        Tensor2D tensor = Tensor2D::Zero(rows, cols);
+        
+        for (int i = 0; i < rows; ++i) {
+            if (json_tensor[i].isArray()) {
+                for (int j = 0; j < std::min(cols, (int)json_tensor[i].size()); ++j) {
+                    if (json_tensor[i][j].isNumeric()) {
+                        tensor(i, j) = json_tensor[i][j].asFloat();
+                    }
+                }
+            }
+        }
+        
+        return tensor;
+    }
+    
+    // HTTP helpers
+    post_document: (Json::Value doc) -> bool = {
+        Json::StreamWriterBuilder builder;
+        std::string body = Json::writeString(builder, doc);
+        
+        return http_post(base_url, body, "application/json");
+    }
+    
+    get_request: (std::string url) -> std::string = {
+        return http_get(url);
+    }
+    
+private:
+    // HTTP POST implementation
+    http_post: (std::string url, std::string body, std::string content_type) -> bool = {
+        CURL *curl = curl_easy_init();
+        if (!curl) return false;
+        
+        std::string response;
+        curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, body.length());
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, curl_slist_append(nullptr, ("Content-Type: " + content_type).c_str()));
+        
+        CURLcode res = curl_easy_perform(curl);
+        curl_easy_cleanup(curl);
+        
+        return res == CURLE_OK && response.find("\"ok\":true") != std::string::npos;
+    }
+    
+    // HTTP GET implementation
+    http_get: (std::string url) -> std::string = {
+        CURL *curl = curl_easy_init();
+        if (!curl) return "";
+        
+        std::string response;
+        curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+        
+        CURLcode res = curl_easy_perform(curl);
+        curl_easy_cleanup(curl);
+        
+        return (res == CURLE_OK) ? response : "";
+    }
+};

@@ -1,0 +1,5 @@
+// simple_stage0_test.cpp2
+main: () -> int = {
+    x: int = 42;
+    return 0;
+}

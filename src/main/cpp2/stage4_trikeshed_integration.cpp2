@@ -1,0 +1,353 @@
+// Stage4 TrikeShed Integration - Pure Dense Pairwise Abstractions
+// Reimplements stage1-3 features with rule scanner for hot/cold mismatches
+// Using rete network for ontologically correct taxonomical typealias encyclopedia
+
+import std;
+import trikeshed;  // Core TrikeShed data processing library
+import cpp2_forward_scan_rete;  // Forward scanning rete for grammar analysis
+import cpp2_grammar_rete;  // Grammar rete network
+
+// 🌟 Stage4 Core Abstractions - Dense Pairwise Taxonomy
+namespace stage4 {
+
+    // 🔥 Hot/Cold Mismatch Detection States
+    enum class ThermalState {
+        HOT,      // Frequently accessed, should be optimized
+        WARM,     // Moderately accessed
+        COLD,     // Rarely accessed, can be lazy-loaded
+        FROZEN    // Never accessed, candidate for elimination
+    };
+
+    // 🔍 Rule Scanner for Hot/Cold Pattern Detection
+    struct HotColdRuleScanner {
+        unordered_map<string, ThermalState> symbol_thermal_map;
+        vector<pair<string, string>> hot_cold_mismatches;
+        Cpp2ForwardScanRete forward_rete;
+        Cpp2GrammarReteNetwork grammar_rete;
+
+        operator=: (out this) = {
+            symbol_thermal_map = unordered_map<string, ThermalState>();
+            hot_cold_mismatches = vector<pair<string, string>>();
+            forward_rete = Cpp2ForwardScanRete();
+            grammar_rete = Cpp2GrammarReteNetwork();
+            initialize_thermal_rules()
+        }
+
+        // Initialize thermal analysis rules
+        initialize_thermal_rules: (inout this) = {
+            // Rule 1: Function call frequency analysis
+            // Rule 2: Data access pattern detection
+            // Rule 3: Memory allocation hotspots
+            // Rule 4: Cache miss prediction
+        }
+
+        // Scan source for hot/cold mismatches using rete
+        scan_for_thermal_mismatches: (inout this, source_code: string) -> vector<string> = {
+            mismatches: vector<string> = ();
+
+            // Tokenize and analyze with forward rete
+            grammar_elements := grammar_rete.tokenize_to_grammar(source_code);
+            forward_matches := forward_rete.scan_forward(grammar_elements);
+
+            // Analyze thermal patterns
+            for match : forward_matches {
+                thermal_state := analyze_thermal_pattern(match, source_code);
+                if thermal_state == ThermalState::HOT || thermal_state == ThermalState::COLD {
+                    symbol_thermal_map[match] = thermal_state
+                }
+            }
+
+            // Detect mismatches
+            detect_hot_cold_mismatches();
+
+            // Generate mismatch reports
+            for mismatch : hot_cold_mismatches {
+                report := "🔥❄️ Thermal Mismatch: " + mismatch.first + " ↔ " + mismatch.second;
+                mismatches.push_back(report)
+            }
+
+            return mismatches
+        }
+
+        private analyze_thermal_pattern: (this, pattern: string, context: string) -> ThermalState = {
+            // Analyze access frequency, memory usage, computational cost
+            if pattern.contains("loop") || pattern.contains("frequent") {
+                return ThermalState::HOT
+            } else if pattern.contains("lazy") || pattern.contains("optional") {
+                return ThermalState::COLD
+            }
+            return ThermalState::WARM
+        }
+
+        private detect_hot_cold_mismatches: (inout this) = {
+            // Find patterns where hot code uses cold data structures
+            for pair : symbol_thermal_map {
+                symbol := pair.first;
+                thermal := pair.second;
+
+                if thermal == ThermalState::HOT {
+                    // Check if this hot symbol uses cold dependencies
+                    cold_deps := find_cold_dependencies(symbol);
+                    for cold_dep : cold_deps {
+                        hot_cold_mismatches.push_back(make_pair(symbol, cold_dep))
+                    }
+                }
+            }
+        }
+
+        private find_cold_dependencies: (this, symbol: string) -> vector<string> = {
+            // Analyze symbol dependencies and their thermal states
+            cold_deps: vector<string> = ();
+            // Implementation would analyze AST/call graph
+            return cold_deps
+        }
+    };
+
+    // 📚 Ontologically Correct Taxonomical Typealias Encyclopedia
+    struct TypealiasTaxonomy {
+        unordered_map<string, vector<string>> type_hierarchy;
+        unordered_map<string, string> canonical_forms;
+        vector<tripleshed::Pai2<string, string>> abstraction_mappings;
+
+        operator=: (out this) = {
+            type_hierarchy = unordered_map<string, vector<string>>();
+            canonical_forms = unordered_map<string, string>();
+            abstraction_mappings = vector<tripleshed::Pai2<string, string>>();
+            build_taxonomical_hierarchy()
+        }
+
+        // Build comprehensive typealias taxonomy from couchduck and stage1-3
+        build_taxonomical_hierarchy: (inout this) = {
+            // Core abstractions from TrikeShed
+            type_hierarchy["DataStructure"] = {
+                "Pai2", "Tripl3", "Vect0r", "Matrix", "Cursor", "RowVec"
+            };
+
+            type_hierarchy["Functional"] = {
+                "Xform", "Tensor", "α", "β", "γ", "δ", "ε"
+            };
+
+            type_hierarchy["Persistence"] = {
+                "ISAM", "CursorHandle", "FileChannel"
+            };
+
+            type_hierarchy["Network"] = {
+                "ByteBuffer", "IOMemento", "CellDriver"
+            };
+
+            // Stage1 abstractions (MLIR/Graph)
+            type_hierarchy["Compiler"] = {
+                "MLIRGenerator", "Stage1Compiler", "GraphDialect"
+            };
+
+            // Stage2 abstractions (WAM/MLIR lowering)
+            type_hierarchy["Backend"] = {
+                "MlirToWamLowering", "WAMConversionPatterns", "IntegrationLayer"
+            };
+
+            // Stage3 abstractions (Advanced features)
+            type_hierarchy["Advanced"] = {
+                "AdvancedISAM", "ChannelizedJsonReactor", "HungryScanner",
+                "OpenAPIOrbits", "WAMProtocolEngine"
+            };
+
+            // Build canonical mappings
+            build_canonical_mappings()
+        }
+
+        private build_canonical_mappings: (inout this) = {
+            // Map all variations to canonical forms
+            canonical_forms["pair"] = "Pai2";
+            canonical_forms["triple"] = "Tripl3";
+            canonical_forms["vector"] = "Vect0r";
+            canonical_forms["matrix"] = "Matrix";
+            canonical_forms["cursor"] = "Cursor";
+            canonical_forms["row_vector"] = "RowVec";
+
+            // Functional mappings
+            canonical_forms["map"] = "α";
+            canonical_forms["reduce"] = "β";
+            canonical_forms["filter"] = "γ";
+            canonical_forms["group"] = "δ";
+            canonical_forms["exists"] = "ε";
+
+            // Create abstraction mappings for all types
+            for pair : type_hierarchy {
+                category := pair.first;
+                types := pair.second;
+                for type : types {
+                    abstraction_mappings.push_back(
+                        trikeshed::t2(type, category)
+                    )
+                }
+            }
+        }
+
+        // Query taxonomy for type relationships
+        find_related_abstractions: (this, type_name: string) -> vector<string> = {
+            related: vector<string> = ();
+
+            // Find category
+            for pair : type_hierarchy {
+                category := pair.first;
+                types := pair.second;
+                if contains(types, type_name) {
+                    // Return all types in same category
+                    for t : types {
+                        if t != type_name {
+                            related.push_back(t)
+                        }
+                    }
+                    break
+                }
+            }
+
+            return related
+        }
+
+        private contains: (this, vec: vector<string>, item: string) -> bool = {
+            for v : vec {
+                if v == item { return true; }
+            }
+            return false
+        }
+    };
+
+    // 🚀 Stage4 Integrated System - Reimplements stage1-3 features
+    struct Stage4IntegratedSystem {
+        trikeshed::Cursor main_cursor;
+        HotColdRuleScanner thermal_scanner;
+        TypealiasTaxonomy type_taxonomy;
+        vector<string> stage1_features;
+        vector<string> stage2_features;
+        vector<string> stage3_features;
+
+        operator=: (out this) = {
+            main_cursor = trikeshed::Cursor{};
+            thermal_scanner = HotColdRuleScanner();
+            type_taxonomy = TypealiasTaxonomy();
+            initialize_stage_features()
+        }
+
+        // Initialize features from all stages
+        initialize_stage_features: (inout this) = {
+            // Stage1: cppfront/MLIR/Graph features
+            stage1_features = {
+                "MLIRGenerator", "GraphDialect", "Stage1Compiler",
+                "ViewServer", "WAMBackend", "SHIPChecklist"
+            };
+
+            // Stage2: Integration/WAM lowering features
+            stage2_features = {
+                "IntegrationLayer", "MlirToWamLowering", "ErrorHandling",
+                "WAMConversionPatterns", "ConfigSystem", "BuildTools"
+            };
+
+            // Stage3: Advanced ISAM/Scanner features
+            stage3_features = {
+                "AdvancedISAM", "ChannelizedJsonReactor", "HungryScanner",
+                "OpenAPIOrbits", "WAMProtocolEngine", "Microbenchmarks",
+                "TypeEvidence", "OrbitCursorBridge"
+            }
+        }
+
+        // Reimplement stage1-3 features using TrikeShed abstractions
+        reimplement_stage_features: (inout this) -> string = {
+            report := "🔄 Stage4 Feature Reimplementation Report\n";
+            report += "========================================\n\n";
+
+            // Stage1 reimplementation
+            report += "📊 Stage1 Features → TrikeShed:\n";
+            for feature : stage1_features {
+                trikeshed_equivalent := map_to_trikeshed(feature);
+                report += "  " + feature + " → " + trikeshed_equivalent + "\n"
+            }
+
+            report += "\n🏗️ Stage2 Features → TrikeShed:\n";
+            for feature : stage2_features {
+                trikeshed_equivalent := map_to_trikeshed(feature);
+                report += "  " + feature + " → " + trikeshed_equivalent + "\n"
+            }
+
+            report += "\n⚡ Stage3 Features → TrikeShed:\n";
+            for feature : stage3_features {
+                trikeshed_equivalent := map_to_trikeshed(feature);
+                report += "  " + feature + " → " + trikeshed_equivalent + "\n"
+            }
+
+            return report
+        }
+
+        private map_to_trikeshed: (this, stage_feature: string) -> string = {
+            // Map stage features to TrikeShed equivalents
+            if stage_feature.contains("MLIR") || stage_feature.contains("Graph") {
+                return "Cursor<GrammarElement>"
+            } else if stage_feature.contains("WAM") || stage_feature.contains("Backend") {
+                return "ReteNetwork"
+            } else if stage_feature.contains("ISAM") || stage_feature.contains("Scanner") {
+                return "Vect0r<T> + α/β/γ operations"
+            } else if stage_feature.contains("Json") || stage_feature.contains("API") {
+                return "Matrix<Tripl3>"
+            } else {
+                return "Pai2<" + stage_feature + ", TrikeShed>"
+            }
+        }
+
+        // Run thermal analysis on all stages
+        analyze_thermal_patterns: (inout this) -> vector<string> = {
+            all_features: vector<string> = ();
+            all_features.insert(all_features.end(), stage1_features.begin(), stage1_features.end());
+            all_features.insert(all_features.end(), stage2_features.begin(), stage2_features.end());
+            all_features.insert(all_features.end(), stage3_features.begin(), stage3_features.end());
+
+            // Convert features to source-like strings for analysis
+            source_representation := features_to_source(all_features);
+
+            // Scan for thermal mismatches
+            return thermal_scanner.scan_for_thermal_mismatches(source_representation)
+        }
+
+        private features_to_source: (this, features: vector<string>) -> string = {
+            source := "";
+            for feature : features {
+                source += "feature " + feature + " {\n";
+                source += "  // Implementation using TrikeShed abstractions\n";
+                source += "}\n\n"
+            }
+            return source
+        }
+
+        // Generate comprehensive taxonomy report
+        generate_taxonomy_report: (this) -> string = {
+            report := "📚 Ontologically Correct Typealias Taxonomy\n";
+            report += "==========================================\n\n";
+
+            report += "Type Hierarchies:\n";
+            for pair : type_taxonomy.type_hierarchy {
+                category := pair.first;
+                types := pair.second;
+                report += category + ":\n";
+                for type : types {
+                    report += "  • " + type + "\n"
+                }
+                report += "\n"
+            }
+
+            report += "Canonical Mappings:\n";
+            for pair : type_taxonomy.canonical_forms {
+                alias := pair.first;
+                canonical := pair.second;
+                report += alias + " → " + canonical + "\n"
+            }
+
+            return report
+        }
+    }
+
+} // namespace stage4
+
+// Export Stage4 integrated system
+export stage4::Stage4IntegratedSystem;
+export stage4::HotColdRuleScanner;
+export stage4::TypealiasTaxonomy;
+export stage4::ThermalState;

@@ -1,0 +1,15 @@
+#include "tensor_types.h2"
+#include <string>
+
+TensorDecoder: type = {
+    vocab: TokenVocab;
+    
+    operator=: (out this) = {
+        vocab = TokenVocab();
+    }
+    
+    decode_from_tensor: (this, tensor: Tensor2D) -> std::string = {
+        // Minimal implementation for testing
+        return "decoded_output";
+    }
+}

@@ -1,0 +1,566 @@
+// compiler_flags.cpp2
+// Orbit-based compiler flag management with C++ standard detection and uplift
+// Integrates with WAM deopt/profiling for adaptive compilation
+
+namespace cppfront {
+
+// C++ standard levels with orbit detection
+StandardLevel: @enum type = {
+    cpp20 = 20;
+    cpp23 = 23;
+    cpp2b = 26;  // C++26 draft
+}
+
+// Compilation modes
+CompileMode: @enum type = {
+    dev;
+    release;
+    profile;
+    sanitize;
+}
+
+// Compiler types
+CompilerType: @enum type = {
+    gcc;
+    clang;
+    msvc;
+    unknown;
+}
+
+// Flag categories for organization
+FlagCategory: @enum type = {
+    standard;
+    warning;
+    optimization;
+    debug;
+    sanitizer;
+    modules;
+    linking;
+    custom;
+}
+
+// Orbit pattern for detecting C++ standard features
+StandardOrbit: type = {
+    level: StandardLevel;
+    patterns: std::vector<std::string>;
+    confidence: double = 0.0;
+
+    // Detect if code uses features from this standard
+    detect: (this, source: std::string_view) -> bool = {
+        match_count := 0;
+        for patterns do (pattern: _) {
+            if source.find(pattern) != std::string::npos {
+                match_count++;
+            }
+        }
+        confidence = match_count as double / patterns.size();
+        return confidence > 0.5;
+    }
+
+    // Uplift lower standard code to this level
+    uplift: (inout this, lower_code: std::string) -> std::string = {
+        result := lower_code;
+
+        // C++20 → C++23 uplifts
+        if level == StandardLevel::cpp23 {
+            // Replace std::format with std::print where appropriate
+            result = std::regex_replace(result,
+                std::regex(R"(std::cout\s*<<\s*std::format\()"),
+                "std::print(");
+
+            // Use explicit object parameter where beneficial
+            result = std::regex_replace(result,
+                std::regex(R"(\(const\s+(\w+)&\s+this\))"),
+                "(this $1 const&)");
+        }
+
+        // C++23 → C++2b uplifts
+        if level == StandardLevel::cpp2b {
+            // Use pattern matching where available
+            result = std::regex_replace(result,
+                std::regex(R"(if\s*\(auto\s+(\w+)\s*=\s*dynamic_cast<(.+?)>\((.+?)\)\))"),
+                "inspect ($3) { is $2 $1 => ");
+
+            // Use contracts where appropriate
+            result = std::regex_replace(result,
+                std::regex(R"(assert\((.+?)\);)"),
+                "[[ pre: $1 ]]");
+        }
+
+        return result;
+    }
+}
+
+// Compiler flag manager with orbit-based detection
+compiler_flags: type = {
+    mode: CompileMode = CompileMode::dev;
+    compiler: CompilerType = CompilerType::unknown;
+    detected_standard: StandardLevel = StandardLevel::cpp2b;
+    flags: std::map<FlagCategory, std::vector<std::string>> = ();
+    passthrough_args: std::vector<std::string> = ();
+    env_flags: std::vector<std::string> = ();
+    orbits: std::vector<StandardOrbit> = ();
+
+    // Deopt profiling integration (for adaptive compilation)
+    deopt_count: int = 0;
+    profile_data: std::map<std::string, double> = ();
+
+    // Initialize with orbit patterns
+    init: (inout this) = {
+        detect_compiler();
+        init_orbits();
+        load_environment();
+        set_defaults();
+    }
+
+    // Initialize orbit patterns for standard detection
+    init_orbits: (inout this) = {
+        // C++20 patterns
+        cpp20_orbit: StandardOrbit = ();
+        cpp20_orbit.level = StandardLevel::cpp20;
+        cpp20_orbit.patterns = {
+            "std::span",
+            "std::ranges::",
+            "concept ",
+            "requires ",
+            "<=>",
+            "std::format",
+            "std::source_location",
+            "std::jthread"
+        };
+        orbits.push_back(cpp20_orbit);
+
+        // C++23 patterns
+        cpp23_orbit: StandardOrbit = ();
+        cpp23_orbit.level = StandardLevel::cpp23;
+        cpp23_orbit.patterns = {
+            "std::print",
+            "std::expected",
+            "std::stacktrace",
+            "std::mdspan",
+            "import std",
+            "std::generator",
+            "if consteval",
+            "std::ranges::to"
+        };
+        orbits.push_back(cpp23_orbit);
+
+        // C++2b patterns
+        cpp2b_orbit: StandardOrbit = ();
+        cpp2b_orbit.level = StandardLevel::cpp2b;
+        cpp2b_orbit.patterns = {
+            "std::linalg::",
+            "std::execution::simd",
+            "std::pattern_match",
+            "[[ pre:",
+            "[[ post:",
+            "std::hive",
+            "std::embed",
+            "reflexpr"
+        };
+        orbits.push_back(cpp2b_orbit);
+    }
+
+    // Detect C++ standard from source code using orbits
+    detect_standard: (inout this, source: std::string_view) = {
+        highest_confidence := 0.0;
+        detected := StandardLevel::cpp20;  // Default baseline
+
+        // Check each orbit pattern
+        for orbits do (orbit: _) {
+            if orbit.detect(source) && orbit.confidence > highest_confidence {
+                highest_confidence = orbit.confidence;
+                detected = orbit.level;
+            }
+        }
+
+        detected_standard = detected;
+
+        // Profile for deopt adaptation
+        profile_data["standard_confidence"] = highest_confidence;
+        if highest_confidence < 0.7 {
+            deopt_count++;  // Low confidence may trigger deopt
+        }
+    }
+
+    // Uplift code to detected or target standard
+    uplift_code: (inout this, source: std::string) -> std::string = {
+        result := source;
+
+        // Apply progressive uplifts
+        for orbits do (orbit: _) {
+            if orbit.level <= detected_standard {
+                result = orbit.uplift(result);
+            }
+        }
+
+        return result;
+    }
+
+    // Detect compiler from environment
+    detect_compiler: (inout this) = {
+        cxx_env := std::getenv("CXX");
+        if cxx_env != nullptr {
+            compiler_cmd := std::string(cxx_env);
+            if compiler_cmd.find("clang") != std::string::npos {
+                compiler = CompilerType::clang;
+            } else if compiler_cmd.find("g++") != std::string::npos {
+                compiler = CompilerType::gcc;
+            } else if compiler_cmd.find("cl") != std::string::npos {
+                compiler = CompilerType::msvc;
+            }
+        }
+
+        // Fallback detection
+        if compiler == CompilerType::unknown {
+            if std::system("which clang++ > /dev/null 2>&1") == 0 {
+                compiler = CompilerType::clang;
+            } else if std::system("which g++ > /dev/null 2>&1") == 0 {
+                compiler = CompilerType::gcc;
+            }
+        }
+    }
+
+    // Set default flags based on mode and detected standard
+    set_defaults: (inout this) = {
+        flags.clear();
+
+        // Standard flag based on detection
+        std_flag := "-std=c++2b";  // Default to highest
+        if detected_standard == StandardLevel::cpp20 {
+            std_flag = "-std=c++20";
+        } else if detected_standard == StandardLevel::cpp23 {
+            std_flag = "-std=c++23";
+        }
+        flags[FlagCategory::standard] = { std_flag };
+
+        // Mode-specific defaults
+        if mode == CompileMode::dev {
+            flags[FlagCategory::warning] = { "-Wall", "-Wextra", "-Wpedantic" };
+            flags[FlagCategory::optimization] = { "-Og" };
+            flags[FlagCategory::debug] = { "-g", "-fno-omit-frame-pointer" };
+        }
+        else if mode == CompileMode::release {
+            flags[FlagCategory::optimization] = { "-O3", "-flto", "-march=native" };
+            flags[FlagCategory::debug] = { "-g0" };
+            flags[FlagCategory::linking] = { "-fvisibility=hidden", "-DNDEBUG" };
+
+            // Aggressive optimizations if deopt_count is low
+            if deopt_count < 5 {
+                flags[FlagCategory::optimization].push_back("-ffast-math");
+                flags[FlagCategory::optimization].push_back("-funroll-loops");
+            }
+        }
+        else if mode == CompileMode::profile {
+            flags[FlagCategory::optimization] = { "-O2" };
+            flags[FlagCategory::debug] = { "-g", "-fno-omit-frame-pointer" };
+            flags[FlagCategory::linking] = { "-pg" };
+
+            // Add profiling for deopt analysis
+            if compiler == CompilerType::gcc {
+                flags[FlagCategory::optimization].push_back("-fprofile-generate");
+            } else if compiler == CompilerType::clang {
+                flags[FlagCategory::optimization].push_back("-fprofile-instr-generate");
+            }
+        }
+        else if mode == CompileMode::sanitize {
+            flags[FlagCategory::warning] = { "-Wall", "-Wextra" };
+            flags[FlagCategory::optimization] = { "-O1" };
+            flags[FlagCategory::debug] = { "-g" };
+            flags[FlagCategory::sanitizer] = { "-fsanitize=address,undefined", "-fno-sanitize-recover=all" };
+        }
+
+        // Compiler-specific adjustments
+        if compiler == CompilerType::clang {
+            if mode == CompileMode::dev {
+                flags[FlagCategory::warning].push_back("-Wdocumentation");
+            }
+            flags[FlagCategory::modules] = { "-fmodules", "-fcxx-modules", "-std=c++2b" };
+        }
+        else if compiler == CompilerType::gcc {
+            if mode == CompileMode::dev {
+                flags[FlagCategory::warning].push_back("-Wsuggest-override");
+            }
+            flags[FlagCategory::modules] = { "-fmodules-ts" };
+        }
+
+        // Platform-specific
+        #ifndef _WIN32
+        flags[FlagCategory::linking].push_back("-pthread");
+        #endif
+    }
+
+    // Load environment flags
+    load_environment: (inout this) = {
+        cppfront_flags := std::getenv("CPPFRONT_CXXFLAGS");
+        if cppfront_flags != nullptr {
+            env_flags = split_flags(std::string(cppfront_flags));
+        }
+    }
+
+    // Parse command line arguments
+    parse_args: (inout this, argc: int, argv: cpp2::impl::in<char* const*>) -> std::vector<std::string> = {
+        cppfront_args: std::vector<std::string> = ();
+        found_separator := false;
+
+        i := 1;
+        while i < argc {
+            arg := std::string(argv[i]);
+
+            if arg == "--" {
+                found_separator = true;
+                j := i + 1;
+                while j < argc {
+                    passthrough_args.push_back(argv[j]);
+                    j++;
+                }
+                break;
+            }
+            else if arg == "--mode" {
+                if i + 1 < argc {
+                    i++;
+                    set_mode(argv[i]);
+                }
+            }
+            else if arg == "--compiler" {
+                if i + 1 < argc {
+                    i++;
+                    set_compiler(argv[i]);
+                }
+            }
+            else if arg == "--cxx-arg" {
+                if i + 1 < argc {
+                    i++;
+                    passthrough_args.push_back(argv[i]);
+                }
+            }
+            else if arg.starts_with("--cxx-args=") {
+                extra := arg.substr(11);
+                extra_flags := split_flags(extra);
+                passthrough_args.insert(passthrough_args.end(), extra_flags.begin(), extra_flags.end());
+            }
+            else if arg == "--sanitize" {
+                if i + 1 < argc {
+                    i++;
+                    add_sanitizer(argv[i]);
+                }
+            }
+            else {
+                cppfront_args.push_back(arg);
+            }
+            i++;
+        }
+
+        return cppfront_args;
+    }
+
+    // Set compilation mode
+    set_mode: (inout this, mode_str: std::string_view) = {
+        if mode_str == "dev" || mode_str == "development" {
+            mode = CompileMode::dev;
+        }
+        else if mode_str == "release" || mode_str == "prod" {
+            mode = CompileMode::release;
+        }
+        else if mode_str == "profile" {
+            mode = CompileMode::profile;
+        }
+        else if mode_str == "sanitize" || mode_str == "debug-sanitize" {
+            mode = CompileMode::sanitize;
+        }
+        set_defaults();
+    }
+
+    // Set compiler type
+    set_compiler: (inout this, compiler_str: std::string_view) = {
+        if compiler_str.find("clang") != std::string::npos {
+            compiler = CompilerType::clang;
+        }
+        else if compiler_str.find("g++") != std::string::npos || compiler_str.find("gcc") != std::string::npos {
+            compiler = CompilerType::gcc;
+        }
+        else if compiler_str.find("msvc") != std::string::npos || compiler_str.find("cl") != std::string::npos {
+            compiler = CompilerType::msvc;
+        }
+        set_defaults();
+    }
+
+    // Add sanitizer
+    add_sanitizer: (inout this, sanitizer: std::string_view) = {
+        if sanitizer == "address" || sanitizer == "asan" {
+            flags[FlagCategory::sanitizer].push_back("-fsanitize=address");
+        }
+        else if sanitizer == "undefined" || sanitizer == "ubsan" {
+            flags[FlagCategory::sanitizer].push_back("-fsanitize=undefined");
+        }
+        else if sanitizer == "thread" || sanitizer == "tsan" {
+            flags[FlagCategory::sanitizer].push_back("-fsanitize=thread");
+        }
+        else if sanitizer == "memory" || sanitizer == "msan" {
+            flags[FlagCategory::sanitizer].push_back("-fsanitize=memory");
+        }
+    }
+
+    // Get final merged flags (respecting precedence)
+    get_flags: (this) -> std::vector<std::string> = {
+        result: std::vector<std::string> = ();
+
+        // 1. Tool defaults
+        for flags do (category_pair: _) {
+            for category_pair.second do (flag: _) {
+                result.push_back(flag);
+            }
+        }
+
+        // 2. Environment variables
+        for env_flags do (flag: _) {
+            result.push_back(flag);
+        }
+
+        // 3. Pass-through arguments (highest priority)
+        for passthrough_args do (flag: _) {
+            result.push_back(flag);
+        }
+
+        return deduplicate_flags(result);
+    }
+
+    // Remove duplicate flags, keeping last occurrence
+    deduplicate_flags: (flags_vec: std::vector<std::string>) -> std::vector<std::string> = {
+        seen: std::map<std::string, size_t> = ();
+        result: std::vector<std::string> = ();
+
+        i := 0;
+        while i < flags_vec.size() {
+            flag := flags_vec[i];
+
+            // Extract flag prefix
+            prefix := flag;
+            if pos := flag.find('='); pos != std::string::npos {
+                prefix = flag.substr(0, pos + 1);
+            }
+            else if flag.starts_with("-O") && flag.length() > 2 {
+                prefix = "-O";
+            }
+            else if flag.starts_with("-std=") {
+                prefix = "-std=";
+            }
+
+            seen[prefix] = i;
+            i++;
+        }
+
+        // Build result with only last occurrences
+        added: std::set<size_t> = ();
+        for seen do (pair: _) {
+            added.insert(pair.second);
+        }
+
+        i = 0;
+        while i < flags_vec.size() {
+            if added.count(i) > 0 {
+                result.push_back(flags_vec[i]);
+            }
+            i++;
+        }
+
+        return result;
+    }
+
+    // Split flag string
+    split_flags: (flag_str: std::string_view) -> std::vector<std::string> = {
+        result: std::vector<std::string> = ();
+        current: std::string = "";
+        in_quote := false;
+
+        for flag_str do (c: _) {
+            if c == '"' || c == '\'' {
+                in_quote = !in_quote;
+            }
+            else if (c == ' ' || c == ',') && !in_quote {
+                if !current.empty() {
+                    result.push_back(current);
+                    current.clear();
+                }
+            }
+            else {
+                current += c;
+            }
+        }
+
+        if !current.empty() {
+            result.push_back(current);
+        }
+
+        return result;
+    }
+
+    // Get compiler command
+    get_compiler_command: (this) -> std::string = {
+        if compiler == CompilerType::clang {
+            return "clang++";
+        }
+        else if compiler == CompilerType::gcc {
+            return "g++";
+        }
+        else if compiler == CompilerType::msvc {
+            return "cl";
+        }
+        return "c++";
+    }
+
+    // Handle deoptimization (integrate with WAM)
+    handle_deopt: (inout this, reason: std::string_view) = {
+        deopt_count++;
+        profile_data[std::string(reason)] += 1.0;
+
+        // Adjust compilation strategy based on deopt patterns
+        if deopt_count > 10 {
+            // Fall back to more conservative optimizations
+            if mode == CompileMode::release {
+                flags[FlagCategory::optimization] = { "-O2" };  // Back off from -O3
+
+                // Remove aggressive optimizations
+                auto& opts = flags[FlagCategory::optimization];
+                opts.erase(
+                    std::remove_if(opts.begin(), opts.end(),
+                        [](const std::string& s) {
+                            return s == "-ffast-math" || s == "-funroll-loops";
+                        }),
+                    opts.end()
+                );
+            }
+        }
+
+        // Log deopt for profiling
+        std::cerr << "Deopt #" << deopt_count << ": " << reason << "\n";
+    }
+
+    // Print configuration
+    print_config: (this) = {
+        std::cout << "Compiler: " << get_compiler_command() << "\n";
+        std::cout << "Mode: ";
+        if mode == CompileMode::dev { std::cout << "Development\n"; }
+        else if mode == CompileMode::release { std::cout << "Release\n"; }
+        else if mode == CompileMode::profile { std::cout << "Profile\n"; }
+        else if mode == CompileMode::sanitize { std::cout << "Sanitize\n"; }
+
+        std::cout << "Detected Standard: C++";
+        if detected_standard == StandardLevel::cpp20 { std::cout << "20"; }
+        else if detected_standard == StandardLevel::cpp23 { std::cout << "23"; }
+        else if detected_standard == StandardLevel::cpp2b { std::cout << "2b"; }
+        std::cout << "\n";
+
+        if deopt_count > 0 {
+            std::cout << "Deopt Count: " << deopt_count << "\n";
+        }
+
+        std::cout << "Effective flags:\n";
+        final_flags := get_flags();
+        for final_flags do (flag: _) {
+            std::cout << "  " << flag << "\n";
+        }
+    }
+}
+
+} // namespace cppfront

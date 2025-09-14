@@ -1,0 +1,93 @@
+// openapi_protocol.cpp2
+// OpenAPI protocol mapping and specification generation
+// Converts scanner results and reactor bindings to OpenAPI specifications
+
+#include "../reactor/reactor_core.h2"
+#include <iostream>
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <nlohmann/json.hpp>
+
+// OpenAPI operation mapping
+struct OpenAPIOperation {
+    std::string operation_id;
+    std::string path;
+    std::string method;
+    std::string summary;
+    std::string description;
+    std::vector<std::string> tags;
+    std::unordered_map<std::string, std::string> parameters
+};
+
+// OpenAPI specification generator
+class OpenAPISpecGenerator {
+public:
+    OpenAPISpecGenerator() : reactor_(std::make_unique<Reactor>()) {}
+
+    // Generate OpenAPI spec from reactor bindings
+    nlohmann::json generate_spec(const std::vector<ReactorBinding>& bindings);
+
+    // Add custom operation mapping
+    void add_operation_mapping(const std::string& pattern, const OpenAPIOperation& operation);
+
+    // Generate JSON schema from scanner results
+    nlohmann::json generate_schema(const std::vector<ScannerResult>& results);
+
+    // Export complete OpenAPI document
+    std::string export_openapi_json();
+
+private:
+    std::unique_ptr<Reactor> reactor_;
+    std::unordered_map<std::string, OpenAPIOperation> operation_mappings_;
+
+    // Convert reactor binding to OpenAPI path item
+    nlohmann::json binding_to_path_item(const ReactorBinding& binding);
+
+    // Generate parameter definitions
+    nlohmann::json generate_parameters(const std::string& pattern);
+
+    // Generate response definitions
+    nlohmann::json generate_responses(const std::string& pattern)
+};
+
+// Protocol adapter for different formats
+class ProtocolAdapter {
+public:
+    virtual ~ProtocolAdapter() = default;
+
+    // Convert scanner results to protocol format
+    virtual std::string convert_results(const std::vector<ScannerResult>& results) = 0;
+
+    // Convert reactor bindings to protocol format
+    virtual std::string convert_bindings(const std::vector<ReactorBinding>& bindings) = 0;
+
+    // Get supported protocol name
+    virtual std::string protocol_name() const = 0
+};
+
+// OpenAPI adapter implementation
+class OpenAPIAdapter : public ProtocolAdapter {
+public:
+    OpenAPIAdapter() : generator_(std::make_unique<OpenAPISpecGenerator>()) {}
+
+    std::string convert_results(const std::vector<ScannerResult>& results) override;
+
+    std::string convert_bindings(const std::vector<ReactorBinding>& bindings) override;
+
+    std::string protocol_name() const override { return "OpenAPI"; }
+
+private:
+    std::unique_ptr<OpenAPISpecGenerator> generator_
+};
+
+// Implementation details...
+std::string OpenAPIAdapter::convert_results(const std::vector<ScannerResult>& results) {
+    auto schema = generator_->generate_schema(results);
+    return schema.dump(2)
+}
+
+std::string OpenAPIAdapter::convert_bindings(const std::vector<ReactorBinding>& bindings) {
+    auto spec = generator_->generate_spec(bindings);
+    return spec.dump(2)
+}

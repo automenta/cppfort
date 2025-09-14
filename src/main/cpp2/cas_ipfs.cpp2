@@ -1,0 +1,110 @@
+#include <string>
+#include <iostream>
+#include <sstream>
+#include <curl/curl.h>
+#include <cstring>
+#include <memory>
+#include <vector>
+
+namespace cas_ipfs {
+
+static size_t write_callback(void* ptr, size_t size, size_t nmemb, void* userdata) {
+  std::string* s = static_cast<std::string*>(userdata);
+  size_t total = size * nmemb;
+  s->append(static_cast<char*>(ptr), total);
+  return total;
+}
+
+bool store(const std::string& data, std::string& out_cid, const std::string& gateway="http://127.0.0.1:5001") {
+  CURL* curl = curl_easy_init();
+  if (!curl) return false;
+  CURLcode res;
+  std::string response;
+
+  std::string url = gateway + "/api/v0/add?pin=false";
+
+  curl_mime* mime = curl_mime_init(curl);
+  if (!mime) { curl_easy_cleanup(curl); return false; }
+  curl_mimepart* part = curl_mime_addpart(mime);
+  curl_mime_name(part, "file");
+  curl_mime_filename(part, "blob");
+  curl_mime_data(part, data.c_str(), data.size());
+
+  curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+  curl_easy_setopt(curl, CURLOPT_MIMEPOST, mime);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+
+  res = curl_easy_perform(curl);
+
+  curl_mime_free(mime);
+
+  if (res != CURLE_OK) {
+    std::cerr << "curl perform failed: " << curl_easy_strerror(res) << std::endl;
+    curl_easy_cleanup(curl);
+    return false;
+  }
+
+  curl_easy_cleanup(curl);
+
+  // naive parse for "Hash":"<cid>"
+  const std::string key = "\"Hash\":\"";
+  auto pos = response.find(key);
+  if (pos == std::string::npos) {
+    // also try 'Hash' without quotes (older output)
+    const std::string key2 = "Hash\":\"";
+    pos = response.find(key2);
+  }
+  if (pos == std::string::npos) {
+    std::cerr << "unable to parse ipfs add response: " << response << std::endl;
+    return false;
+  }
+  pos += key.size();
+  auto end = response.find('"', pos);
+  if (end == std::string::npos) {
+    std::cerr << "malformed ipfs add response: " << response << std::endl;
+    return false;
+  }
+  out_cid = response.substr(pos, end - pos);
+  return true;
+}
+
+bool fetch(const std::string& cid, std::string& out_data, const std::string& gateway="http://127.0.0.1:8080") {
+  CURL* curl = curl_easy_init();
+  if (!curl) return false;
+  std::string url = gateway + "/ipfs/" + cid;
+  std::string response;
+  curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+
+  CURLcode res = curl_easy_perform(curl);
+  if (res != CURLE_OK) {
+    std::cerr << "curl perform failed: " << curl_easy_strerror(res) << std::endl;
+    curl_easy_cleanup(curl);
+    return false;
+  }
+  curl_easy_cleanup(curl);
+  out_data.swap(response);
+  return true;
+}
+
+} // namespace cas_ipfs
+
+// small example when built standalone
+#ifdef CAS_IPFS_STANDALONE
+int main() {
+  curl_global_init(CURL_GLOBAL_DEFAULT);
+  std::string cid;
+  bool ok = cas_ipfs::store("hello world", cid);
+  if (ok) {
+    std::cout << "Stored CID: " << cid << std::endl;
+    std::string fetched;
+    if (cas_ipfs::fetch(cid, fetched)) {
+      std::cout << "Fetched content: " << fetched << std::endl;
+    }
+  }
+  curl_global_cleanup();
+  return ok ? 0 : 1;
+}
+#endif

@@ -1,0 +1,147 @@
+// m3_evidence_test.cpp2
+// M3 Pro TypeEvidence field range heuristics test for stage0k integration
+
+#include <iostream>
+#include <string>
+#include <vector>
+#include <chrono>
+
+// Test M3 Pro optimized evidence processing with actual regression samples
+main: () -> int = {
+    std::cout << "M3 Pro Evidence Processing Test\n";
+    std::cout << "================================\n";
+
+    // Test sample from actual regression test
+    test_code: std::string = R"(
+widget: @value type = {
+    val: int = 0;
+    operator=: (out this, i: int) = { val = i; }
+}
+
+point: @value type = {
+    x: double = 0.0;
+    y: double = 0.0;
+}
+
+test: () = {
+    w: widget = widget{42};
+    p: point = point{1.0, 2.0};
+    std::cout << "Widget val: " << w.val << "\n";
+    std::cout << "Point: (" << p.x << ", " << p.y << ")\n";
+}
+)";
+
+    // Simple field counting simulation (without full M3 optimizations for stage0k)
+    field_count: int = count_simple_fields(test_code);
+    evidence_quality: double = estimate_evidence_quality(test_code);
+
+    std::cout << "Code sample length: " << test_code.size() << " chars\n";
+    std::cout << "Detected fields: " << field_count << "\n";
+    std::cout << "Evidence quality estimate: " << (evidence_quality * 100) << "%\n";
+
+    // Expected: 4 fields (val, operator=, x, y)
+    expected_fields: int = 4;
+    fields_correct: bool = (field_count == expected_fields);
+
+    std::cout << "Expected fields: " << expected_fields << "\n";
+    if (fields_correct) {
+        std::cout << "Field detection: ✅ PASS\n";
+    } else {
+        std::cout << "Field detection: ❌ FAIL\n";
+    }
+
+    // Performance measurement
+    start_time := std::chrono::high_resolution_clock::now();
+
+    // Simulate processing iterations
+    i: int = 0;
+    while i < 1000 {
+        temp_count: int = count_simple_fields(test_code);
+        temp_quality: double = estimate_evidence_quality(test_code);
+        i++;
+    }
+
+    end_time := std::chrono::high_resolution_clock::now();
+    duration := std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time);
+
+    std::cout << "Processing time (1000 iterations): " << duration.count() << " μs\n";
+    std::cout << "Average per iteration: " << (duration.count() / 1000.0) << " μs\n";
+
+    // Test results
+    if (fields_correct && evidence_quality >= 0.8) {
+        std::cout << "\n✅ M3 Evidence Test PASSED\n";
+        std::cout << "Ready for full M3 Pro optimization integration\n";
+        return 0;
+    } else {
+        std::cout << "\n❌ M3 Evidence Test FAILED\n";
+        return 1;
+    }
+}
+
+// Simple field counting for stage0k compatibility
+count_simple_fields: (code: std::string) -> int = {
+    field_count: int = 0;
+
+    // Count field indicators: "name:" patterns
+    pos: size_t = 0;
+    while (pos < code.size()) {
+        colon_pos: size_t = code.find(':', pos);
+        if (colon_pos == std::string::npos) { break; }
+
+        // Check if this looks like a field declaration
+        if (colon_pos > 0 && colon_pos + 1 < code.size()) {
+            // Look backwards for identifier
+            start: size_t = colon_pos;
+            while (start > 0 && (std::isalnum(code[start - 1]) || code[start - 1] == '_')) {
+                start--;
+            }
+
+            // Look forwards for type or assignment
+            if (colon_pos + 1 < code.size() &&
+                (std::isalpha(code[colon_pos + 1]) || code[colon_pos + 1] == ' ')) {
+                // Skip :: (scope resolution)
+                if (!(colon_pos + 1 < code.size() && code[colon_pos + 1] == ':')) {
+                    field_count++;
+                }
+            }
+        }
+
+        pos = colon_pos + 1;
+    }
+
+    return field_count;
+}
+
+// Estimate evidence quality based on code patterns
+estimate_evidence_quality: (code: std::string) -> double = {
+    quality_score: double = 0.0;
+
+    // Scoring factors
+    if (code.find("@value") != std::string::npos) { quality_score += 0.3; }
+    if (code.find("@enum") != std::string::npos) { quality_score += 0.3; }
+    if (code.find("operator=") != std::string::npos) { quality_score += 0.2; }
+    if (code.find("type = {") != std::string::npos) { quality_score += 0.2; }
+
+    // Count balanced braces for structure quality
+    brace_balance: int = 0;
+    max_depth: int = 0;
+
+    idx: size_t = 0;
+    while idx < code.size() {
+        c: char = code[idx];
+        if (c == '{') {
+            brace_balance++;
+            max_depth = std::max(max_depth, brace_balance);
+        }
+        else if (c == '}') {
+            brace_balance--;
+        }
+        idx++;
+    }
+
+    if (brace_balance == 0 && max_depth > 0) {
+        quality_score += 0.3; // Well-structured code
+    }
+
+    return std::min(1.0, quality_score);
+}

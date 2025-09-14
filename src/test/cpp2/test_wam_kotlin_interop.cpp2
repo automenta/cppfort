@@ -1,0 +1,119 @@
+// Test Harness for WAM Journaling with Kotlin Interop
+// Translates sample Kotlin coroutines to Cpp2 and tests integration with WAM module
+
+import std;
+import stage2.wam_coroutine_context;  // Generated module
+import stage2.metaclasses.kotlin_concurrency;  // Existing primitives
+
+sample_coroutine : (ctx: CoroutineContext) -> void = {
+    std::cout << "Coroutine started with context key: (ctx.key.id)\n";
+    ctx.suspend_op();  // Suspend
+    std::cout << "Resumed coroutine, doing work...\n";
+    ctx.complete("work done");
+};
+
+// Test function for basic integration
+test_basic_launch : () -> bool = {
+    std::cout << "Testing basic launch and context propagation...\n";
+    
+    // Create scope
+    CoroutineScope scope = CoroutineScope { context : CoroutineContext { key : JobKey, elements : {}, status : active } };
+    
+    // Launch coroutine
+    scope.launch_coroutine(sample_coroutine);
+    
+    // Check journal
+    auto states = scope.table.journal.get_siblings(JobKey);
+    if (states.size() == 1 && states[0].status == active) {
+        std::cout << "Basic launch succeeded.\n";
+        return true;
+    }
+    return false;
+};
+
+// Test parent propagation
+test_parent_propagation : () -> bool = {
+    std::cout << "Testing parent-child propagation...\n";
+    
+    CoroutineContext parent_ctx = { key : DispatcherKey, elements : {}, status : active };
+    CoroutineContextKey child_key = generate_key();
+    
+    CoroutineContext child = parent_ctx.inherit_context(child_key);
+    
+    // Verify inheritance
+    if (child.elements.contains(DispatcherKey) && child.parent_id == parent_ctx.key.id) {
+        // Journal check
+        auto range = parent_ctx.journal.find_by_context(parent_ctx.key);
+        if (std::distance(range.first, range.second) == 1) {
+            std::cout << "Parent propagation succeeded.\n";
+            return true;
+        }
+    }
+    return false;
+};
+
+// Test sibling sharing
+test_sibling_sharing : () -> bool = {
+    std::cout << "Testing sibling context sharing...\n";
+    
+    CoroutineContextTable table = CoroutineContextTable{};
+    vector<CoroutineContext> siblings = {
+        { key : JobKey, elements : {}, status : active, table : table },
+        { key : JobKey, elements : {}, status : active, table : table }
+    };
+    
+    CoroutineContextKey collector_key = CollectorKey;
+    table.share_sibling(siblings, collector_key);
+    
+    // Verify shared collector
+    if (siblings[0].elements[collector_key] == siblings[1].elements[collector_key]) {
+        auto siblings_list = table.journal.get_siblings(collector_key);
+        if (siblings_list.size() == 2) {
+            std::cout << "Sibling sharing succeeded.\n";
+            return true;
+        }
+    }
+    return false;
+};
+
+// Test cancellation propagation
+test_cancellation : () -> bool = {
+    std::cout << "Testing cancellation propagation...\n";
+    
+    CoroutineContext parent = { key : CollectorKey, elements : {}, status : active };
+    // Simulate children
+    parent.journal.insert_state({ "child1", parent.key, active, JobKey });
+    parent.journal.insert_state({ "child2", parent.key, active, JobKey });
+    
+    parent.propagate_cancel(parent.key);
+    
+    auto cancelled = parent.journal.find_by_context(parent.key);
+    bool all_cancelled = true;
+    for (auto it = cancelled.first; it != cancelled.second; ++it) {
+        if (it->status != cancelling) all_cancelled = false;
+    }
+    
+    if (all_cancelled) {
+        std::cout << "Cancellation propagation succeeded.\n";
+        return true;
+    }
+    return false;
+};
+
+// Main test runner
+main : () -> int = {
+    bool all_passed = true;
+    
+    all_passed &= test_basic_launch();
+    all_passed &= test_parent_propagation();
+    all_passed &= test_sibling_sharing();
+    all_passed &= test_cancellation();
+    
+    if (all_passed) {
+        std::cout << "All WAM Kotlin interop tests passed!\n";
+        return 0;
+    } else {
+        std::cout << "Some tests failed.\n";
+        return 1;
+    }
+};

@@ -1,0 +1,6 @@
+#include <iostream>
+
+main: () -> int = {
+    std::cout << "Simple infix operators initialized" << std::endl;
+    return 0
+}

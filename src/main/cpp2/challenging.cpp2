@@ -1,0 +1,60 @@
+// Challenging Cpp2 example for stage0k/stage1k testing: Deep nesting, escaped strings, comments, >1024 chars
+// Depth 5+ , unbalanced in inner, escaped " and { in strings, block/line comments
+
+namespace challenging {
+    struct DeepNest {
+        data : std::vector<int> = {};
+        DeepNest : () = { data.reserve(1000); }  // Init
+    };
+
+    auto recursive_func : (int level) -> int = {
+        if (level > 0) {
+            /* Block comment with { ignored */
+            std::string msg = "Level " + std::to_string(level) + " \"escaped { and \" } braces\"";
+            // Line comment with unmatched }
+            return level + recursive_func(level - 1);
+        } else {
+            return 0;
+        }
+    pre(level >= 0)
+    post(return >= 0)
+    };
+
+    auto main_orbit : () -> void = {
+        DeepNest nest;
+        for (i : int = 0; i < 100; ++i) {  // Outer { depth 1
+            if (i % 10 == 0) {  // Depth 2
+                for (j : int = 0; j < 10; ++j) {  // Depth 3
+                    if (j % 2 == 0) {  // Depth 4
+                        {  // Depth 5
+                            /* Deep comment */
+                            std::string complex = R"(Unmatched in string { but escaped \" and / * )";
+                            nest.data.push_back(recursive_func(5));  // Call with depth
+                        }  // Close depth 5
+                        { unmatched_open }  // Unbalanced for test
+                    }  // Close depth 4
+                }  // Close depth 3
+            }  // Close depth 2
+        }  // Close depth 1
+        // Line comment after
+        std::cout << "Challenging orbit complete, size: " << nest.data.size() << std::endl;
+    };
+}
+
+// Additional padding to exceed 1024 chars for MT test
+auto padding_func : () -> void = {
+    for (k : int = 0; k < 200; ++k) {
+        std::string pad = "Padding line " + std::to_string(k) + " to make large input for MT chunking and energy calc.";
+        // More comments
+        /* Block pad */
+        if (k % 50 == 0) {
+            std::cout << pad << std::endl;
+        }
+    }
+};
+
+int main() {
+    challenging::main_orbit();
+    challenging::padding_func();  // Add size for >1024 chars
+    return 0;
+}

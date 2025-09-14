@@ -1,0 +1,7 @@
+#include <iostream>
+#include <vector>
+#include <string>
+
+void init_orbit_context() {
+    std::cout << "Orbit context integration initialized" << std::endl
+}

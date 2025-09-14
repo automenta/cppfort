@@ -1,0 +1,123 @@
+#include <cmath>
+#include <fstream>
+#include <unordered_map>
+#include <vector>
+#include <string>
+#include <iostream>
+
+ISAMChannel : type = {
+    file_path : std::string;
+    index : std::unordered_map<std::string, long>;
+    file : std::fstream;
+
+    ISAMChannel : (path: std::string) = {
+        file_path = path;
+        file = std::fstream(path, std::ios::binary | std::ios::app | std::ios::in);
+    }
+
+    append_block : (key: std::string, data: std::vector<uint8_t>) -> void = {
+        file.seekg(0, std::ios::end);
+        long offset = file.tellg();
+        index[key] = offset;
+        file.write(reinterpret_cast<const char*>(data.data()), data.size() * sizeof(uint8_t));
+    }
+
+    load_block : (key: std::string) -> std::vector<uint8_t> = {
+        auto it = index.find(key);
+        if (it == index.end()) return {};
+        long offset = it->second;
+        file.seekg(offset);
+        std::vector<uint8_t> data(10); // stub size
+        file.read(reinterpret_cast<char*>(data.data()), data.size() * sizeof(uint8_t));
+        return data;
+    }
+}
+
+NibbleMOE : type = {
+    upper_expert_weights : [16]uint8_t;
+    lower_expert_weights : [16]uint8_t;
+
+    NibbleMOE : () = {
+        for (int i = 0; i < 16; i++) {
+            upper_expert_weights[i] = i * 16; // stub upper
+            lower_expert_weights[i] = i; // stub lower
+        }
+    }
+
+    process_token : (input: double, current_state: uint8_t) -> uint8_t = {
+        uint8_t upper_nibble = (current_state >> 4) & 0xF;
+        uint8_t lower_nibble = current_state & 0xF;
+        // Upper MOE: route to upper expert
+        double upper_out = (static_cast<double>(upper_expert_weights[upper_nibble]) / 255.0 * 2.0 - 1.0) * input;
+        // Lower MOE: route to lower expert
+        double lower_out = (static_cast<double>(lower_expert_weights[lower_nibble]) / 15.0 * 2.0 - 1.0) * input;
+        // Combine (multiply iteration for token anchor)
+        double combined = upper_out * lower_out;
+        uint8_t new_state = static_cast<uint8_t>((combined + 1.0) / 2.0 * 255.0 + 0.5);
+        return new_state;
+    }
+}
+
+HRMTrainer : type = {
+    channels : std::vector<uint8_t>;
+    isam : ISAMChannel*;
+    moe : NibbleMOE;
+
+    HRMTrainer : () = {
+        channels = std::vector<uint8_t>(10, 128); // 8-bit quantized stub
+        isam = new ISAMChannel("isam_model.bin");
+    }
+
+    ~HRMTrainer : () = {
+        delete isam;
+    }
+
+    train_epoch : (input: double) -> void = {
+        // Split-brain MOE for upper/lower nibbles
+        for (size_t i = 0; i < channels.size(); i++) {
+            channels[i] = moe.process_token(input, channels[i]);
+        }
+        // Backward stub (update experts)
+        for (int j = 0; j < 16; j++) {
+            double grad = 0.01 * input; // stub
+            double upper_raw = static_cast<double>(moe.upper_expert_weights[j]) / 255.0 * 2.0 - 1.0;
+            upper_raw -= grad;
+            moe.upper_expert_weights[j] = static_cast<uint8_t>((upper_raw + 1.0) / 2.0 * 255.0 + 0.5);
+            double lower_raw = static_cast<double>(moe.lower_expert_weights[j]) / 15.0 * 2.0 - 1.0;
+            lower_raw -= grad;
+            moe.lower_expert_weights[j] = static_cast<uint8_t>((lower_raw + 1.0) / 2.0 * 15.0 + 0.5);
+        }
+    }
+
+    save_channels : (epoch: int) -> void = {
+        for (size_t i = 0; i < channels.size(); i++) {
+            std::string key = "epoch" + std::to_string(epoch) + "_ch" + std::to_string(i);
+            isam->append_block(key, channels);
+        }
+    }
+
+    load_channels : (epoch: int) -> void = {
+        for (size_t i = 0; i < channels.size(); i++) {
+            std::string key = "epoch" + std::to_string(epoch) + "_ch" + std::to_string(i);
+            auto loaded = isam->load_block(key);
+            if (!loaded.empty()) channels = loaded;
+        }
+    }
+
+    get_channel0 : () -> double = {
+        return static_cast<double>(channels[0]) / 255.0 * 2.0 - 1.0;
+    }
+}
+
+main : () -> int = {
+    HRMTrainer trainer;
+    for (int epoch = 1; epoch <= 3; epoch++) {
+        trainer.train_epoch(epoch * 0.1); // stub input for token anchor
+        trainer.save_channels(epoch);
+        std::cout << "Epoch " << epoch << ": Channel 0 = " << trainer.get_channel0() << std::endl;
+    }
+    // Resume test
+    trainer.load_channels(3);
+    std::cout << "Resumed Epoch 3: Channel 0 = " << trainer.get_channel0() << std::endl;
+    return 0;
+}

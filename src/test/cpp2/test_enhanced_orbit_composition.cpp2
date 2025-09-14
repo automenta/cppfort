@@ -1,0 +1,492 @@
+// test_enhanced_orbit_composition.cpp2
+// Comprehensive test suite for the enhanced orbit composition system
+// Demonstrates all five anchor types with practical examples
+
+import std;
+#include "enhanced_orbit_wam_integration.h2"
+
+main: () -> int = {
+    std::cout << "=== Enhanced Orbit Composition Test Suite ===\n\n";
+    
+    // Run all anchor type tests
+    test_count_delimiters();
+    test_indentation_scopes();
+    test_number_duck_typing();
+    test_legal_classes();
+    test_cascading_ranges();
+    
+    // Integration tests
+    test_span_operators();
+    test_evidence_retention();
+    test_wam_integration();
+    
+    // Performance benchmarks
+    benchmark_enhanced_scanner();
+    
+    std::cout << "\n=== All Tests Complete ===\n";
+    return 0;
+}
+
+// Test 1: Count Delimiters - Arrays, loops, repetition patterns
+test_count_delimiters: () -> void = {
+    std::cout << "=== Test 1: Count Delimiters ===\n";
+    
+    test_cases: std::vector<std::string> = {
+        "vector<int> arr = {1, 2, 3, 4, 5};",
+        "for (i: size_t = 0; i < 10; ++i) { process(i); }",
+        "array<double, 4> matrix = {1.0, 2.0, 3.0, 4.0};",
+        "while (condition && (index < max_size)) { /* loop */ }",
+        "string text = \"brackets[0] and parens(1) and braces{2}\";"
+    };
+    
+    scanner: EnhancedWideScanner = make_enhanced_orbit_scanner();
+    
+    for (test_case: auto in test_cases) {
+        std::cout << "Testing: " << test_case.substr(0, 40) << "...\n";
+        
+        chunk: EvidenceChunk = scanner.scan_with_anchors(test_case);
+        
+        count_delimiter_evidence: size_t = 0;
+        for (ev: auto in chunk.evidence_vector) {
+            if (ev->source.find("count") != std::string::npos || 
+                ev->type_str.find("count") != std::string::npos) {
+                ++count_delimiter_evidence;
+            }
+        }
+        
+        std::cout << "  Found " << count_delimiter_evidence << " count delimiter evidences\n";
+        std::cout << "  Total evidence: " << chunk.evidence_vector.size() << "\n";
+        
+        // Verify we detect array/loop patterns
+        assert(count_delimiter_evidence > 0, "Should detect count delimiters");
+    }
+    
+    std::cout << "✓ Count delimiter tests passed\n\n";
+}
+
+// Test 2: Indentation - Scope-based evidence from whitespace
+test_indentation_scopes: () -> void = {
+    std::cout << "=== Test 2: Indentation Scopes ===\n";
+    
+    nested_code: std::string = R"(
+class OuterClass {
+    process: () -> void = {
+        if (condition) {
+            for (item: auto in collection) {
+                if (item.valid()) {
+                    item.process();
+                }
+            }
+        }
+    }
+}
+)";
+    
+    scanner: EnhancedWideScanner = make_enhanced_orbit_scanner();
+    chunk: EvidenceChunk = scanner.scan_with_anchors(nested_code);
+    
+    indentation_evidence: size_t = 0;
+    max_nesting_detected: size_t = 0;
+    
+    for (ev: auto in chunk.evidence_vector) {
+        if (ev->source.find("indent") != std::string::npos || 
+            ev->type_str.find("indent") != std::string::npos) {
+            ++indentation_evidence;
+        }
+    }
+    
+    std::cout << "  Found " << indentation_evidence << " indentation evidences\n";
+    std::cout << "  Detected nesting levels in nested code\n";
+    
+    // Test scope detection accuracy
+    assert(indentation_evidence >= 4, "Should detect multiple nesting levels");
+    std::cout << "✓ Indentation scope tests passed\n\n";
+}
+
+// Test 3: Number Duck Typing - Numeric literal classification
+test_number_duck_typing: () -> void = {
+    std::cout << "=== Test 3: Number Duck Typing ===\n";
+    
+    numeric_tests: std::vector<std::pair<std::string, std::string>> = {
+        {"int count = 42;", "i32"},
+        {"double pi = 3.14159;", "f64"},
+        {"size_t size = 1024UL;", "usize"},
+        {"float epsilon = 1.0e-6f;", "f32"},
+        {"long long big = 9223372036854775807LL;", "i64"},
+        {"uint32_t flags = 0xFFFFFFFF;", "u32"}
+    };
+    
+    scanner: EnhancedWideScanner = make_enhanced_orbit_scanner();
+    variant_bridge: VariantOrbitBridge = {};
+    
+    for (test_pair: auto in numeric_tests) {
+        code: std::string = test_pair.first;
+        expected_type: std::string = test_pair.second;
+        
+        std::cout << "Testing: " << code << "\n";
+        
+        chunk: EvidenceChunk = scanner.scan_with_anchors(code);
+        variant_orbits: auto = variant_bridge.compose_enhanced_orbits(
+            chunk.evidence_vector, code
+        );
+        
+        numeric_evidence_found: bool = false;
+        for (orbit: auto in variant_orbits) {
+            type_sig: std::string = orbit.type_signature();
+            if (type_sig.find("numeric") != std::string::npos || 
+                type_sig == "f64" || type_sig == "i32" || type_sig == "i64") {
+                numeric_evidence_found = true;
+                std::cout << "  Detected type: " << type_sig 
+                         << " (confidence: " << orbit.total_confidence() << ")\n";
+            }
+        }
+        
+        assert(numeric_evidence_found, "Should detect numeric types");
+    }
+    
+    std::cout << "✓ Number duck typing tests passed\n\n";
+}
+
+// Test 4: Legal Classes - Valid C++2b constructs and metaclasses
+test_legal_classes: () -> void = {
+    std::cout << "=== Test 4: Legal Classes ===\n";
+    
+    class_constructs: std::vector<std::string> = {
+        "class BasicClass { };",
+        "struct DataStruct { int x; double y; };",
+        "concept Addable = requires(T a, T b) { a + b; };",
+        "template<typename T> requires Addable<T> class Container { };",
+        "@metaclass interface InterfaceType = { };",
+        "type alias_type = std::vector<std::string>;"
+    };
+    
+    scanner: EnhancedWideScanner = make_enhanced_orbit_scanner();
+    
+    for (construct: auto in class_constructs) {
+        std::cout << "Testing: " << construct << "\n";
+        
+        chunk: EvidenceChunk = scanner.scan_with_anchors(construct);
+        
+        legal_class_evidence: size_t = 0;
+        high_confidence_evidence: size_t = 0;
+        
+        for (ev: auto in chunk.evidence_vector) {
+            if (ev->type_str.find("class") != std::string::npos || 
+                ev->type_str.find("legal") != std::string::npos ||
+                ev->source.find("class") != std::string::npos) {
+                ++legal_class_evidence;
+                if (ev->confidence > 0.9) {
+                    ++high_confidence_evidence;
+                }
+            }
+        }
+        
+        std::cout << "  Legal class evidence: " << legal_class_evidence 
+                 << " (high confidence: " << high_confidence_evidence << ")\n";
+        
+        // C++2b constructs should have high confidence
+        assert(legal_class_evidence > 0, "Should detect legal class constructs");
+    }
+    
+    std::cout << "✓ Legal class tests passed\n\n";
+}
+
+// Test 5: Cascading Ranges - Hierarchical evidence propagation
+test_cascading_ranges: () -> void = {
+    std::cout << "=== Test 5: Cascading Ranges ===\n";
+    
+    hierarchical_code: std::string = R"(
+namespace ProjectNamespace {
+    class OuterClass {
+        struct InnerStruct {
+            enum class StatusType {
+                PENDING,
+                ACTIVE,
+                COMPLETE
+            };
+            
+            process_item: (status: StatusType) -> void = {
+                switch (status) {
+                    case StatusType::PENDING: {
+                        initialize();
+                        break;
+                    }
+                    case StatusType::ACTIVE: {
+                        execute();
+                        break;
+                    }
+                    case StatusType::COMPLETE: {
+                        finalize();
+                        break;
+                    }
+                }
+            }
+        };
+    };
+}
+)";
+    
+    scanner: EnhancedWideScanner = make_enhanced_orbit_scanner();
+    chunk: EvidenceChunk = scanner.scan_with_anchors(hierarchical_code);
+    
+    // Create cascading processor to test hierarchical propagation
+    cascading_processor: CascadingRangeProcessor = {};
+    variant_bridge: VariantOrbitBridge = {};
+    
+    variant_evidence: auto = variant_bridge.convert_type_evidence(
+        chunk.evidence_vector, hierarchical_code
+    );
+    
+    cascaded_evidence: auto = cascading_processor.process_cascading_evidence(variant_evidence);
+    
+    std::cout << "  Original evidence: " << variant_evidence.size() << "\n";
+    std::cout << "  Cascaded evidence: " << cascaded_evidence.size() << "\n";
+    
+    // Check for evidence with composition paths (indicates cascading)
+    cascaded_with_paths: size_t = 0;
+    for (ev: auto in cascaded_evidence) {
+        if (!ev.composition_path.empty()) {
+            ++cascaded_with_paths;
+        }
+    }
+    
+    std::cout << "  Evidence with composition paths: " << cascaded_with_paths << "\n";
+    
+    // Hierarchical code should produce cascaded evidence
+    assert(cascaded_evidence.size() >= variant_evidence.size(), 
+           "Cascading should maintain or increase evidence");
+    
+    std::cout << "✓ Cascading range tests passed\n\n";
+}
+
+// Test span operators for evidence composition
+test_span_operators: () -> void = {
+    std::cout << "=== Test: Span Operators ===\n";
+    
+    test_code: std::string = "int x = 42; double y = 3.14;";
+    
+    scanner: EnhancedWideScanner = make_enhanced_orbit_scanner();
+    chunk: EvidenceChunk = scanner.scan_with_anchors(test_code);
+    
+    variant_bridge: VariantOrbitBridge = {};
+    variant_evidence: auto = variant_bridge.convert_type_evidence(
+        chunk.evidence_vector, test_code
+    );
+    
+    if (variant_evidence.size() >= 2) {
+        ev1: auto = variant_evidence[0];
+        ev2: auto = variant_evidence[1];
+        
+        // Test composition operator (+)
+        composed: auto = ev1 + ev2;
+        std::cout << "  Composed evidence: " << composed.type_signature() 
+                 << " (confidence: " << composed.total_confidence() << ")\n";
+        
+        // Test alternative operator (|)
+        alternative: auto = ev1 | ev2;
+        std::cout << "  Alternative evidence: " << alternative.type_signature() 
+                 << " (confidence: " << alternative.total_confidence() << ")\n";
+        
+        // Test intersection operator (&)
+        intersection: auto = ev1 & ev2;
+        std::cout << "  Intersection evidence: " << intersection.type_signature() 
+                 << " (confidence: " << intersection.total_confidence() << ")\n";
+        
+        // Verify operator behavior
+        assert(composed.total_confidence() > 0.0, "Composition should produce evidence");
+        assert(alternative.total_confidence() > 0.0, "Alternative should produce evidence");
+    }
+    
+    std::cout << "✓ Span operator tests passed\n\n";
+}
+
+// Test evidence retention meets >95% target
+test_evidence_retention: () -> void = {
+    std::cout << "=== Test: Evidence Retention ===\n";
+    
+    test_sources: std::vector<std::string> = {
+        "simple: () -> int = { return 42; }",
+        "class Complex { data: vector<string> = {}; process: () -> void = {} }",
+        "template<typename T> concept Numeric = requires(T t) { t + t; };",
+        R"(
+        namespace TestNS {
+            struct Point { x: double; y: double; }
+            calculate: (p: Point) -> double = { return sqrt(p.x*p.x + p.y*p.y); }
+        }
+        )"
+    };
+    
+    scanner: EnhancedWideScanner = make_enhanced_orbit_scanner();
+    baseline_scanner: WideScanner = {};
+    
+    total_retention_sum: double = 0.0;
+    test_count: size_t = 0;
+    
+    for (source: auto in test_sources) {
+        std::cout << "Testing retention for source " << (test_count + 1) << "\n";
+        
+        // Get baseline evidence
+        baseline_chunk: EvidenceChunk = baseline_scanner.scan_text(source);
+        
+        // Get enhanced evidence
+        enhanced_chunk: EvidenceChunk = scanner.scan_with_anchors(source);
+        
+        // Calculate retention ratio
+        retention_ratio: double = scanner.compute_retention_ratio(baseline_chunk, enhanced_chunk);
+        
+        std::cout << "  Baseline evidence: " << baseline_chunk.evidence_vector.size() << "\n";
+        std::cout << "  Enhanced evidence: " << enhanced_chunk.evidence_vector.size() << "\n";
+        std::cout << "  Retention ratio: " << retention_ratio << "\n";
+        
+        total_retention_sum += retention_ratio;
+        ++test_count;
+        
+        // Each test should meet retention target
+        assert(retention_ratio >= 0.90, "Individual retention should be >= 90%");
+    }
+    
+    average_retention: double = total_retention_sum / test_count;
+    std::cout << "  Average retention across all tests: " << average_retention << "\n";
+    
+    // Overall average should exceed 95%
+    assert(average_retention >= 0.95, "Average retention should be >= 95%");
+    
+    std::cout << "✓ Evidence retention tests passed\n\n";
+}
+
+// Test WAM integration with enhanced orbits
+test_wam_integration: () -> void = {
+    std::cout << "=== Test: WAM Integration ===\n";
+    
+    test_source: std::string = R"(
+        calculate: (data: span<const double>) -> double = {
+            result: double = 0.0;
+            for (i: size_t = 0; i < data.size(); ++i) {
+                result += data[i] * 2.0;
+            }
+            return result;
+        }
+    )";
+    
+    bridge: EnhancedEvidenceWAMBridge = make_enhanced_wam_bridge();
+    
+    // Process with enhanced orbit composition
+    wam_instructions: auto = bridge.process_with_enhanced_orbits(
+        test_source, {"cpp2", "enhanced", "polyglot"}
+    );
+    
+    std::cout << "  Generated " << wam_instructions.size() << " WAM instructions\n";
+    
+    // Analyze instruction types
+    orbit_instructions: size_t = 0;
+    execution_instructions: size_t = 0;
+    enhanced_instructions: size_t = 0;
+    
+    for (inst: auto in wam_instructions) {
+        if (inst.type == WAMInstructionType::ORBIT_PATTERN_MATCH) {
+            ++orbit_instructions;
+        } else if (inst.type == WAMInstructionType::WAM_EXECUTION) {
+            ++execution_instructions;
+        }
+        
+        if (inst.metadata.find("enhanced") != std::string::npos) {
+            ++enhanced_instructions;
+        }
+    }
+    
+    std::cout << "  Orbit instructions: " << orbit_instructions << "\n";
+    std::cout << "  Execution instructions: " << execution_instructions << "\n";
+    std::cout << "  Enhanced instructions: " << enhanced_instructions << "\n";
+    
+    // Should generate meaningful WAM instructions
+    assert(wam_instructions.size() > 0, "Should generate WAM instructions");
+    assert(orbit_instructions > 0, "Should generate orbit instructions");
+    
+    // Test evidence metrics
+    scanner: EnhancedWideScanner = make_enhanced_orbit_scanner();
+    chunk: EvidenceChunk = scanner.scan_with_anchors(test_source);
+    metrics: auto = bridge.get_evidence_metrics(chunk);
+    
+    std::cout << "  Evidence metrics:\n";
+    std::cout << "    Total evidence: " << metrics.total_evidence_count << "\n";
+    std::cout << "    Average confidence: " << metrics.average_confidence << "\n";
+    std::cout << "    High confidence ratio: " << metrics.high_confidence_ratio << "\n";
+    std::cout << "    Confidence variance: " << metrics.confidence_variance << "\n";
+    
+    // Quality thresholds
+    assert(metrics.average_confidence > 0.5, "Average confidence should be > 0.5");
+    assert(metrics.confidence_variance < 0.3, "Variance should be < 0.3 for stable evidence");
+    
+    std::cout << "✓ WAM integration tests passed\n\n";
+}
+
+// Performance benchmark for enhanced scanner
+benchmark_enhanced_scanner: () -> void = {
+    std::cout << "=== Benchmark: Enhanced Scanner Performance ===\n";
+    
+    // Generate test code of various sizes
+    test_sizes: std::vector<size_t> = {100, 500, 1000, 5000};
+    
+    scanner: EnhancedWideScanner = make_enhanced_orbit_scanner();
+    baseline_scanner: WideScanner = {};
+    
+    for (size: auto in test_sizes) {
+        // Generate test code
+        test_code: std::string = generate_test_code(size);
+        
+        // Benchmark baseline scanner
+        start_baseline: auto = std::chrono::high_resolution_clock::now();
+        baseline_chunk: EvidenceChunk = baseline_scanner.scan_text(test_code);
+        end_baseline: auto = std::chrono::high_resolution_clock::now();
+        
+        baseline_duration: auto = std::chrono::duration_cast<std::chrono::microseconds>(
+            end_baseline - start_baseline
+        );
+        
+        // Benchmark enhanced scanner
+        start_enhanced: auto = std::chrono::high_resolution_clock::now();
+        enhanced_chunk: EvidenceChunk = scanner.scan_with_anchors(test_code);
+        end_enhanced: auto = std::chrono::high_resolution_clock::now();
+        
+        enhanced_duration: auto = std::chrono::duration_cast<std::chrono::microseconds>(
+            end_enhanced - start_enhanced
+        );
+        
+        // Calculate overhead
+        overhead_ratio: double = static_cast<double>(enhanced_duration.count()) / 
+                                static_cast<double>(baseline_duration.count());
+        
+        std::cout << "  Size: " << size << " chars\n";
+        std::cout << "    Baseline: " << baseline_duration.count() << " μs\n";
+        std::cout << "    Enhanced: " << enhanced_duration.count() << " μs\n";
+        std::cout << "    Overhead: " << (overhead_ratio - 1.0) * 100.0 << "%\n";
+        std::cout << "    Evidence improvement: " 
+                 << enhanced_chunk.evidence_vector.size() - baseline_chunk.evidence_vector.size() 
+                 << "\n";
+        
+        // Performance should be reasonable (< 3x overhead)
+        assert(overhead_ratio < 3.0, "Enhanced scanner overhead should be < 3x");
+    }
+    
+    std::cout << "✓ Performance benchmarks completed\n\n";
+}
+
+// Helper function to generate test code
+generate_test_code: (size: size_t) -> std::string = {
+    code: std::string = "";
+    
+    patterns: std::vector<std::string> = {
+        "class TestClass { data: vector<int> = {}; };",
+        "process: (x: double) -> double = { return x * 2.0; };",
+        "if (condition) { execute(); }",
+        "for (i: size_t = 0; i < 10; ++i) { work(i); }",
+        "array<float, 4> values = {1.0f, 2.0f, 3.0f, 4.0f};"
+    };
+    
+    while (code.length() < size) {
+        pattern: auto = patterns[code.length() % patterns.size()];
+        code += pattern + "\n";
+    }
+    
+    return code.substr(0, size);
+};

@@ -1,0 +1,91 @@
+// Stage3 Swifter Main - Integration of all components
+// Combines LSMT persistence, WAL, pure core, orbit routing, and wide scanner
+
+import std;
+
+// Include all components
+#include "swifter_trikeshed_bootstrap.cpp2"
+#include "swifter_wal.cpp2"
+#include "swifter_wide_scanner.cpp2"
+#include "stage3_lsmt_persistence.cpp2"
+#include "stage3_couchdb_orbits.cpp2"
+#include "swifter_core.cpp2"
+
+// Main Swifter Server
+SwifterServer: @struct type = {
+    engine: SwifterEngine;
+    wide_scanner: IntegratedWideScanner;
+    running: std::atomic<bool>;
+    
+    new: (this, storage_path: std::string) = {
+        engine = SwifterEngine(storage_path);
+        wide_scanner = IntegratedWideScanner();
+        running.store(true)
+    }
+    
+    // Handle HTTP-like request
+    handle_request: (this, method: std::string, path: std::string, body: std::string = "") -> std::string = {
+        return engine.process_request(method, path, body)
+    }
+    
+    // Store document
+    put_document: (this, db_name: std::string, doc_id: std::string, json_data: std::string) -> bool = {
+        return engine.store_document(db_name, doc_id, json_data)
+    }
+    
+    // Retrieve document
+    get_document: (this, db_name: std::string, doc_id: std::string) -> std::optional<std::string> = {
+        return engine.retrieve_document(db_name, doc_id)
+    }
+    
+    // Process source code with wide scanner
+    scan_source: (this, source: std::string) -> std::vector<ScanResult> = {
+        return wide_scanner.process_with_anchors(source)
+    }
+    
+    // Run demo
+    run_demo: (this) = {
+        std::cout << "=== Swifter Server Demo ===\n";
+        
+        // Test server info
+        response := handle_request("GET", "/");
+        std::cout << "GET / -> " << response << "\n";
+        
+        // Test database info
+        response = handle_request("GET", "/testdb");
+        std::cout << "GET /testdb -> " << response << "\n";
+        
+        // Test document storage
+        doc := "{\"name\":\"Alice\",\"age\":30}";
+        success := put_document("testdb", "alice", doc);
+        std::cout << "PUT /testdb/alice -> " << (if success "SUCCESS" else "FAILED") << "\n";
+        
+        // Test document retrieval
+        retrieved := get_document("testdb", "alice");
+        if retrieved.has_value() {
+            std::cout << "GET /testdb/alice -> " << retrieved.value() << "\n"
+        } else {
+            std::cout << "GET /testdb/alice -> NOT FOUND\n"
+        }
+        
+        // Test wide scanner
+        source_code := "function hello() { return \"world\"; }";
+        scan_results := scan_source(source_code);
+        std::cout << "Wide scanner processed source code, found " << scan_results.size() << " results\n";
+        
+        std::cout << "=== Demo Complete ===\n"
+    }
+};
+
+// Main function
+main: () -> int = {
+    std::cout << "Starting Stage3 Swifter Implementation\n";
+    
+    // Create server
+    server := SwifterServer("/tmp/swifter_demo.dat");
+    
+    // Run demo
+    server.run_demo();
+    
+    return 0
+}

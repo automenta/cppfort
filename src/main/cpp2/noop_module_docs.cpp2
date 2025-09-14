@@ -1,0 +1,62 @@
+//===-- stage0k/noop_module_docs.cpp2 - Rich Cpp2 Docs for Noop Bootstrap --===//
+// Composes with noop_module.cppm: Explicit Cpp2 syntax/docs for stage0k templating.
+// Focus: Document orbits, confix, lazy cursors; transpiles to C++ for stage1 preview.
+// No imports yet (stage0k purity); use for dogfood_cycle.sh integration.
+//===----------------------------------------------------------------------===//
+
+import std;  // Stage0k: Stdlib for basic types (expand to orbits in stage1).
+
+// Cpp2 namespace: Fenced like .cppm module.
+bootstrap_docs : namespace = {
+
+    // Rich doc: NoopAtom composition (from .cppm export).
+    // Explicit types: var atom : bootstrap::NoopAtom = bootstrap::create_noop_atom("doc_orbit");
+    NoopAtom : type == bootstrap::NoopAtom;  // Alias for Cpp2 (no templates yet; stage0k limit).
+
+    // Doc for confix balancing: HCB-inspired, for Cpp2 braces (// Closing brace comments).
+    // var is_balanced : bool = atom.balance_confix(input, '{', '}');
+    balance_confix_example : (input : string) -> bool = {
+        var atom : NoopAtom = bootstrap::create_noop_atom("confix_doc");
+        return atom.balance_confix(input, '{', '}');
+        // Nuance: In stage1, fanout to alternatives (open/close delimiters as orbits).
+        // For bootstrap: Validates Cpp2 locals (var id : type = init; no auto=;).
+    };
+
+    // Rich doc: Lazy vector composition (stub for TrikeShed Vect0r).
+    // Cpp2: using Vect0r<T> = Pai2<int, std::function<T(int)>>; // Lazy access.
+    LazyVector : type == bootstrap::LazyVector<int>;  // Noop: int vector; stage1: mmap spans.
+
+    // Example composition: Append-only rows for ISAM (raw memory formats).
+    // var vec : LazyVector = {}; vec.push_back(42); // Append noop (WAL hint for stage1 LSM).
+    compose_lazy_vector : () -> LazyVector = {
+        var vec : LazyVector = {};
+        vec.push_back(0);  // Noop append; doc: For append-only rows in bootstrap WAL.
+        return vec;
+        // Integration: Use in speculative parsing (cold flows as lazy cursors).
+    };
+
+    // Doc for bootstrap cycle: Self-host nuance (stage0k templating → stage1 orbits).
+    // var orbits : vector<NoopAtom> = aggregate_orbit_registry();
+    aggregate_orbit_registry : () -> vector<NoopAtom> = {
+        var registry : vector<NoopAtom> = {};
+        registry.push_back(bootstrap::create_noop_atom("lazy_hot_route"));
+        registry.push_back(bootstrap::create_noop_atom("confix_balancer"));
+        // Rich nuance: Stage0k templates fanout here (e.g., BNF <translation-unit> as atom).
+        // For Cpp2: entangle(schema: string, score: double) -> void; // Stage1 physics.
+        return registry;
+    };
+
+    // Main doc example: Noop bootstrap loop (composes .cppm + Cpp2 docs).
+    main : () -> int = {
+        var input : string = "{ var x : int = 42; }";  // Cpp2 local example.
+        if !balance_confix_example(input) {
+            std::cout << "Bootstrap confix fail (stage0k template check)" << std::endl;
+            return 1;
+        }
+        var vec : LazyVector = compose_lazy_vector();
+        std::cout << "Stage0k noop bootstrap: " << vec.size() << " lazy elements" << std::endl;
+        // Transpile: ./cppfront this_file.cpp2 → C++ with docs preserved as comments.
+        return 0;
+    };
+
+};  // End namespace (fenced composition).

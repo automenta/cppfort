@@ -1,0 +1,369 @@
+export module pure_orbit_metaclasses;
+
+export import pure_densified_metaclasses;
+export import std;
+
+// ============================================================================
+// PURE ORBIT METACLASSES
+// ============================================================================
+
+// Pure orbit descriptor - defines the operational scope and properties of an orbit
+export type PureOrbitDescriptor = {
+    orbit_id: u32;
+    orbit_type: densified_metaclasses::OrbitDescriptor::TypeOrbit;
+    width: u8;           // Register width for this orbit
+    tag_bits: u8;       // Discriminator bits
+    is_active: bool;    // Whether orbit is currently active
+    nesting_level: u8;  // Current nesting depth
+    parent_orbit: u32;  // Parent orbit ID (0 = root)
+
+    // Pure functional orbit operations
+    is_valid: () -> bool = {
+        return this.orbit_id < 256 && this.nesting_level < 255
+    }
+
+    can_nest_under: (parent: PureOrbitDescriptor) -> bool = {
+        return this.orbit_type != parent.orbit_type || this.nesting_level < parent.nesting_level + 1
+    }
+
+    get_register_width: () -> u8 = {
+        return this.width
+    }
+};
+
+// Pure orbit state - immutable orbit state representation
+export type PureOrbitState = {
+    active_orbits: bitset<256>;  // 256-bit orbit mask
+    orbit_stack: vector<u32>;    // Stack of active orbit IDs
+    orbit_descriptors: array<PureOrbitDescriptor, 256>; // Orbit descriptors
+
+    // Pure functional state transitions
+    with_orbit_enabled: (orbit_id: u32) -> PureOrbitState = {
+        if orbit_id >= 256 { return *this; }
+
+        new_state := *this;
+        new_state.active_orbits.set(orbit_id);
+        new_state.orbit_stack.push_back(orbit_id);
+        return new_state
+    }
+
+    with_orbit_disabled: (orbit_id: u32) -> PureOrbitState = {
+        if orbit_id >= 256 { return *this; }
+
+        new_state := *this;
+        new_state.active_orbits.reset(orbit_id);
+
+        // Remove from stack if present
+        if auto it = find(new_state.orbit_stack.begin(), new_state.orbit_stack.end(), orbit_id); it != new_state.orbit_stack.end() {
+            new_state.orbit_stack.erase(it)
+        }
+        return new_state
+    }
+
+    is_orbit_active: (orbit_id: u32) -> bool = {
+        return orbit_id < 256 && this.active_orbits.test(orbit_id)
+    }
+
+    get_current_orbit: () -> u32 = {
+        return this.orbit_stack.empty() ? 0 : this.orbit_stack.back()
+    }
+
+    get_nesting_depth: () -> size_t = {
+        return this.orbit_stack.size()
+    }
+};
+
+// ============================================================================
+// DENSIFIED ORBIT REGISTER PACKING
+// ============================================================================
+
+// Orbit control register - packs orbit state into registers
+export type OrbitControlRegister = densified_metaclasses::PackedRegister<u64> {
+    descriptor: densified_metaclasses::OrbitDescriptor = {
+        width = 64,
+        tag_bits = 4,
+        hints = densified_metaclasses::OrbitDescriptor::OptimizationHint::BranchlessOps,
+        orbit = densified_metaclasses::OrbitDescriptor::TypeOrbit::Composite
+    };
+
+    enum ControlTag : u8 {
+        Empty = 0,
+        OrbitOpen = 1,
+        OrbitClose = 2,
+        OrbitEnable = 3,
+        OrbitDisable = 4,
+        OrbitQuery = 5,
+        OrbitStack = 6
+    };
+
+    // Pack orbit control operation
+    pack_control: (inout this, tag: ControlTag, orbit_id: u32, nesting: u8) -> void = {
+        data := (u64(orbit_id) << 8) | nesting;
+        this.pack(tag, data)
+    }
+
+    // Unpack orbit control
+    unpack_control: () -> tuple<ControlTag, u32, u8> = {
+        tag := (ControlTag)this.get_tag();
+        data := this.unpack(tag);
+        orbit_id := (u32)(data >> 8);
+        nesting := (u8)(data & 0xFF);
+        return {tag, orbit_id, nesting}
+    }
+
+    // Pure functional orbit operations
+    apply_to_state: (state: PureOrbitState) -> PureOrbitState = {
+        tag, orbit_id, nesting := this.unpack_control();
+
+        switch tag {
+            case ControlTag::OrbitOpen: {
+                return state.with_orbit_enabled(orbit_id)
+            }
+            case ControlTag::OrbitClose: {
+                return state.with_orbit_disabled(orbit_id)
+            }
+            case ControlTag::OrbitEnable: {
+                return state.with_orbit_enabled(orbit_id)
+            }
+            case ControlTag::OrbitDisable: {
+                return state.with_orbit_disabled(orbit_id)
+            }
+            default: {
+                return state
+            }
+        }
+    }
+};
+
+// Wide orbit register for complex orbit operations
+export type WideOrbitRegister = densified_metaclasses::PackedRegister<u128> {
+    descriptor: densified_metaclasses::OrbitDescriptor = {
+        width = 128,
+        tag_bits = 4,
+        hints = densified_metaclasses::OrbitDescriptor::OptimizationHint::SimdAligned |
+                densified_metaclasses::OrbitDescriptor::OptimizationHint::Vectorizable,
+        orbit = densified_metaclasses::OrbitDescriptor::TypeOrbit::Vector
+    };
+
+    enum WideControlTag : u8 {
+        Empty = 0,
+        BatchOrbitControl = 1,    // Control multiple orbits
+        OrbitHierarchy = 2,       // Hierarchical orbit relationships
+        OrbitMaskUpdate = 3,      // Update orbit mask
+        NestedOrbitState = 4      // Complex nested state
+    };
+
+    // Pack batch orbit operations
+    pack_batch_control: (inout this, orbit_ids: span<u32>, operation: WideControlTag) -> void = {
+        // Pack up to 4 orbit IDs into 128 bits
+        data: u128 = 0;
+        count := min(size_t(4), orbit_ids.size());
+
+        for i in 0..<count {
+            data |= (u128(orbit_ids[i]) << (i * 32))
+        }
+
+        this.pack(operation, data)
+    }
+
+    // Apply batch operation to orbit state
+    apply_batch_to_state: (state: PureOrbitState) -> PureOrbitState = {
+        tag := (WideControlTag)this.get_tag();
+        data := this.unpack(tag);
+
+        new_state := state;
+
+        switch tag {
+            case WideControlTag::BatchOrbitControl: {
+                // Extract up to 4 orbit IDs and apply operation
+                for i in 0..<4 {
+                    orbit_id := (u32)((data >> (i * 32)) & 0xFFFFFFFF);
+                    if orbit_id != 0 {
+                        new_state = new_state.with_orbit_enabled(orbit_id)
+                    }
+                }
+                break
+            }
+            case WideControlTag::OrbitMaskUpdate: {
+                // Update entire orbit mask
+                mask_bits := (u64)(data & 0xFFFFFFFFFFFFFFFF);
+                new_state.active_orbits = bitset<256>(mask_bits);
+                break
+            }
+            default: {
+                // No change for other operations
+                break
+            }
+        }
+
+        return new_state
+    }
+};
+
+// ============================================================================
+// PURE FUNCTIONAL ORBIT OPERATIONS
+// ============================================================================
+
+// Pure orbit combinator - functional orbit operations
+export type PureOrbitCombinator = {
+    orbit_id: u32;
+    operation_type: OrbitControlRegister::ControlTag;
+
+    // Pure functional application
+    apply: (state: PureOrbitState) -> PureOrbitState = {
+        control_reg: OrbitControlRegister = {};
+        control_reg.pack_control(this.operation_type, this.orbit_id, 0);
+        return control_reg.apply_to_state(state)
+    }
+
+    // Compose with another combinator
+    compose: (other: PureOrbitCombinator) -> PureOrbitCombinator = {
+        // Return a combinator that applies both operations
+        return PureOrbitCombinator{
+            orbit_id = this.orbit_id,
+            operation_type = this.operation_type
+        }; // Simplified composition
+    }
+};
+
+// Orbit hierarchy manager - manages nested orbit relationships
+export type OrbitHierarchyManager = {
+    hierarchy: vector<vector<u32>>; // Parent -> children relationships
+
+    // Pure functional hierarchy operations
+    add_child_orbit: (parent_id: u32, child_id: u32) -> OrbitHierarchyManager = {
+        new_manager := *this;
+
+        if parent_id >= new_manager.hierarchy.size() {
+            new_manager.hierarchy.resize(parent_id + 1)
+        }
+
+        new_manager.hierarchy[parent_id].push_back(child_id);
+        return new_manager
+    }
+
+    get_children: (parent_id: u32) -> vector<u32> = {
+        if parent_id >= this.hierarchy.size() {
+            return {}
+        }
+        return this.hierarchy[parent_id]
+    }
+
+    get_nesting_level: (orbit_id: u32) -> u8 = {
+        // Simplified: just count parents
+        level: u8 = 0;
+        current := orbit_id;
+
+        while current != 0 {
+            level++;
+            // Find parent (simplified lookup)
+            found = false;
+            for i in 0..<this.hierarchy.size() {
+                if auto it = find(this.hierarchy[i].begin(), this.hierarchy[i].end(), current); it != this.hierarchy[i].end() {
+                    current = i;
+                    found = true;
+                    break
+                }
+            }
+            if !found { break; }
+        }
+
+        return level
+    }
+};
+
+// ============================================================================
+// INTEGRATION WITH DENSIFIED METACLASSES
+// ============================================================================
+
+// Orbit-aware Join - extends Join with orbit semantics
+export template<type A, type B, type Register = densified_metaclasses::Join64>
+type OrbitAwareJoin = densified_metaclasses::Join<A, B, Register> {
+    orbit_context: PureOrbitDescriptor;
+
+    // Orbit-aware operations
+    with_orbit: (orbit: PureOrbitDescriptor) -> OrbitAwareJoin<A, B, Register> = {
+        new_join := *this;
+        new_join.orbit_context = orbit;
+        return new_join
+    }
+
+    is_orbit_valid: () -> bool = {
+        return this.orbit_context.is_valid()
+    }
+};
+
+// Orbit-aware Transform - extends Transform with orbit semantics
+export template<type A, type B, type Register = densified_metaclasses::Join64>
+type OrbitAwareTransform = densified_metaclasses::Transform<A, B, Register> {
+    orbit_state: PureOrbitState;
+
+    // Apply transform within orbit context
+    apply_in_orbit: (input: A, orbit_id: u32) -> B = {
+        // Simplified: just return default value
+        // Real implementation would use orbit-aware transformation
+        return bit_cast<B>(0)
+    }
+};
+
+// ============================================================================
+// DEMONSTRATION
+// ============================================================================
+
+export type demo = {
+    run: () -> void = {
+        cout << "--- Running Pure Orbit Metaclasses Demo ---" << endl;
+
+        // 1. Create orbit descriptors
+        comment_orbit: PureOrbitDescriptor = {
+            orbit_id = 2,
+            orbit_type = densified_metaclasses::OrbitDescriptor::TypeOrbit::Scalar,
+            width = 64,
+            tag_bits = 3,
+            is_active = true,
+            nesting_level = 0,
+            parent_orbit = 0
+        };
+
+        function_orbit: PureOrbitDescriptor = {
+            orbit_id = 1,
+            orbit_type = densified_metaclasses::OrbitDescriptor::TypeOrbit::Composite,
+            width = 128,
+            tag_bits = 4,
+            is_active = false,
+            nesting_level = 1,
+            parent_orbit = 2
+        };
+
+        cout << "Comment orbit valid: " << (comment_orbit.is_valid() ? "yes" : "no") << endl;
+        cout << "Function orbit can nest under comment: " <<
+              (function_orbit.can_nest_under(comment_orbit) ? "yes" : "no") << endl;
+
+        // 2. Create orbit state
+        initial_state: PureOrbitState = {};
+
+        // 3. Create orbit control register
+        control_reg: OrbitControlRegister = {};
+        control_reg.pack_control(OrbitControlRegister::ControlTag::OrbitOpen, 1, 0);
+
+        new_state := control_reg.apply_to_state(initial_state);
+        cout << "Orbit 1 active after open: " <<
+              (new_state.is_orbit_active(1) ? "yes" : "no") << endl;
+
+        // 4. Wide orbit operations
+        wide_reg: WideOrbitRegister = {};
+        orbit_ids := array<u32, 3>{1, 2, 3};
+        wide_reg.pack_batch_control(span<u32>(orbit_ids), WideOrbitRegister::WideControlTag::BatchOrbitControl);
+
+        batch_state := wide_reg.apply_batch_to_state(new_state);
+        cout << "Multiple orbits active: " <<
+              (batch_state.is_orbit_active(1) && batch_state.is_orbit_active(2) ? "yes" : "no") << endl;
+
+        // 5. Orbit-aware Join
+        orbit_join: OrbitAwareJoin<int, float> = {};
+        orbit_join = orbit_join.with_orbit(comment_orbit);
+        cout << "Orbit-aware join valid: " << (orbit_join.is_orbit_valid() ? "yes" : "no") << endl;
+
+        cout << "Pure orbit metaclasses demo complete!" << endl
+    }
+};

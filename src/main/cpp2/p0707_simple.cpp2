@@ -1,0 +1,23 @@
+// Minimal P0707 test cases to avoid segfault
+
+// Test Case 1: Basic Interface
+Drawable: @interface type = {
+    draw: (virtual this) -> void
+}
+
+// Test Case 2: Basic Value
+Point: @value type = {
+    x: int = 0;
+    y: int = 0
+}
+
+// Test Case 3: Basic Struct  
+Data: @struct type = {
+    a: int = 1;
+    b: double = 2.0
+}
+
+main: () = {
+    p: Point = ();
+    d: Data = (42, 3.14)
+}

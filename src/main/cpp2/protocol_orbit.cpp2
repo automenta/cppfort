@@ -1,0 +1,563 @@
+// protocol_orbit.cpp2
+// Protocol state machines using Pai2 patterns and orbital dispatch
+// Quantity over quality - many working protocol orbits quickly
+
+#include "trikeshed_orbits.cpp2"
+#include "bridge_orbit.cpp2"
+#include <regex>
+#include <deque>
+
+// ===== PROTOCOL DEFINITIONS =====
+
+// Protocol types for rapid prototyping
+ProtocolType: type = {
+    HTTP, HTTPS, WebSocket, gRPC, GraphQL, 
+    TCP, UDP, MQTT, AMQP, Redis,
+    PostgreSQL, MongoDB, DNS, DHCP,
+    SSH, FTP, SMTP, POP3, IMAP,
+    Kafka, Pulsar, RabbitMQ,
+    Custom  // User-defined protocols
+};
+
+// Protocol parsing states
+ProtocolParseState: type = {
+    INIT, HEADER, BODY, TRAILER, COMPLETE, ERROR, SUSPENDED
+};
+
+// Protocol actions
+ProtocolParseAction: type = {
+    READ, WRITE, VALIDATE, TRANSFORM, DISPATCH, SUSPEND, RESUME, ERROR_HANDLE
+};
+
+// Enhanced protocol state using Pai2 pattern
+ProtocolStatePair: type = {
+    state: ProtocolParseState;
+    action: ProtocolParseAction;
+    data: std::string;
+    metadata: CellMeta;
+    
+    // Pai2-style access
+    first: () -> ProtocolParseState = { return this.state; }
+    second: () -> ProtocolParseAction = { return this.action; }
+};
+
+// Protocol transition rule
+ProtocolTransition: type = {
+    from_state: ProtocolParseState;
+    trigger: std::string;  // Pattern or condition
+    to_state: ProtocolParseState;
+    action: ProtocolParseAction;
+    guard: std::function<bool(std::string)>;
+    transform: std::function<std::string(std::string)>
+};
+
+// ===== PROTOCOL STATE MACHINES =====
+
+// HTTP Protocol Orbit
+HTTPProtocolOrbit: type = {
+    current_state: ProtocolStatePair;
+    transitions: Vect0r<ProtocolTransition>;
+    buffer: std::deque<std::string>;
+    headers: std::map<std::string, std::string>;
+    
+    // Initialize HTTP state machine
+    constructor: () = {
+        this.current_state = ProtocolStatePair{
+            .state = ProtocolParseState{.INIT},
+            .action = ProtocolParseAction{.READ},
+            .data = "",
+            .metadata = []() -> std::map<std::string, std::any> {
+                result: std::map<std::string, std::any> = {};
+                result["protocol"] = std::any(std::string("HTTP"));
+                return result
+            }
+        };
+        this.transitions = create_http_transitions()
+    }
+    
+    // Process HTTP data
+    process: (inout this, input: std::string) -> ProtocolStatePair = {
+        this.buffer.push_back(input);
+        
+        // Apply transitions based on current state
+        for (i: int = 0; i < this.transitions.first; ++i) {
+            transition: ProtocolTransition = this.transitions.second(i);
+            
+            if (transition.from_state.INIT == this.current_state.state.INIT ||
+                transition.from_state.HEADER == this.current_state.state.HEADER ||
+                transition.from_state.BODY == this.current_state.state.BODY) {
+                
+                // Check if transition applies
+                if (transition.guard(input)) {
+                    // Apply transformation
+                    transformed_data: std::string = transition.transform(input);
+                    
+                    // Update state
+                    this.current_state = ProtocolStatePair{
+                        .state = transition.to_state,
+                        .action = transition.action,
+                        .data = transformed_data,
+                        .metadata = this.current_state.metadata
+                    };
+                    break
+                }
+            }
+        }
+        
+        return this.current_state
+    }
+};
+
+create_http_transitions: () -> Vect0r<ProtocolTransition> = {
+    transitions: std::vector<ProtocolTransition> = {};
+    
+    // INIT -> HEADER: Start processing request line
+    init_to_header: ProtocolTransition = ProtocolTransition{
+        .from_state = ProtocolParseState{.INIT},
+        .trigger = "request_line",
+        .to_state = ProtocolParseState{.HEADER},
+        .action = ProtocolParseAction{.READ},
+        .guard = [](std::string data) -> bool {
+            // Simple HTTP method detection
+            return data.find("GET ") == 0 || data.find("POST ") == 0 || 
+                   data.find("PUT ") == 0 || data.find("DELETE ") == 0
+        },
+        .transform = [](std::string data) -> std::string {
+            return data;  // Pass through for now
+        }
+    };
+    transitions.push_back(init_to_header);
+    
+    // HEADER -> BODY: Headers complete, start body
+    header_to_body: ProtocolTransition = ProtocolTransition{
+        .from_state = ProtocolParseState{.HEADER},
+        .trigger = "empty_line",
+        .to_state = ProtocolParseState{.BODY},
+        .action = ProtocolParseAction{.READ},
+        .guard = [](std::string data) -> bool {
+            return data == "\r\n" || data == "\n"
+        },
+        .transform = [](std::string data) -> std::string {
+            return "";  // Clear for body
+        }
+    };
+    transitions.push_back(header_to_body);
+    
+    // BODY -> COMPLETE: Body processing done
+    body_to_complete: ProtocolTransition = ProtocolTransition{
+        .from_state = ProtocolParseState{.BODY},
+        .trigger = "content_complete",
+        .to_state = ProtocolParseState{.COMPLETE},
+        .action = ProtocolParseAction{.DISPATCH},
+        .guard = [](std::string data) -> bool {
+            // Simplified: any data completes body
+            return !data.empty()
+        },
+        .transform = [](std::string data) -> std::string {
+            return data
+        }
+    };
+    transitions.push_back(body_to_complete);
+    
+    return Vect0r<ProtocolTransition>{
+        .first = (int)transitions.size(),
+        .second = [transitions](int i) -> ProtocolTransition {
+            if (i >= 0 && i < (int)transitions.size()) {
+                return transitions[i]
+            }
+            throw std::out_of_range("Transition index out of range")
+        }
+    }
+};
+
+// ===== WEBSOCKET PROTOCOL ORBIT =====
+
+WebSocketProtocolOrbit: type = {
+    current_state: ProtocolStatePair;
+    transitions: Vect0r<ProtocolTransition>;
+    frame_buffer: std::vector<uint8_t>;
+    
+    constructor: () = {
+        this.current_state = ProtocolStatePair{
+            .state = ProtocolParseState{.INIT},
+            .action = ProtocolParseAction{.READ},
+            .data = "",
+            .metadata = []() -> std::map<std::string, std::any> {
+                result: std::map<std::string, std::any> = {};
+                result["protocol"] = std::any(std::string("WebSocket"));
+                return result
+            }
+        };
+        this.transitions = create_websocket_transitions()
+    }
+    
+    process: (inout this, input: std::string) -> ProtocolStatePair = {
+        // WebSocket frame processing
+        for (char c : input) {
+            this.frame_buffer.push_back((uint8_t)c)
+        }
+        
+        // Simple frame detection (first 2 bytes)
+        if (this.frame_buffer.size() >= 2) {
+            first_byte: uint8_t = this.frame_buffer[0];
+            second_byte: uint8_t = this.frame_buffer[1];
+            
+            // FIN bit and opcode
+            fin: bool = (first_byte & 0x80) != 0;
+            opcode: uint8_t = first_byte & 0x0F;
+            
+            // Update state based on frame type
+            if (opcode == 0x1) {  // Text frame
+                this.current_state.state = ProtocolParseState{.BODY};
+                this.current_state.action = ProtocolParseAction{.READ}
+            } else if (opcode == 0x8) {  // Close frame
+                this.current_state.state = ProtocolParseState{.COMPLETE};
+                this.current_state.action = ProtocolParseAction{.DISPATCH}
+            }
+        }
+        
+        return this.current_state
+    }
+};
+
+create_websocket_transitions: () -> Vect0r<ProtocolTransition> = {
+    transitions: std::vector<ProtocolTransition> = {};
+    
+    // Simplified WebSocket transitions
+    text_frame: ProtocolTransition = ProtocolTransition{
+        .from_state = ProtocolParseState{.INIT},
+        .trigger = "text_frame",
+        .to_state = ProtocolParseState{.BODY},
+        .action = ProtocolParseAction{.READ},
+        .guard = [](std::string data) -> bool { return !data.empty(); },
+        .transform = [](std::string data) -> std::string { return data; }
+    };
+    transitions.push_back(text_frame);
+    
+    return Vect0r<ProtocolTransition>{
+        .first = (int)transitions.size(),
+        .second = [transitions](int i) -> ProtocolTransition {
+            return transitions[i]
+        }
+    }
+};
+
+// ===== MQTT PROTOCOL ORBIT =====
+
+MQTTProtocolOrbit: type = {
+    current_state: ProtocolStatePair;
+    packet_type: int;
+    topic: std::string;
+    payload: std::string;
+    
+    constructor: () = {
+        this.current_state = ProtocolStatePair{
+            .state = ProtocolParseState{.INIT},
+            .action = ProtocolParseAction{.READ},
+            .data = "",
+            .metadata = []() -> std::map<std::string, std::any> {
+                result: std::map<std::string, std::any> = {};
+                result["protocol"] = std::any(std::string("MQTT"));
+                return result
+            }
+        }
+    }
+    
+    process: (inout this, input: std::string) -> ProtocolStatePair = {
+        if (!input.empty()) {
+            // MQTT packet type is in upper 4 bits of first byte
+            this.packet_type = ((uint8_t)input[0] >> 4) & 0x0F;
+            
+            // Update state based on packet type
+            if (this.packet_type == 3) {  // PUBLISH
+                this.current_state.state = ProtocolParseState{.BODY};
+                this.current_state.action = ProtocolParseAction{.READ}
+            } else if (this.packet_type == 1) {  // CONNECT
+                this.current_state.state = ProtocolParseState{.HEADER};
+                this.current_state.action = ProtocolParseAction{.VALIDATE}
+            }
+        }
+        
+        return this.current_state
+    }
+};
+
+// ===== GENERIC PROTOCOL ORBIT FACTORY =====
+
+// Create protocol orbit for any protocol type
+create_protocol_orbit: (protocol_type: ProtocolType) -> ProtocolOrbit<ProtocolStatePair, ProtocolParseAction> = {
+    initial_state: ProtocolStatePair = ProtocolStatePair{
+        .state = ProtocolParseState{.INIT},
+        .action = ProtocolParseAction{.READ},
+        .data = "",
+        .metadata = []() -> std::map<std::string, std::any> {
+            result: std::map<std::string, std::any> = {};
+            result["protocol_type"] = std::any((int)protocol_type.HTTP);
+            return result
+        }
+    };
+    
+    initial_action: ProtocolParseAction = ProtocolParseAction{.READ};
+    
+    return ProtocolOrbit<ProtocolStatePair, ProtocolParseAction>{
+        .first = initial_state,
+        .second = initial_action
+    }
+};
+
+// ===== PROTOCOL REGISTRY =====
+
+ProtocolRegistry: type = {
+    registered_protocols: std::map<std::string, ProtocolType>;
+    active_orbits: std::map<std::string, std::any>;  // Store different orbit types
+    
+    register_protocol: (inout this, name: std::string, type: ProtocolType) = {
+        this.registered_protocols[name] = type
+    }
+    
+    create_orbit: (inout this, protocol_name: std::string) -> bool = {
+        if (this.registered_protocols.find(protocol_name) != this.registered_protocols.end()) {
+            protocol_type: ProtocolType = this.registered_protocols[protocol_name];
+            
+            if (protocol_type.HTTP) {
+                http_orbit: HTTPProtocolOrbit = HTTPProtocolOrbit{};
+                this.active_orbits[protocol_name] = std::any(http_orbit)
+            } else if (protocol_type.WebSocket) {
+                ws_orbit: WebSocketProtocolOrbit = WebSocketProtocolOrbit{};
+                this.active_orbits[protocol_name] = std::any(ws_orbit)
+            } else if (protocol_type.MQTT) {
+                mqtt_orbit: MQTTProtocolOrbit = MQTTProtocolOrbit{};
+                this.active_orbits[protocol_name] = std::any(mqtt_orbit)
+            }
+            
+            return true
+        }
+        return false
+    }
+    
+    process_data: (inout this, protocol_name: std::string, data: std::string) -> ProtocolStatePair = {
+        if (this.active_orbits.find(protocol_name) != this.active_orbits.end()) {
+            // Process based on protocol type (simplified)
+            return ProtocolStatePair{
+                .state = ProtocolParseState{.COMPLETE},
+                .action = ProtocolParseAction{.DISPATCH},
+                .data = data,
+                .metadata = []() -> std::map<std::string, std::any> { return {}; }
+            }
+        }
+        
+        // Return error state
+        return ProtocolStatePair{
+            .state = ProtocolParseState{.ERROR},
+            .action = ProtocolParseAction{.ERROR_HANDLE},
+            .data = "Protocol not found",
+            .metadata = []() -> std::map<std::string, std::any> { return {}; }
+        }
+    }
+};
+
+// ===== RAPID PROTOCOL IMPLEMENTATIONS =====
+
+// TCP Protocol Orbit (simplified)
+create_tcp_orbit: () -> ProtocolOrbit<ProtocolStatePair, ProtocolParseAction> = {
+    tcp_state: ProtocolStatePair = ProtocolStatePair{
+        .state = ProtocolParseState{.INIT},
+        .action = ProtocolParseAction{.READ},
+        .data = "TCP",
+        .metadata = []() -> std::map<std::string, std::any> {
+            result: std::map<std::string, std::any> = {};
+            result["protocol"] = std::any(std::string("TCP"));
+            return result
+        }
+    };
+    
+    return ProtocolOrbit<ProtocolStatePair, ProtocolParseAction>{
+        .first = tcp_state,
+        .second = ProtocolParseAction{.READ}
+    }
+};
+
+// DNS Protocol Orbit (simplified)
+create_dns_orbit: () -> ProtocolOrbit<ProtocolStatePair, ProtocolParseAction> = {
+    dns_state: ProtocolStatePair = ProtocolStatePair{
+        .state = ProtocolParseState{.HEADER},
+        .action = ProtocolParseAction{.VALIDATE},
+        .data = "DNS",
+        .metadata = []() -> std::map<std::string, std::any> {
+            result: std::map<std::string, std::any> = {};
+            result["protocol"] = std::any(std::string("DNS"));
+            return result
+        }
+    };
+    
+    return ProtocolOrbit<ProtocolStatePair, ProtocolParseAction>{
+        .first = dns_state,
+        .second = ProtocolParseAction{.VALIDATE}
+    }
+};
+
+// PostgreSQL Protocol Orbit (simplified)
+create_postgresql_orbit: () -> ProtocolOrbit<ProtocolStatePair, ProtocolParseAction> = {
+    pg_state: ProtocolStatePair = ProtocolStatePair{
+        .state = ProtocolParseState{.INIT},
+        .action = ProtocolParseAction{.READ},
+        .data = "PostgreSQL",
+        .metadata = []() -> std::map<std::string, std::any> {
+            result: std::map<std::string, std::any> = {};
+            result["protocol"] = std::any(std::string("PostgreSQL"));
+            result["wire_protocol_version"] = std::any(3);
+            return result
+        }
+    };
+    
+    return ProtocolOrbit<ProtocolStatePair, ProtocolParseAction>{
+        .first = pg_state,
+        .second = ProtocolParseAction{.READ}
+    }
+};
+
+// ===== PROTOCOL ORBIT UTILITIES =====
+
+// Extract protocol type from data
+detect_protocol: (data: std::string) -> ProtocolType = {
+    // Simple heuristic-based protocol detection
+    if (data.find("HTTP/") != std::string::npos) {
+        return ProtocolType{.HTTP}
+    } else if (data.find("GET ") == 0 || data.find("POST ") == 0) {
+        return ProtocolType{.HTTP}
+    } else if (data.find("WebSocket") != std::string::npos) {
+        return ProtocolType{.WebSocket}
+    } else if (data.length() >= 2) {
+        // Check for MQTT packet types (simplified)
+        uint8_t first_byte = (uint8_t)data[0];
+        uint8_t packet_type = (first_byte >> 4) & 0x0F;
+        if (packet_type >= 1 && packet_type <= 14) {
+            return ProtocolType{.MQTT}
+        }
+    }
+    
+    return ProtocolType{.Custom}
+};
+
+// Create orbit for detected protocol
+create_orbit_for_data: (data: std::string) -> ProtocolOrbit<ProtocolStatePair, ProtocolParseAction> = {
+    detected_type: ProtocolType = detect_protocol(data);
+    return create_protocol_orbit(detected_type)
+};
+
+// Process multiple protocols in parallel
+process_multiple_protocols: (
+    data_streams: Vect0r<std::string>
+) -> Vect0r<ProtocolStatePair> = {
+    
+    results: std::vector<ProtocolStatePair> = {};
+    
+    // Process each data stream with its own orbit
+    for (i: int = 0; i < data_streams.first; ++i) {
+        data: std::string = data_streams.second(i);
+        orbit: ProtocolOrbit<ProtocolStatePair, ProtocolParseAction> = create_orbit_for_data(data);
+        
+        // Simple processing - return initial state with data
+        result: ProtocolStatePair = ProtocolStatePair{
+            .state = ProtocolParseState{.COMPLETE},
+            .action = ProtocolParseAction{.DISPATCH},
+            .data = data,
+            .metadata = []() -> std::map<std::string, std::any> {
+                result_meta: std::map<std::string, std::any> = {};
+                result_meta["processed"] = std::any(true);
+                return result_meta
+            }
+        };
+        
+        results.push_back(result)
+    }
+    
+    return Vect0r<ProtocolStatePair>{
+        .first = (int)results.size(),
+        .second = [results](int i) -> ProtocolStatePair {
+            if (i >= 0 && i < (int)results.size()) {
+                return results[i]
+            }
+            throw std::out_of_range("Result index out of range")
+        }
+    }
+};
+
+// ===== MAIN PROTOCOL PROCESSING =====
+
+// Create default protocol registry with common protocols
+create_default_registry: () -> ProtocolRegistry = {
+    registry: ProtocolRegistry = ProtocolRegistry{
+        .registered_protocols = {},
+        .active_orbits = {}
+    };
+    
+    // Register common protocols
+    registry.register_protocol("http", ProtocolType{.HTTP});
+    registry.register_protocol("https", ProtocolType{.HTTPS});
+    registry.register_protocol("websocket", ProtocolType{.WebSocket});
+    registry.register_protocol("mqtt", ProtocolType{.MQTT});
+    registry.register_protocol("tcp", ProtocolType{.TCP});
+    registry.register_protocol("dns", ProtocolType{.DNS});
+    registry.register_protocol("postgresql", ProtocolType{.PostgreSQL});
+    
+    return registry
+};
+
+// Main protocol orbit processing function
+process_protocol_orbits: (
+    input_data: Vect0r<std::string>
+) -> std::map<std::string, std::any> = {
+    
+    // Create registry
+    registry: ProtocolRegistry = create_default_registry();
+    
+    // Process all input streams
+    results: Vect0r<ProtocolStatePair> = process_multiple_protocols(input_data);
+    
+    // Count successful processes
+    success_count: int = 0;
+    error_count: int = 0;
+    
+    for (i: int = 0; i < results.first; ++i) {
+        result: ProtocolStatePair = results.second(i);
+        if (result.state.COMPLETE) {
+            ++success_count
+        } else if (result.state.ERROR) {
+            ++error_count
+        }
+    }
+    
+    // Package results
+    final_results: std::map<std::string, std::any> = {};
+    final_results["total_streams"] = std::any(input_data.first);
+    final_results["successful_parses"] = std::any(success_count);
+    final_results["errors"] = std::any(error_count);
+    final_results["protocols_detected"] = std::any(success_count);
+    
+    return final_results
+};
+
+// Quick protocol orbit test with sample data
+test_protocol_orbits: () -> std::map<std::string, std::any> = {
+    // Create sample protocol data
+    test_data: std::vector<std::string> = {
+        "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n",
+        "POST /api HTTP/1.1\r\nContent-Type: application/json\r\n\r\n{\"test\":true}",
+        "WebSocket upgrade request",
+        "\x30\x0C",  // MQTT packet
+        "DNS query data"
+    };
+    
+    sample_data: Vect0r<std::string> = Vect0r<std::string>{
+        .first = (int)test_data.size(),
+        .second = [test_data](int i) -> std::string {
+            if (i >= 0 && i < (int)test_data.size()) {
+                return test_data[i]
+            }
+            return ""
+        }
+    };
+    
+    return process_protocol_orbits(sample_data)
+};

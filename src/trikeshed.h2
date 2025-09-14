@@ -1,0 +1,295 @@
+// trikeshed.h2
+// TrikeShed Header - Core Type Definitions and Interface Declarations
+// Clean split between interface (.h2) and implementation (.cpp2)
+
+#include <string>
+#include <vector>
+#include <map>
+#include <functional>
+#include <any>
+#include <optional>
+#include <unordered_map>
+#include <coroutine>
+
+//==============================================================================
+// CORE TYPE ALIASES
+//==============================================================================
+
+// Unsigned integer types
+using u8 = unsigned char;
+using u16 = unsigned short;
+using u32 = unsigned int;
+using u64 = unsigned long long;
+
+//==============================================================================
+// FORWARD DECLARATIONS
+//==============================================================================
+
+// Placeholder types for external dependencies
+struct ByteBuffer;
+template<typename B, typename A> struct CellDriver;
+struct IOMemento;
+struct FileChannel;
+
+//==============================================================================
+// CORE ABSTRACTIONS
+//==============================================================================
+
+// TypeMemento interface - marker for type metadata
+struct TypeMemento {
+    virtual int networkSize();
+    virtual ~TypeMemento() = default;
+};
+
+// Pai2 interface - pair abstraction
+template<typename F, typename S>
+struct Pai2 {
+    F first;
+    S second;
+    static Pai2<F, S> create(F f, S s);
+};
+
+// Tripl3 interface - triple abstraction
+template<typename F, typename S, typename T>
+struct Tripl3 {
+    F first;
+    S second;
+    T third;
+    static Tripl3<F, S, T> create(F f, S s, T t);
+};
+
+// Vect0r - vector abstraction
+template<typename T>
+using Vect0r = Pai2<int, std::function<T(int)>>;
+
+// Vect02 - vector of pairs
+template<typename F, typename S>
+using Vect02 = Vect0r<Pai2<F, S>>;
+
+// Tw1n - pair of same type
+template<typename X>
+using Tw1n = Pai2<X, X>;
+
+// Matrix type
+template<typename T>
+using Matrix = Pai2<Vect0r<int>, std::function<T(Vect0r<int>)>>;
+
+//==============================================================================
+// COROUTINE CONTEXT TYPES
+//==============================================================================
+
+struct CoroutineContextKey {};
+
+struct CoroutineContext {
+    std::map<CoroutineContextKey, std::any> elements;
+};
+
+struct RecordBoundary { CoroutineContextKey key; };
+struct Ordering { CoroutineContextKey key; };
+struct Addressable { CoroutineContextKey key; };
+
+//==============================================================================
+// XACML ACCESS CONTROL TYPES
+//==============================================================================
+
+// XACML Subject - represents the entity requesting access
+struct xacl_subject {
+    std::string subject_id;
+    std::unordered_map<std::string, std::vector<std::string>> attributes;
+    
+    xacl_subject(const std::string& id = "");
+    void add_attribute(const std::string& name, const std::vector<std::string>& values);
+    std::vector<std::string> get_attribute(const std::string& name) const;
+    bool has_attribute_value(const std::string& name, const std::string& value) const;
+    std::string to_string() const;
+};
+
+// XACML Action - represents the operation being performed
+struct xacl_action {
+    std::string action_id;
+    std::unordered_map<std::string, std::vector<std::string>> attributes;
+    
+    xacl_action(const std::string& id = "");
+    void add_attribute(const std::string& name, const std::vector<std::string>& values);
+    std::vector<std::string> get_attribute(const std::string& name) const;
+    std::string to_string() const;
+};
+
+// XACML Resource - represents the object being accessed
+struct xacl_resource {
+    std::string resource_id;
+    std::unordered_map<std::string, std::vector<std::string>> attributes;
+    
+    xacl_resource(const std::string& id = "");
+    void add_attribute(const std::string& name, const std::vector<std::string>& values);
+    std::vector<std::string> get_attribute(const std::string& name) const;
+    std::string to_string() const;
+};
+
+// XACML Environment - represents environmental/contextual information
+struct xacl_environment {
+    std::unordered_map<std::string, std::vector<std::string>> attributes;
+    
+    void add_attribute(const std::string& name, const std::vector<std::string>& values);
+    std::vector<std::string> get_attribute(const std::string& name) const;
+    std::string to_string() const;
+};
+
+// XACML Access Request
+struct xacl_access_request {
+    xacl_subject subject;
+    xacl_action action;
+    xacl_resource resource;
+    xacl_environment environment;
+    
+    xacl_access_request(const xacl_subject& subj, const xacl_action& act, const xacl_resource& res);
+    xacl_access_request(const xacl_subject& subj, const xacl_action& act, const xacl_resource& res, const xacl_environment& env);
+    std::string to_string() const;
+};
+
+// XACML Decision enum
+enum class xacl_decision {
+    permit,
+    deny,
+    not_applicable,
+    indeterminate
+};
+
+// XACML Effect enum
+enum class xacl_effect {
+    permit,
+    deny
+};
+
+// XACML Combining Algorithm enum
+enum class xacl_combining_algorithm {
+    deny_overrides,
+    permit_overrides,
+    first_applicable,
+    only_one_applicable
+};
+
+//==============================================================================
+// OPERATOR SYSTEM TYPES
+//==============================================================================
+
+// Infix operator base
+struct infix_operator {
+    std::any left_operand;
+    std::any right_operand;
+    std::string operator_symbol;
+    
+    infix_operator(const std::any& left, const std::string& op, const std::any& right);
+    std::any evaluate() const;
+    std::string to_string() const;
+};
+
+// Range operator for "a to b" syntax
+struct range_operator {
+    std::any start_value;
+    std::any end_value;
+    bool inclusive;
+    
+    range_operator(const std::any& start, const std::any& end);
+    range_operator exclusive() const;
+    bool contains(const std::any& value) const;
+    std::string to_string() const;
+};
+
+// Transform operator for "a t2 b" syntax
+struct transform_operator {
+    std::any source_value;
+    std::string target_type;
+    std::function<std::any(std::any)> transform_func;
+    
+    transform_operator(const std::any& source, const std::string& target);
+    std::any apply() const;
+    std::string to_string() const;
+};
+
+//==============================================================================
+// KOTLIN-STYLE TYPES
+//==============================================================================
+
+// Kotlin enum base
+struct kotlin_enum_base {
+    std::string name;
+    int ordinal;
+    
+    kotlin_enum_base(const std::string& enum_name, int enum_ordinal);
+    std::string get_name() const;
+    int get_ordinal() const;
+    std::string to_string() const;
+};
+
+// Kotlin enum template
+template<typename T>
+struct kotlin_enum {
+    std::vector<T> values_list;
+    std::unordered_map<std::string, T> name_map;
+    
+    void register_value(const T& value);
+    std::vector<T> values() const;
+    std::optional<T> value_of(const std::string& name) const;
+    std::optional<T> value_at(int ordinal) const;
+};
+
+// Kotlin lambda
+struct kotlin_lambda {
+    std::vector<std::string> parameters;
+    std::function<std::any(std::vector<std::any>)> body;
+    std::string return_type;
+    bool has_implicit_it;
+    
+    kotlin_lambda(const std::vector<std::string>& param_list, const std::function<std::any(std::vector<std::any>)>& lambda_body);
+    std::any invoke(const std::vector<std::any>& args) const;
+    std::any operator()(const std::vector<std::any>& args) const;
+    std::any invoke_single(const std::any& arg) const;
+    std::string to_string() const;
+};
+
+//==============================================================================
+// UTILITY TYPE ALIASES
+//==============================================================================
+
+using IntIntPair = std::pair<int, int>;
+using MMapWindow = Tw1n<long>;
+using NioCursorState = Pai2<ByteBuffer, MMapWindow>;
+using NioMeta = Tripl3<CellDriver<ByteBuffer, std::any>, TypeMemento, int>;
+
+// Function type aliases
+template<typename K, typename V>
+using Xform = std::function<V(K)>;
+
+template<typename Shape, typename T>
+using Tensor = Xform<Shape, T>;
+
+using writefn = std::function<void(std::any, std::any)>;
+using readfn = std::function<std::any(std::any)>;
+
+//==============================================================================
+// UTILITY FUNCTIONS (DECLARATIONS ONLY)
+//==============================================================================
+
+// XACML utility functions
+xacl_subject create_user_subject(const std::string& user_id);
+xacl_subject create_admin_subject(const std::string& admin_id);
+xacl_action create_read_action();
+xacl_action create_write_action();
+xacl_action create_execute_action();
+xacl_resource create_file_resource(const std::string& file_path);
+xacl_resource create_code_resource(const std::string& code_id);
+
+// Operator utility functions
+std::pair<std::any, std::any> to(const std::any& left, const std::any& right);
+range_operator to_range(const std::any& left, const std::any& right);
+
+// Helper functions
+std::string any_to_string(const std::any& value);
+std::any block_combiner(const std::vector<std::any>& results);
+
+// Demo functions
+void trikeshed_xacl_demo();
+void kotlin_features_demo();
+void confix_operator_demo();
+void initialize_trikeshed_operators();

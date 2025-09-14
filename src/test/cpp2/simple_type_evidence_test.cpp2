@@ -1,0 +1,109 @@
+// simple_type_evidence_test.cpp2
+// Simplified TypeEvidence test compatible with stage0k
+// Demonstrates M3 Pro optimization concepts without advanced features
+
+#include <iostream>
+#include <string>
+
+main: () -> int = {
+    std::cout << "TypeEvidence M3 Pro Concept Test\n";
+    std::cout << "=================================\n";
+
+    // Test data similar to TrikeShed TypeEvidence
+    test_samples: std::vector<std::string> = ();
+    test_samples.push_back("123");
+    test_samples.push_back("3.14");
+    test_samples.push_back("true");
+    test_samples.push_back("hello");
+    test_samples.push_back("42.0e10");
+
+    expected_types: std::vector<std::string> = ();
+    expected_types.push_back("int");
+    expected_types.push_back("float");
+    expected_types.push_back("boolean");
+    expected_types.push_back("string");
+    expected_types.push_back("double");
+
+    success_count: int = 0;
+
+    // Process each test sample
+    i: int = 0;
+    while i < 5 {
+        sample: std::string = test_samples[i];
+        detected_type: std::string = analyze_type_simple(sample);
+        expected: std::string = expected_types[i];
+
+        std::cout << "Sample: '" << sample << "' -> Detected: " << detected_type;
+        std::cout << " (Expected: " << expected << ")";
+
+        if (detected_type == expected) {
+            std::cout << " ✅\n";
+            success_count++;
+        } else {
+            std::cout << " ❌\n";
+        }
+        i++;
+    }
+
+    std::cout << "\nResults: " << success_count << "/5 correct\n";
+
+    if (success_count >= 4) {
+        std::cout << "✅ TypeEvidence concept test PASSED\n";
+        std::cout << "Ready for full M3 Pro optimization integration\n";
+        return 0;
+    } else {
+        std::cout << "❌ TypeEvidence concept test FAILED\n";
+        return 1;
+    }
+}
+
+// Simple type analysis function (compatible with stage0k)
+analyze_type_simple: (data: std::string) -> std::string = {
+    if (data.empty()) { return "string"; }
+
+    // Count character types (simplified TypeEvidence logic)
+    digit_count: int = 0;
+    period_count: int = 0;
+    alpha_count: int = 0;
+    exponent_count: int = 0;
+
+    i: int = 0;
+    while i < data.ssize() {
+        c: char = data[i];
+
+        if (c >= '0' && c <= '9') { digit_count++; }
+        else if (c == '.') { period_count++; }
+        else if (c == 'e' || c == 'E') { exponent_count++; }
+        else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) { alpha_count++; }
+
+        i++;
+    }
+
+    // Type deduction logic (from TrikeShed TypeEvidence.deduce())
+    if (alpha_count > 0) {
+        // Check for boolean keywords
+        if (data == "true" || data == "false") { return "boolean"; }
+        return "string";
+    }
+
+    if (digit_count == 0) { return "string"; }
+
+    // Numeric type detection
+    if (period_count == 0 && exponent_count == 0) {
+        // Integer types
+        if (data.ssize() <= 3) { return "byte"; }
+        if (data.ssize() <= 5) { return "short"; }
+        if (data.ssize() <= 10) { return "int"; }
+        return "long";
+    }
+
+    if (period_count == 1 && exponent_count == 0) {
+        return "float";
+    }
+
+    if (period_count == 1 && exponent_count == 1) {
+        return "double";
+    }
+
+    return "string";
+}

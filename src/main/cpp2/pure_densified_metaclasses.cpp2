@@ -1,0 +1,278 @@
+export module pure_densified_metaclasses;
+
+export import std;
+
+// ============================================================================
+// ORBIT DESCRIPTOR METACLASSES
+// ============================================================================
+
+// Orbit descriptor defines the operational scope and optimization hints for packed types
+export type OrbitDescriptor = {
+    // Bit width of the register (64, 128, 256, etc.)
+    width: u8;
+
+    // Number of discriminator bits
+    tag_bits: u8;
+
+    // Optimization hints
+    enum OptimizationHint : u8 {
+        None = 0,
+        SimdAligned = 1,      // Aligned for SIMD operations
+        CacheLinePacked = 2,   // Packed to fit cache lines
+        BranchlessOps = 4,    // Prefer branchless operations
+        Vectorizable = 8      // Can be vectorized
+    };
+
+    hints: OptimizationHint;
+
+    // Type orbit - defines what operations are valid on this type
+    enum TypeOrbit : u8 {
+        Scalar = 0,           // Single value operations
+        Vector = 1,           // Vector/SIMD operations
+        Composite = 2,        // Composite type operations
+        Transform = 3         // Transform/map operations
+    };
+
+    orbit: TypeOrbit;
+
+    // Compute data bits available
+    data_bits: () -> u8 = {
+        return this.width - this.tag_bits
+    }
+};
+
+// ============================================================================
+// WIDE REGISTER PACKING PRIMITIVES
+// ============================================================================
+
+// Base class for all packed register types
+export template<type T = u64>
+type PackedRegister = {
+    payload: T;
+    descriptor: OrbitDescriptor;
+
+    // Interface for packing operations
+    pack: (inout this, tag: u8, data: T) -> void;
+    unpack: (this, tag: u8) -> T;
+    get_tag: (this) -> u8
+};
+
+// 64-bit register packing (original implementation, enhanced)
+export type Join64 = PackedRegister<u64> {
+    // Enhanced with orbit descriptor
+    descriptor: OrbitDescriptor = {
+        width = 64,
+        tag_bits = 3,
+        hints = OrbitDescriptor::OptimizationHint::BranchlessOps,
+        orbit = OrbitDescriptor::TypeOrbit::Composite
+    };
+
+    // Discriminator values for the packed types
+    enum TypeTag : u8 {
+        Empty = 0,
+        U32Pair = 1,        // Two u32s (e.g., for Indexed)
+        PtrPair = 2,        // Two pointers (generic, requires caution)
+        ValueAndFunc = 3,   // A value and a function pointer (Transform)
+        CompressedStr = 4,  // A short, compressed string
+        SimdVector2f = 5,   // Two floats for SIMD
+        BitField = 6        // Arbitrary bit field
+    };
+
+    // Get the 3-bit tag
+    get_tag: () -> u8 = {
+        return (u8)(this.payload >> 61)
+    }
+
+    // Set the payload and tag
+    pack: (inout this, tag: u8, data: u64) -> void = {
+        this.payload = (u64(tag) << 61) | (data & 0x1FFFFFFFFFFFFFFF)
+    }
+
+    // Unpack data for a given tag
+    unpack: (tag: u8) -> u64 = {
+        if this.get_tag() != tag { return 0; }
+        return this.payload & 0x1FFFFFFFFFFFFFFF
+    }
+
+    // Enhanced packing methods with orbit awareness
+    pack_u32s: (inout this, a: u32, b: u32) -> void = {
+        data := (u64(a) << 32) | b;
+        this.pack(TypeTag::U32Pair, data)
+    }
+
+    unpack_u32s: () -> pair<u32, u32> = {
+        data := this.unpack(TypeTag::U32Pair);
+        a := (u32)(data >> 32);
+        b := (u32)(data);
+        return {a, b}
+    }
+
+    // SIMD vector packing
+    pack_simd_floats: (inout this, x: f32, y: f32) -> void = {
+        // Pack two floats into 64 bits
+        x_bits := bit_cast<u32>(x);
+        y_bits := bit_cast<u32>(y);
+        data := (u64(x_bits) << 32) | y_bits;
+        this.pack(TypeTag::SimdVector2f, data)
+    }
+
+    unpack_simd_floats: () -> pair<f32, f32> = {
+        data := this.unpack(TypeTag::SimdVector2f);
+        x_bits := (u32)(data >> 32);
+        y_bits := (u32)(data);
+        x := bit_cast<f32>(x_bits);
+        y := bit_cast<f32>(y_bits);
+        return {x, y}
+    }
+};
+
+// 128-bit wide register packing
+export type Join128 = PackedRegister<u128> {
+    descriptor: OrbitDescriptor = {
+        width = 128,
+        tag_bits = 4,
+        hints = OrbitDescriptor::OptimizationHint::SimdAligned | OrbitDescriptor::OptimizationHint::Vectorizable,
+        orbit = OrbitDescriptor::TypeOrbit::Vector
+    };
+
+    enum TypeTag : u8 {
+        Empty = 0,
+        U64Pair = 1,
+        F64Pair = 2,
+        Complex128 = 3,      // Complex number
+        SimdVector4f = 4,    // Four floats
+        Matrix2x2 = 5,       // 2x2 matrix
+        Quaternion = 6       // Quaternion
+    };
+
+    get_tag: () -> u8 = {
+        return (u8)(this.payload >> 124)
+    }
+
+    pack: (inout this, tag: u8, data: u128) -> void = {
+        this.payload = (u128(tag) << 124) | (data & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF)
+    }
+
+    unpack: (tag: u8) -> u128 = {
+        if this.get_tag() != tag { return 0; }
+        return this.payload & 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+    }
+
+    // Pack four floats for SIMD
+    pack_simd_vector4f: (inout this, x: f32, y: f32, z: f32, w: f32) -> void = {
+        x_bits := bit_cast<u32>(x);
+        y_bits := bit_cast<u32>(y);
+        z_bits := bit_cast<u32>(z);
+        w_bits := bit_cast<u32>(w);
+
+        data := (u128(x_bits) << 96) | (u128(y_bits) << 64) | (u128(z_bits) << 32) | w_bits;
+        this.pack(TypeTag::SimdVector4f, data)
+    }
+};
+
+// ============================================================================
+// HIGH-LEVEL COMPOSITIONAL METACLASSES
+// ============================================================================
+
+// Enhanced Join with orbit awareness
+export template<type A, type B, type Register = Join64>
+type Join = {
+    packed: Register;
+
+    // Orbit descriptor for this composition
+    orbit_desc: OrbitDescriptor = packed.descriptor;
+
+    // Type-safe accessors with orbit validation
+    get_first: () -> A = {
+        // Implementation depends on types A and B
+        // This is a placeholder - real implementation would use reflection/metaclass info
+        return bit_cast<A>(0); // Placeholder
+    }
+
+    get_second: () -> B = {
+        // Implementation depends on types A and B
+        return bit_cast<B>(0); // Placeholder
+    }
+};
+
+// Enhanced Indexed with orbit descriptor
+export template<type T, type Register = Join64>
+using Indexed = Join<u32, u32, Register>;
+
+// Enhanced Transform with orbit descriptor
+export template<type A, type B, type Register = Join64>
+using Transform = Join<A, B, Register>;
+
+// ============================================================================
+// ORBIT-AWARE OPERATIONS
+// ============================================================================
+
+// Orbit operation traits
+export template<type T>
+type OrbitOperations = {
+    // Check if operation is valid in current orbit
+    is_valid_orbit: (desc: OrbitDescriptor) -> bool = {
+        return true; // Default implementation
+    }
+
+    // Optimize operation based on orbit
+    optimize_for_orbit: (inout this, desc: OrbitDescriptor) -> void = {
+        // Default: no optimization
+    }
+};
+
+// Specialized orbit operations for SIMD
+export template<>
+type OrbitOperations<Join128> = {
+    is_valid_orbit: (desc: OrbitDescriptor) -> bool = {
+        return desc.orbit == OrbitDescriptor::TypeOrbit::Vector ||
+               desc.orbit == OrbitDescriptor::TypeOrbit::Composite
+    }
+
+    optimize_for_orbit: (inout this, desc: OrbitDescriptor) -> void = {
+        if desc.hints & OrbitDescriptor::OptimizationHint::Vectorizable {
+            // Enable SIMD optimizations
+        }
+    }
+};
+
+// ============================================================================
+// DEMONSTRATION
+// ============================================================================
+
+export type demo = {
+    run: () -> void = {
+        cout << "--- Running Enhanced Densified Metaclasses Demo ---" << endl;
+
+        // 1. 64-bit Join with orbit awareness
+        join64: Join64 = {};
+        join64.descriptor.hints |= OrbitDescriptor::OptimizationHint::CacheLinePacked;
+
+        join64.pack_u32s(42, 1337);
+        unpacked := join64.unpack_u32s();
+        cout << "Join64: (" << unpacked.first << ", " << unpacked.second << ")" << endl;
+
+        // SIMD float packing
+        join64.pack_simd_floats(3.14f, 2.71f);
+        floats := join64.unpack_simd_floats();
+        cout << "SIMD floats: (" << floats.first << ", " << floats.second << ")" << endl;
+
+        // 2. 128-bit wide register
+        join128: Join128 = {};
+        join128.pack_simd_vector4f(1.0f, 2.0f, 3.0f, 4.0f);
+        cout << "Join128 SIMD vector packed" << endl;
+
+        // 3. Indexed with orbit descriptor
+        idx: Indexed<int, Join64> = {};
+        idx.packed.pack_u32s(10, 200);
+        cout << "Indexed with orbit: width=" << (int)idx.orbit_desc.width
+             << ", hints=" << (int)idx.orbit_desc.hints << endl;
+
+        // 4. Transform with orbit descriptor
+        trans: Transform<f32, f32, Join64> = {};
+        trans.packed.pack_simd_floats(1.5f, 0.5f);
+        cout << "Transform with orbit: orbit_type=" << (int)trans.orbit_desc.orbit << endl;
+
+        cout << "Enhanced densified metaclasses demo complete!" << endl
+    }
+};

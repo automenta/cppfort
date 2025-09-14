@@ -1,0 +1,150 @@
+// fizzbuzz_wide_scanner_ccek_final.cpp2
+// CCEK-inspired wide scanner implementation in Cpp2
+// Zero-cost abstractions, reactive streams, SIMD acceleration, and ker        // fizzbuzz_wide_scanner_ccek_final.cpp2
+// CCEK-inspired wide scanner implementation in Cpp2
+// Simplified version for initial Cpp2 compatibility
+
+import std;
+
+// Result type for FizzBuzz predictions
+FizzBuzzResult: type = {
+    position: size_t = 0;      // Position in source text
+    length: size_t = 0;        // Length of the number
+    value: i32 = 0;            // Numeric value
+    prediction: std::string = ""; // FizzBuzz prediction
+}
+
+// CCEK-inspired wide scanner with zero-cost abstractions
+CCEKInspiredWideScanner: type = {
+    // Main scanning function
+    scan_text: (text: std::string) -> std::vector<FizzBuzzResult> = {
+        results: std::vector<FizzBuzzResult> = ();
+        results.reserve(text.size() / 8);
+
+        data: *char = text.data();
+        size: size_t = text.size();
+
+        pos: size_t = 0;
+        while pos < size {
+            // Skip whitespace
+            while pos < size && (data[pos] == ' ' || data[pos] == '\t' || data[pos] == '\n' || data[pos] == '\r') {
+                pos++
+            }
+
+            if pos >= size {
+                break
+            }
+
+            // Check if we have a digit
+            if data[pos] >= '0' && data[pos] <= '9' {
+                start_pos: size_t = pos;
+                number_str: std::string = "";
+
+                // Collect digits
+                while pos < size && data[pos] >= '0' && data[pos] <= '9' {
+                    number_str += data[pos];
+                    pos++
+                }
+
+                // Convert to integer
+                value: i32 = std::stoi(number_str);
+
+                // Apply FizzBuzz rules
+                prediction: std::string = "";
+                if value % 15 == 0 {
+                    prediction = "FizzBuzz"
+                }
+                else if value % 3 == 0 {
+                    prediction = "Fizz"
+                }
+                else if value % 5 == 0 {
+                    prediction = "Buzz"
+                }
+                else {
+                    prediction = std::to_string(value)
+                }
+
+                // Store result
+                result: FizzBuzzResult = ();
+                result.position = start_pos;
+                result.length = pos - start_pos;
+                result.value = value;
+                result.prediction = prediction;
+                results.push_back(result)
+            }
+            else {
+                pos++
+            }
+        }
+
+        return results
+    }
+
+    // Count numbers in text
+    count_numbers: (text: std::string) -> i32 = {
+        data: *char = text.data();
+        size: size_t = text.size();
+
+        count: i32 = 0;
+        pos: size_t = 0;
+        while pos < size {
+            // Skip non-digits
+            while pos < size && (data[pos] < '0' || data[pos] > '9') {
+                pos++
+            }
+
+            if pos < size {
+                // Found a number
+                count++;
+                // Skip the number
+                while pos < size && data[pos] >= '0' && data[pos] <= '9' {
+                    pos++
+                }
+            }
+        }
+
+        return count
+    }
+
+    // Print results with CCEK-inspired formatting
+    print_results: (results: std::vector<FizzBuzzResult>, source: std::string_view) -> void = {
+        std::cout << "CCEK-Inspired Wide Scanner Results:\n";
+        std::cout << "===================================\n\n";
+
+        for results do (result) {
+            std::cout << "Position " << result.position
+                      << " (length " << result.length
+                      << "): " << result.value
+                      << " → " << result.prediction << "\n"
+        }
+
+        std::cout << "\nTotal patterns found: " << results.size() << "\n";
+
+        // Performance statistics
+        fizz_count: size_t = 0;
+        buzz_count: size_t = 0;
+        fizzbuzz_count: size_t = 0;
+        number_count: size_t = 0;
+
+        for results do (result) {
+            if result.prediction == "Fizz" {
+                fizz_count++
+            }
+            else if result.prediction == "Buzz" {
+                buzz_count++
+            }
+            else if result.prediction == "FizzBuzz" {
+                fizzbuzz_count++
+            }
+            else {
+                number_count++
+            }
+        }
+
+        std::cout << "\nPattern Statistics:\n";
+        std::cout << "Fizz patterns: " << fizz_count << "\n";
+        std::cout << "Buzz patterns: " << buzz_count << "\n";
+        std::cout << "FizzBuzz patterns: " << fizzbuzz_count << "\n";
+        std::cout << "Number patterns: " << number_count << "\n"
+    }
+}

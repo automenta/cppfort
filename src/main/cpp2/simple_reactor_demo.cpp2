@@ -1,0 +1,251 @@
+// Simple Reactor Demo - Demonstrates the reactor system with basic functionality
+
+#include <iostream>
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <memory>
+#include <chrono>
+#include <fstream>
+#include <sstream>
+
+// Include our existing components
+#include "stage3_pure_wide_orbit_bootstrap.cpp2"
+
+// ===== SIMPLE REACTOR =====
+
+class SimpleReactor {
+private:
+    std::string config_file;
+    std::unordered_map<std::string, std::string> config;
+    
+public:
+    SimpleReactor(const std::string& config_path = "reactor_config.json") 
+        : config_file(config_path) {
+        load_config();
+    }
+    
+    bool load_config() {
+        std::ifstream file(config_file);
+        if (!file.is_open()) {
+            std::cout << "Config file not found, using defaults" << std::endl;
+            set_default_config();
+            return true;
+        }
+        
+        std::string line;
+        while (std::getline(file, line)) {
+            // Simple key-value parsing
+            size_t colon_pos = line.find(':');
+            if (colon_pos != std::string::npos) {
+                std::string key = line.substr(0, colon_pos);
+                std::string value = line.substr(colon_pos + 1);
+                
+                // Remove quotes and whitespace
+                key.erase(0, key.find_first_not_of(" \t\""));
+                key.erase(key.find_last_not_of(" \t\"") + 1);
+                value.erase(0, value.find_first_not_of(" \t\""));
+                value.erase(value.find_last_not_of(" \t\",") + 1);
+                
+                config[key] = value;
+            }
+        }
+        
+        std::cout << "Configuration loaded: " << config.size() << " settings" << std::endl;
+        return true;
+    }
+    
+    void set_default_config() {
+        config["enable_simd"] = "true";
+        config["enable_persistence"] = "true";
+        config["enable_ipfs"] = "false";
+        config["enable_mlir"] = "false";
+        config["max_patterns"] = "1000";
+        config["confidence_threshold"] = "0.5";
+        config["wal_file_path"] = "/tmp/reactor.wal";
+        config["ipfs_endpoint"] = "http://localhost:5001/api/v0";
+        config["mlir_target_triple"] = "x86_64-apple-darwin";
+    }
+    
+    std::vector<OrbitMatch> scan_orbits(const std::string& input) {
+        std::cout << "Scanning input (" << input.length() << " characters)..." << std::endl;
+        
+        auto start_time = std::chrono::high_resolution_clock::now();
+        auto matches = ::scan_orbits(input);  // Call the global function
+        auto end_time = std::chrono::high_resolution_clock::now();
+        
+        auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time);
+        std::cout << "Scan completed in " << duration.count() << "ms" << std::endl;
+        
+        return matches;
+    }
+    
+    void print_config() const {
+        std::cout << "\n=== Reactor Configuration ===" << std::endl;
+        for (const auto& [key, value] : config) {
+            std::cout << key << ": " << value << std::endl;
+        }
+        std::cout << "=============================" << std::endl;
+    }
+    
+    void print_status() const {
+        std::cout << "\n=== Reactor Status ===" << std::endl;
+        std::cout << "Configuration: " << config.size() << " settings loaded" << std::endl;
+        std::cout << "SIMD Enabled: " << config.at("enable_simd") << std::endl;
+        std::cout << "Persistence Enabled: " << config.at("enable_persistence") << std::endl;
+        std::cout << "IPFS Enabled: " << config.at("enable_ipfs") << std::endl;
+        std::cout << "MLIR Enabled: " << config.at("enable_mlir") << std::endl;
+        std::cout << "Max Patterns: " << config.at("max_patterns") << std::endl;
+        std::cout << "Confidence Threshold: " << config.at("confidence_threshold") << std::endl;
+        std::cout << "WAL File: " << config.at("wal_file_path") << std::endl;
+        std::cout << "=====================" << std::endl;
+    }
+};
+
+// ===== DEMONSTRATION FUNCTION =====
+
+int reactor_demo_main() {
+    std::cout << "=== Simple Reactor Demonstration ===" << std::endl;
+    
+    // Create reactor
+    SimpleReactor reactor;
+    
+    // Print status and configuration
+    reactor.print_status();
+    reactor.print_config();
+    
+    // Test with sample OpenAPI content
+    std::string sample_openapi = R"({
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Test API",
+    "version": "1.0.0",
+    "description": "A test API for the reactor system"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local development server"
+    }
+  ],
+  "paths": {
+    "/users": {
+      "get": {
+        "operationId": "getUsers",
+        "summary": "Get all users",
+        "responses": {
+          "200": {
+            "description": "List of users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "operationId": "getUserById",
+        "summary": "Get user by ID",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User found"
+          },
+          "404": {
+            "description": "User not found"
+          }
+        }
+      }
+    }
+  }
+})";
+    
+    // Perform orbit scan
+    std::cout << "\n=== Scanning OpenAPI Content ===" << std::endl;
+    auto matches = scan_orbits(sample_openapi);
+    
+    // Print results
+    std::cout << "\n=== Scan Results ===" << std::endl;
+    std::cout << "Orbit matches found: " << matches.size() << std::endl;
+    
+    // Count different types of matches
+    std::unordered_map<OrbitType, int> type_counts;
+    for (const auto& match : matches) {
+        type_counts[match.type]++;
+    }
+    
+    std::cout << "\nMatch types:" << std::endl;
+    for (const auto& [type, count] : type_counts) {
+        std::string type_name;
+        switch (type) {
+            case OrbitType::OpenBrace: type_name = "Open Braces"; break;
+            case OrbitType::CloseBrace: type_name = "Close Braces"; break;
+            case OrbitType::OpenBracket: type_name = "Open Brackets"; break;
+            case OrbitType::CloseBracket: type_name = "Close Brackets"; break;
+            case OrbitType::Quote: type_name = "Quotes"; break;
+            case OrbitType::Colon: type_name = "Colons"; break;
+            case OrbitType::Comma: type_name = "Commas"; break;
+            case OrbitType::NumberStart: type_name = "Number Starts"; break;
+            case OrbitType::NumberEnd: type_name = "Number Ends"; break;
+            default: type_name = "Other"; break;
+        }
+        std::cout << "  " << type_name << ": " << count << std::endl;
+    }
+    
+    // Test with JSON content
+    std::cout << "\n=== Scanning JSON Content ===" << std::endl;
+    std::string sample_json = R"({"name": "test", "value": 42, "active": true, "items": [1, 2, 3]})";
+    auto json_matches = scan_orbits(sample_json);
+    
+    std::cout << "JSON scan results: " << json_matches.size() << " matches" << std::endl;
+    
+    // Test with malformed JSON
+    std::cout << "\n=== Scanning Malformed JSON ===" << std::endl;
+    std::string malformed_json = R"({"name": "test", "value": 42, "active": true, "items": [1, 2, 3)";
+    auto malformed_matches = scan_orbits(malformed_json);
+    
+    std::cout << "Malformed JSON scan results: " << malformed_matches.size() << " matches" << std::endl;
+    
+    // Check for error matches
+    bool has_errors = false;
+    for (const auto& match : malformed_matches) {
+        if (match.type == OrbitType::Unknown) {
+            has_errors = true;
+            std::cout << "Error detected: " << match.context << std::endl;
+        }
+    }
+    
+    if (has_errors) {
+        std::cout << "✓ Error detection working correctly" << std::endl;
+    } else {
+        std::cout << "⚠ No errors detected in malformed JSON" << std::endl;
+    }
+    
+    std::cout << "\n=== Simple Reactor Demonstration Complete ===" << std::endl;
+    return 0;
+}

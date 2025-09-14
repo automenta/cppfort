@@ -1,0 +1,9 @@
+interface Drawable {
+    void draw();
+    void render()
+}
+
+value Point {
+    int x;
+    int y
+}

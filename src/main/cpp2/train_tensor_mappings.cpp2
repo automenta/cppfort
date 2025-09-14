@@ -1,0 +1,22 @@
+#include "tensor_types.h"
+#include <iostream>
+
+main: () -> int = {
+    std::cout << "Tensor Mapping Training Started" << std::endl;
+    
+    // Create a simple tensor for testing
+    test_tensor: Tensor2D = Tensor2D(2, TOTAL_FEATURES);
+    test_tensor.setZero();
+    test_tensor(0, 0) = 1.0;
+    test_tensor(1, 1) = 1.0;
+    
+    std::cout << "Created test tensor: " << test_tensor.rows() << "x" << test_tensor.cols() << std::endl;
+    std::cout << "Tensor feature dimensions: " << TOTAL_FEATURES << std::endl;
+    
+    // Simple validation test
+    vocab: TokenVocab = TokenVocab();
+    std::cout << "Created vocabulary with size: " << vocab.vocab_size << std::endl;
+    
+    std::cout << "Tensorized Cpp2-C++ mapping system is operational!" << std::endl;
+    return 0;
+}

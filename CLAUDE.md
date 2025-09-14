@@ -91,3 +91,5 @@ Multiple components explore MLIR integration:
 - Orbit-based MLIR generation
 
 Copyright 2025 James R. Northrup Jr. DBA - Credit to Herb Sutter for the inspirational cppfront project.
+- code style is 1 ninja file max per module.  no shell scripts. {target/gen/},src/{main,test}/{resources,cpp2,...}/
+- this project is a production compiler do not downsize anything, no demos, no hype, clinical project banter.

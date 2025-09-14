@@ -1,0 +1,204 @@
+// coroutine_reactor.cpp2
+// Coroutine-based reactor implementation
+// Modern async/await style reactor using coroutines
+
+#include "io_reactor_core.h2"
+#include <coroutine>
+#include <future>
+#include <thread>
+#include <queue>
+#include <mutex>
+#include <condition_variable>
+
+// Coroutine promise type for async operations
+struct AsyncPromise {
+    std::coroutine_handle<> continuation;
+    std::exception_ptr exception;
+
+    AsyncPromise() = default;
+    ~AsyncPromise() {
+        if (continuation) continuation.destroy()
+    }
+
+    auto initial_suspend() { return std::suspend_always{}; }
+    auto final_suspend() noexcept { return std::suspend_always{}; }
+
+    void unhandled_exception() {
+        exception = std::current_exception()
+    }
+
+    void return_void() {}
+
+    std::coroutine_handle<AsyncPromise> get_return_object() {
+        return std::coroutine_handle<AsyncPromise>::from_promise(*this)
+    }
+};
+
+// Coroutine type for async operations
+struct AsyncTask {
+    using promise_type = AsyncPromise;
+    std::coroutine_handle<promise_type> handle;
+
+    AsyncTask(std::coroutine_handle<promise_type> h) : handle(h) {}
+    ~AsyncTask() { if (handle) handle.destroy(); }
+
+    void resume() {
+        if (handle && !handle.done()) {
+            handle.resume()
+        }
+    }
+};
+
+// Coroutine-based reactor implementation
+class CoroutineReactor : public IOReactor {
+public:
+    CoroutineReactor(size_t num_threads = std::thread::hardware_concurrency());
+    ~CoroutineReactor() override;
+
+    // Lifecycle
+    void start() override;
+    void stop() override;
+    bool isRunning() const override { return running_.load(); }
+
+    // Channel registration
+    SelectionKey* registerChannel(SelectableChannel* channel, InterestOps ops, IOEventHandler handler = nullptr, void* attachment = nullptr) override;
+    void unregisterChannel(SelectableChannel* channel) override;
+
+    // Event processing
+    int select(long timeout_ms = -1) override;
+    int selectNow() override { return select(0); }
+
+    // Wakeup mechanism
+    void wakeup() override;
+
+    // Reactor identification
+    std::string reactorType() const override { return "CoroutineReactor"; }
+
+    // Async operations
+    AsyncTask asyncRead(SelectableChannel* channel, void* buffer, size_t length);
+    AsyncTask asyncWrite(SelectableChannel* channel, const void* buffer, size_t length);
+    AsyncTask asyncAccept(SelectableChannel* channel);
+
+private:
+    struct ChannelRegistration {
+        SelectableChannel* channel;
+        InterestOps interest_ops;
+        IOEventHandler handler;
+        void* attachment;
+        SelectionKey key;
+        std::queue<std::coroutine_handle<>> waiting_coroutines
+    };
+
+    std::vector<ChannelRegistration> registrations_;
+    std::vector<std::thread> worker_threads_;
+    std::queue<std::function<void()>> task_queue_;
+    std::mutex queue_mutex_;
+    std::condition_variable queue_cv_;
+    std::atomic<bool> running_;
+    size_t num_threads_;
+
+    // Worker thread function
+    void workerLoop();
+
+    // Task scheduling
+    void scheduleTask(std::function<void()> task);
+    void processTasks();
+
+    // Coroutine management
+    void resumeWaitingCoroutines(SelectableChannel* channel, InterestOps ready_ops)
+};
+
+// Async I/O operations
+AsyncTask CoroutineReactor::asyncRead(SelectableChannel* channel, void* buffer, size_t length) {
+    // Find channel registration
+    for (auto& reg : registrations_) {
+        if (reg.channel == channel) {
+            // Check if read is ready
+            if (reg.key.isReadable()) {
+                // Perform read operation
+                int bytes_read = channel->read(buffer, length);
+                co_return; // Complete immediately
+            } else {
+                // Suspend until ready
+                co_await std::suspend_always{};
+                // Resume and perform read
+                int bytes_read = channel->read(buffer, length);
+                co_return
+            }
+        }
+    }
+    co_return; // Channel not found
+}
+
+AsyncTask CoroutineReactor::asyncWrite(SelectableChannel* channel, const void* buffer, size_t length) {
+    // Similar to asyncRead but for writing
+    for (auto& reg : registrations_) {
+        if (reg.channel == channel) {
+            if (reg.key.isWritable()) {
+                int bytes_written = channel->write(buffer, length);
+                co_return
+            } else {
+                co_await std::suspend_always{};
+                int bytes_written = channel->write(buffer, length);
+                co_return
+            }
+        }
+    }
+    co_return
+}
+
+AsyncTask CoroutineReactor::asyncAccept(SelectableChannel* channel) {
+    // Accept operation for server sockets
+    for (auto& reg : registrations_) {
+        if (reg.channel == channel) {
+            if (reg.key.isAcceptable()) {
+                // Accept would return new channel
+                co_return
+            } else {
+                co_await std::suspend_always{};
+                co_return
+            }
+        }
+    }
+    co_return
+}
+
+// Implementation details...
+void CoroutineReactor::start() {
+    running_ = true;
+    for (size_t i = 0; i < num_threads_; ++i) {
+        worker_threads_.emplace_back(&CoroutineReactor::workerLoop, this)
+    }
+}
+
+void CoroutineReactor::stop() {
+    running_ = false;
+    queue_cv_.notify_all();
+    for (auto& thread : worker_threads_) {
+        if (thread.joinable()) {
+            thread.join()
+        }
+    }
+}
+
+void CoroutineReactor::workerLoop() {
+    while (running_) {
+        std::function<void()> task;
+        {
+            std::unique_lock<std::mutex> lock(queue_mutex_);
+            queue_cv_.wait(lock, [this] { return !task_queue_.empty() || !running_; });
+            if (!running_) break;
+            task = std::move(task_queue_.front());
+            task_queue_.pop()
+        }
+        task()
+    }
+}
+
+void CoroutineReactor::scheduleTask(std::function<void()> task) {
+    {
+        std::unique_lock<std::mutex> lock(queue_mutex_);
+        task_queue_.push(std::move(task))
+    }
+    queue_cv_.notify_one()
+}

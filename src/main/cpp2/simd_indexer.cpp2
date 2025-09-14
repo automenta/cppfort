@@ -1,0 +1,82 @@
+// src/simd_indexer.cpp2
+// SIMD indexer for wide scanning patterns
+
+import std;
+
+namespace cpp2::simd_indexer {
+
+    // SIMD-accelerated character indexer
+    simd_character_indexer: type = {
+        // Process text using SIMD acceleration
+        index_text: (text: std::string_view) -> std::vector<size_t> = {
+            indices: std::vector<size_t> = ();
+            indices.reserve(text.size() / 10);
+            
+            // For now, just find digit positions (will be replaced with SIMD)
+            for text do (ch, i) {
+                if isdigit(ch) {
+                    indices.push_back(i)
+                }
+            }
+            
+            return indices
+        }
+        
+        // Find patterns using SIMD
+        find_patterns: (text: std::string_view, pattern: std::string_view) -> std::vector<size_t> = {
+            indices: std::vector<size_t> = ();
+            
+            // Simple pattern matching (will be replaced with SIMD)
+            pos: size_t = 0;
+            while pos <= text.size() - pattern.size() {
+                if text.substr(pos, pattern.size()) == pattern {
+                    indices.push_back(pos)
+                }
+                pos++
+            }
+            
+            return indices
+        }
+        
+        // Classify characters using SIMD
+        classify_characters: (text: std::string_view) -> std::vector<std::pair<char, std::string>> = {
+            classifications: std::vector<std::pair<char, std::string>> = ();
+            
+            for text do (ch) {
+                classification: std::string = "";
+                if isdigit(ch) {
+                    classification = "digit"
+                }
+                else if isalpha(ch) {
+                    classification = "alpha"
+                }
+                else if isspace(ch) {
+                    classification = "whitespace"
+                }
+                else {
+                    classification = "other"
+                }
+                classifications.push_back({ch, classification})
+            }
+            
+            return classifications
+        }
+    };
+    
+    // Global SIMD indexer instance
+    indexer: simd_character_indexer = ();
+    
+    // Convenience functions
+    index_text: (text: std::string_view) -> std::vector<size_t> = {
+        return indexer.index_text(text)
+    }
+    
+    find_patterns: (text: std::string_view, pattern: std::string_view) -> std::vector<size_t> = {
+        return indexer.find_patterns(text, pattern)
+    }
+    
+    classify_characters: (text: std::string_view) -> std::vector<std::pair<char, std::string>> = {
+        return indexer.classify_characters(text)
+    }
+
+} // namespace cpp2::simd_indexer

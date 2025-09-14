@@ -1,0 +1,198 @@
+// scanner_test_suite.cpp2
+// Comprehensive test suite for scanner, reactor, and protocol systems
+// Validates all components work together correctly
+
+#include "../scanner/scanner_core.h2"
+#include "../scanner/wide_scanner.cpp2"
+#include "../scanner/orbit_scanner.cpp2"
+#include "../reactor/reactor_core.h2"
+#include "../protocol/openapi_protocol.cpp2"
+#include <iostream>
+#include <cassert>
+
+// Test data and utilities
+struct TestData {
+    static std::string sample_source_code() {
+        return R"cpp2(
+            // Sample source code for testing
+            main: () -> int = {
+                // Variable declarations
+                count: i32 = 42;
+                name: std::string = "test";
+
+                // Control flow
+                if count > 0 {
+                    std::cout << "Positive: " << count << "\n"
+                }
+
+                // Function call
+                process_data(count, name);
+
+                return 0
+            }
+
+            // Function definition
+            process_data: (value: i32, text: std::string) -> void = {
+                std::cout << "Processing: " << value << ", " << text << "\n"
+            }
+        )cpp2"
+    }
+
+    static std::string json_test_data() {
+        return R"json(
+            {
+                "users": [
+                    {"id": 1, "name": "Alice", "active": true},
+                    {"id": 2, "name": "Bob", "active": false}
+                ],
+                "total": 2,
+                "status": "success"
+            }
+        )json"
+    }
+};
+
+// Test processor for validation
+class TestProcessor : public Processor {
+public:
+    void process(const ProcessingContext& context) override {
+        std::cout << "Processing: " << context.result.content
+                  << " in " << context.processor_name << "\n";
+        processed_count_++
+    }
+
+    std::string name() const override {
+        return "TestProcessor"
+    }
+
+    int processed_count() const { return processed_count_; }
+
+private:
+    int processed_count_ = 0
+};
+
+// Main test suite
+class ScannerTestSuite {
+public:
+    void run_all_tests() {
+        std::cout << "=== Scanner Test Suite ===\n\n";
+
+        test_wide_scanner();
+        test_orbit_scanner();
+        test_reactor_integration();
+        test_openapi_protocol();
+        test_end_to_end();
+
+        std::cout << "\n=== All Tests Completed ===\n"
+    }
+
+private:
+    void test_wide_scanner() {
+        std::cout << "Testing Wide Scanner...\n";
+
+        WideScanner scanner;
+        auto test_data = TestData::sample_source_code();
+        auto results = scanner.scan_text(test_data);
+
+        assert(!results.empty());
+        assert(scanner.name() == "WideScanner");
+
+        std::cout << "✓ Wide scanner processed " << results.size() << " patterns\n"
+    }
+
+    void test_orbit_scanner() {
+        std::cout << "Testing Orbit Scanner...\n";
+
+        OrbitScanner scanner;
+        auto test_data = TestData::sample_source_code();
+        auto results = scanner.scan_text(test_data);
+        auto descriptors = scanner.get_orbit_descriptors(test_data);
+
+        assert(!results.empty());
+        assert(!descriptors.empty());
+        assert(scanner.name() == "OrbitScanner");
+
+        std::cout << "✓ Orbit scanner found " << descriptors.size() << " orbit patterns\n"
+    }
+
+    void test_reactor_integration() {
+        std::cout << "Testing Reactor Integration...\n";
+
+        Reactor reactor;
+        auto processor = std::make_unique<TestProcessor>();
+        auto test_processor = processor.get();
+
+        reactor.register_processor(std::move(processor));
+
+        ReactorBinding binding{
+            "test_pattern",
+            "TestProcessor",
+            1,
+            [](const ProcessingContext& ctx) {
+                std::cout << "Reactor processed: " << ctx.result.content << "\n"
+            }
+        };
+
+        reactor.register_binding(binding);
+
+        // Create test results
+        std::vector<ScannerResult> test_results = {
+            {0, 4, 0, "test", "test", 1.0}
+        };
+
+        reactor.process_results(test_results);
+
+        assert(test_processor->processed_count() > 0);
+        std::cout << "✓ Reactor processed " << test_processor->processed_count() << " items\n"
+    }
+
+    void test_openapi_protocol() {
+        std::cout << "Testing OpenAPI Protocol...\n";
+
+        OpenAPIAdapter adapter;
+        std::vector<ScannerResult> test_results = {
+            {0, 10, 0, "function", "main", 1.0}
+        };
+
+        auto json_output = adapter.convert_results(test_results);
+        assert(!json_output.empty());
+        assert(adapter.protocol_name() == "OpenAPI");
+
+        std::cout << "✓ OpenAPI adapter generated " << json_output.size() << " chars\n"
+    }
+
+    void test_end_to_end() {
+        std::cout << "Testing End-to-End Integration...\n";
+
+        // Create scanner
+        WideScanner scanner;
+
+        // Create reactor with processor
+        Reactor reactor;
+        auto processor = std::make_unique<TestProcessor>();
+        auto test_processor = processor.get();
+        reactor.register_processor(std::move(processor));
+
+        // Create protocol adapter
+        OpenAPIAdapter adapter;
+
+        // Process test data
+        auto test_data = TestData::sample_source_code();
+        auto results = scanner.scan_text(test_data);
+
+        reactor.process_results(results);
+        auto protocol_output = adapter.convert_results(results);
+
+        assert(test_processor->processed_count() > 0);
+        assert(!protocol_output.empty());
+
+        std::cout << "✓ End-to-end processing completed successfully\n"
+    }
+};
+
+// Main test runner
+int main() {
+    ScannerTestSuite suite;
+    suite.run_all_tests();
+    return 0
+}

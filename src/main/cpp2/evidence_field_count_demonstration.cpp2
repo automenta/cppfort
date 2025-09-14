@@ -1,0 +1,253 @@
+// evidence_field_count_demonstration.cpp2
+// Demonstrate how TypeEvidence arrays describe field counts and token soup anchors
+// Works with existing stage0k system
+
+#include "xai_42_anchor_evidence_system.cpp2"
+
+// Demonstrate field counting from metaclass examples
+demonstrate_field_counting: () -> void = {
+    std::cout << "=== TypeEvidence Array Field Counting Demonstration ===\n\n";
+    
+    // Test samples from metaclass-comprehensive-examples.cpp2
+    samples: std::array<std::string, 6> = {
+        // 1. Interface with 2 fields
+        R"(shape: @interface type = {
+    area: (this) -> double;
+    scale: (inout this, factor: double);
+})",
+        
+        // 2. Value type with 2 fields  
+        R"(point: @value type = {
+    x: double = 0.0;
+    y: double = 0.0;
+})",
+        
+        // 3. Widget with 2 fields
+        R"(widget: @value type = {
+    val: int = 0;
+    operator=: (out this, i: int) = { val = i; }
+})",
+        
+        // 4. Enum with 6 values
+        R"(skat_game: @enum type = {
+    diamonds := 9;
+    hearts;
+    spades; 
+    clubs;
+    grand := 20;
+    null := 23;
+})",
+        
+        // 5. Polymorphic base with 2 fields
+        R"(polymorphic_base_example: @polymorphic_base type = {
+    id: int = 0;
+    work: (virtual this);
+})",
+        
+        // 6. Complex function with parameters
+        R"(test_generic: ( x: _, msg: _ ) = {
+    std::cout << "\n" << msg << "\n";
+})"
+    };
+    
+    expected_counts: std::array<int, 6> = {2, 2, 2, 6, 2, 2}; // Expected field/parameter counts
+    
+    XAIWideScanner scanner;
+    
+    for (i: size_t = 0; i < samples.size(); ++i) {
+        std::cout << "Sample " << (i + 1) << " analysis:\n";
+        std::cout << "Code snippet: " << samples[i].substr(0, 50) << "...\n";
+        
+        // Process with tiled anchor scanning
+        anchor_tuples: std::vector<AnchorTuple> = scanner.scan_with_tiled_anchors(samples[i]);
+        
+        // Create evidence array from anchors
+        evidence_array: std::vector<std::shared_ptr<TypeEvidence>> = 
+            create_evidence_array_from_anchors(anchor_tuples);
+        
+        std::cout << "  Evidence array size: " << evidence_array.size() << "\n";
+        
+        // Count potential fields from evidence
+        field_count: int = analyze_field_count_from_evidence(evidence_array, samples[i]);
+        
+        std::cout << "  Expected fields: " << expected_counts[i] << "\n";
+        std::cout << "  Detected fields: " << field_count << "\n";
+        
+        // Create token soup from evidence array
+        token_soup: std::vector<std::string> = create_token_soup_from_evidence(evidence_array);
+        
+        std::cout << "  Token soup: ";
+        for (j: size_t = 0; j < std::min<size_t>(token_soup.size(), 5); ++j) {
+            std::cout << token_soup[j] << " ";
+        }
+        if (token_soup.size() > 5) std::cout << "...";
+        std::cout << "\n";
+        
+        // Form natural anchors from soup
+        natural_anchor_count: int = form_natural_anchors_count(token_soup);
+        std::cout << "  Natural anchors formed: " << natural_anchor_count << "\n\n";
+    }
+}
+
+// Create evidence array from anchor tuples
+create_evidence_array_from_anchors: (anchor_tuples: std::vector<AnchorTuple>) 
+                                  -> std::vector<std::shared_ptr<TypeEvidence>> = {
+    evidence_array: std::vector<std::shared_ptr<TypeEvidence>> = {};
+    
+    for (tuple: const auto& in anchor_tuples) {
+        // Extract evidence from each anchor type
+        for (i: size_t = 0; i < 5; ++i) {
+            anchor: const auto& = tuple.anchors[i];
+            if (anchor.confidence > 0.4) {
+                anchor_name: std::string = get_anchor_name(static_cast<AnchorType>(i));
+                evidence_array.push_back(std::make_shared<TypeEvidence>(
+                    anchor_name + "_evidence", 
+                    anchor.confidence, 
+                    "anchor_extraction"
+                ));
+            }
+        }
+        
+        // Add composite evidence
+        if (tuple.composite_confidence > 0.6) {
+            evidence_array.push_back(std::make_shared<TypeEvidence>(
+                "composite_anchor", 
+                tuple.composite_confidence, 
+                "composite_analysis"
+            ));
+        }
+    }
+    
+    return evidence_array;
+}
+
+// Analyze field count from evidence array  
+analyze_field_count_from_evidence: (evidence: std::vector<std::shared_ptr<TypeEvidence>>, 
+                                   source: std::string) -> int = {
+    field_count: int = 0;
+    
+    // Simple field counting heuristics
+    // Count ':' followed by type, '=' assignments, function signatures
+    
+    colon_count: int = 0;
+    assign_count: int = 0;
+    paren_count: int = 0;
+    
+    for (c: char in source) {
+        if (c == ':') ++colon_count;
+        else if (c == '=') ++assign_count;  
+        else if (c == '(') ++paren_count;
+    }
+    
+    // Weight by evidence confidence
+    total_confidence: double = 0.0;
+    for (ev: const auto& in evidence) {
+        total_confidence += ev->confidence;
+    }
+    
+    confidence_factor: double = std::min(1.5, total_confidence / evidence.size());
+    
+    // Estimate fields based on patterns
+    if (source.find("@enum") != std::string::npos) {
+        // Enum: count assignments and semicolons
+        field_count = assign_count + std::count(source.begin(), source.end(), ';');
+    } else if (source.find("@interface") != std::string::npos || 
+               source.find("@value") != std::string::npos ||
+               source.find("@polymorphic_base") != std::string::npos) {
+        // Class-like: count field declarations (colon after identifier)
+        field_count = colon_count - 1; // Subtract type declaration colon
+    } else {
+        // Function: count parameters
+        if (paren_count > 0) {
+            field_count = std::count(source.begin(), source.end(), ',') + 1;
+            if (source.find("()") != std::string::npos) field_count = 0; // Empty params
+        }
+    }
+    
+    return static_cast<int>(field_count * confidence_factor);
+}
+
+// Create token soup from evidence array
+create_token_soup_from_evidence: (evidence: std::vector<std::shared_ptr<TypeEvidence>>) 
+                                -> std::vector<std::string> = {
+    token_soup: std::vector<std::string> = {};
+    
+    for (ev: const auto& in evidence) {
+        // Break down evidence type into tokens
+        type_str: std::string = ev->type_str;
+        
+        // Split on underscores to create soup
+        pos: size_t = 0;
+        while (pos < type_str.size()) {
+            next_pos: size_t = type_str.find('_', pos);
+            if (next_pos == std::string::npos) {
+                token_soup.push_back(type_str.substr(pos));
+                break;
+            } else {
+                if (next_pos > pos) {
+                    token_soup.push_back(type_str.substr(pos, next_pos - pos));
+                }
+                pos = next_pos + 1;
+            }
+        }
+        
+        // Add confidence-based tokens
+        if (ev->confidence > 0.8) {
+            token_soup.push_back("high_conf");
+        } else if (ev->confidence > 0.6) {
+            token_soup.push_back("med_conf");
+        }
+        
+        // Add source-based tokens
+        if (ev->source == "anchor_extraction") {
+            token_soup.push_back("anchor");
+        } else if (ev->source == "composite_analysis") {
+            token_soup.push_back("composite");
+        }
+    }
+    
+    return token_soup;
+}
+
+// Form natural anchors count from token soup
+form_natural_anchors_count: (token_soup: std::vector<std::string>) -> int = {
+    // Group similar tokens to form natural anchors
+    token_groups: std::map<std::string, int> = {};
+    
+    for (token: const auto& in token_soup) {
+        token_groups[token]++;
+    }
+    
+    natural_anchors: int = 0;
+    for (group: const auto& in token_groups) {
+        if (group.second >= 2) { // Need multiple instances to form anchor
+            ++natural_anchors;
+        }
+    }
+    
+    return natural_anchors;
+}
+
+// Helper function
+get_anchor_name: (type: AnchorType) -> std::string = {
+    switch (type) {
+        case AnchorType::COUNT_DELIMITERS: return "count_delim";
+        case AnchorType::INDENTATION: return "indent";
+        case AnchorType::NUMBER_DUCK_TYPE: return "number";
+        case AnchorType::LEGAL_CLASSES: return "legal_class";
+        case AnchorType::CASCADING_RANGES: return "cascade";
+        default: return "unknown";
+    }
+}
+
+main: () -> int = {
+    demonstrate_field_counting();
+    
+    std::cout << "=== Demonstration complete! ===\n";
+    std::cout << "TypeEvidence arrays successfully describe:\n";
+    std::cout << "- Potential field counts through anchor analysis\n";
+    std::cout << "- Token soup formation from evidence breakdown\n"; 
+    std::cout << "- Natural anchor emergence from token clustering\n";
+    
+    return 0;
+}

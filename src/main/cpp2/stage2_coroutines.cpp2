@@ -1,0 +1,19 @@
+// Stage2: Kotlin Coroutines and Concurrency
+// Integrated with metaclass lowering
+
+// Kotlin mode fenced block
+```kotlin
+suspend fun concurrentTask() {
+    val deferred = async { heavyCompute() }
+    val result = deferred.await()
+    return result
+}
+```
+
+// Cpp2 lowering stub
+type CoroutineTask = {
+    run_async: () -> string = {
+        // Lower to MLIR via metaclass
+        return "MLIR coroutine op";
+    }
+};

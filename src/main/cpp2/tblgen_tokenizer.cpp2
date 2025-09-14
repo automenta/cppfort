@@ -1,0 +1,378 @@
+// Tblgen Tokenizer for Cpp2 → C++ Transpilation
+// Generates table-driven lexer from grammar definitions
+
+import std;
+import std:unordered_map;
+import std:string;
+import std:vector;
+import std:fstream;
+import std:sstream;
+
+// TokenType enum for generated lexer
+enum class TokenType {
+    ID, KEYWORD, COLON, EQUALS, LBRACE, RBRACE, LPAREN, RPAREN, SEMICOLON,
+    ARROW, COMMA, AT, FLOAT_LIT, INT_LIT, STRING_LIT, COMMENT, UNKNOWN
+};
+
+// Grammar definition structures
+struct KeywordDef {
+    std::string name;
+    double energy;
+};
+
+struct OperatorDef {
+    std::string symbol;
+    double energy;
+};
+
+struct LiteralDef {
+    std::string pattern;
+    std::string type; // "int", "float", "string"
+    double energy;
+};
+
+// Grammar definition container
+struct GrammarDef {
+    std::vector<KeywordDef> keywords;
+    std::vector<OperatorDef> operators;
+    std::vector<LiteralDef> literals;
+};
+
+// Initialize default grammar for Cpp2
+auto create_default_grammar : () -> GrammarDef = {
+    GrammarDef grammar;
+    
+    // Keywords with energy values for priority
+    grammar.keywords = {
+        {"type", 10.0},
+        {"main", 9.5},
+        {"return", 9.0},
+        {"double", 8.5},
+        {"int", 8.5},
+        {"bool", 8.5},
+        {"void", 8.0},
+        {"if", 7.5},
+        {"else", 7.5},
+        {"for", 7.5},
+        {"while", 7.5},
+        {"struct", 7.0},
+        {"@value", 9.0},
+        {"@metaclass", 9.0}
+    };
+    
+    // Operators with energy values
+    grammar.operators = {
+        {":", 8.0},
+        {"=", 7.5},
+        {"{", 7.0},
+        {"}", 7.0},
+        {"(", 6.5},
+        {")", 6.5},
+        {";", 6.0},
+        {"->", 8.5},
+        {",", 5.5},
+        {"@", 9.0}
+    };
+    
+    // Literals
+    grammar.literals = {
+        {"[0-9]+\\.[0-9]*", "float", 6.0},
+        {"[0-9]+", "int", 6.0},
+        {"\"[^\"]*\"", "string", 6.5}
+    };
+    
+    return grammar;
+};
+
+// Function to generate C++ lexer code from grammar
+auto generate_lexer_code : (const GrammarDef& grammar, const std::string& output_filename) -> bool = {
+    std::ofstream out(output_filename);
+    if (!out.is_open()) {
+        std::cerr << "Error: Could not open " << output_filename << " for writing\n";
+        return false;
+    }
+    
+    // Generate header
+    out << "// Auto-generated C++ lexer from tblgen\n";
+    out << "#include <string>\n";
+    out << "#include <vector>\n";
+    out << "#include <unordered_map>\n";
+    out << "#include <cctype>\n\n";
+    
+    // TokenType enum
+    out << "enum class TokenType {\n";
+    out << "    ID, KEYWORD, COLON, EQUALS, LBRACE, RBRACE, LPAREN, RPAREN, SEMICOLON,\n";
+    out << "    ARROW, COMMA, AT, FLOAT_LIT, INT_LIT, STRING_LIT, COMMENT, UNKNOWN\n";
+    out << "};\n\n";
+    
+    // Token struct
+    out << "struct Token {\n";
+    out << "    TokenType type;\n";
+    out << "    std::string value;\n";
+    out << "    size_t pos;\n";
+    out << "    double energy;\n";
+    out << "    Token(TokenType t, std::string v, size_t p, double e = 0.0) : type(t), value(std::move(v)), pos(p), energy(e) {}\n";
+    out << "};\n\n";
+    
+    // Keyword table
+    out << "static const std::unordered_map<std::string, TokenType> keyword_table = {\n";
+    for (const auto& kw : grammar.keywords) {
+        out << "    {\"" << kw.name << "\", TokenType::KEYWORD},\n";
+    }
+    out << "};\n\n";
+    
+    // Keyword energy table
+    out << "static const std::unordered_map<std::string, double> keyword_energy = {\n";
+    for (const auto& kw : grammar.keywords) {
+        out << "    {\"" << kw.name << "\", " << kw.energy << "},\n";
+    }
+    out << "};\n\n";
+    
+    // Operator table
+    out << "static const std::unordered_map<std::string, TokenType> operator_table = {\n";
+    for (const auto& op : grammar.operators) {
+        out << "    {\"" << op.symbol << "\", TokenType::" << 
+            (op.symbol == ":" ? "COLON" :
+             op.symbol == "=" ? "EQUALS" :
+             op.symbol == "{" ? "LBRACE" :
+             op.symbol == "}" ? "RBRACE" :
+             op.symbol == "(" ? "LPAREN" :
+             op.symbol == ")" ? "RPAREN" :
+             op.symbol == ";" ? "SEMICOLON" :
+             op.symbol == "->" ? "ARROW" :
+             op.symbol == "," ? "COMMA" :
+             op.symbol == "@" ? "AT" : "UNKNOWN") << "},\n";
+    }
+    out << "};\n\n";
+    
+    // Lexer function
+    out << "std::vector<Token> lexer(const std::string& input) {\n";
+    out << "    std::vector<Token> tokens;\n";
+    out << "    size_t i = 0;\n";
+    out << "    bool in_string = false;\n";
+    out << "    bool in_line_comment = false;\n";
+    out << "    bool in_block_comment = false;\n\n";
+    
+    out << "    while (i < input.size()) {\n";
+    out << "        char ch = input[i];\n\n";
+    
+    out << "        // Handle comments\n";
+    out << "        if (in_block_comment) {\n";
+    out << "            if (ch == '*' && i + 1 < input.size() && input[i + 1] == '/') {\n";
+    out << "                in_block_comment = false;\n";
+    out << "                i += 2;\n";
+    out << "                continue;\n";
+    out << "            }\n";
+    out << "            ++i;\n";
+    out << "            continue;\n";
+    out << "        }\n\n";
+    
+    out << "        if (in_line_comment) {\n";
+    out << "            if (ch == '\n') {\n";
+    out << "                in_line_comment = false;\n";
+    out << "            }\n";
+    out << "            ++i;\n";
+    out << "            continue;\n";
+    out << "        }\n\n";
+    
+    out << "        if (in_string) {\n";
+    out << "            if (ch == '\"' && (i == 0 || input[i - 1] != '\\\\')) {\n";
+    out << "                in_string = false;\n";
+    out << "            }\n";
+    out << "            ++i;\n";
+    out << "            continue;\n";
+    out << "        }\n\n";
+    
+    out << "        // Skip whitespace\n";
+    out << "        if (std::isspace(ch)) {\n";
+    out << "            ++i;\n";
+    out << "            continue;\n";
+    out << "        }\n\n";
+    
+    out << "        // Handle comments\n";
+    out << "        if (ch == '/' && i + 1 < input.size()) {\n";
+    out << "            if (input[i + 1] == '/') {\n";
+    out << "                in_line_comment = true;\n";
+    out << "                size_t start = i;\n";
+    out << "                std::string comment;\n";
+    out << "                while (i < input.size() && input[i] != '\n') {\n";
+    out << "                    comment += input[i];\n";
+    out << "                    ++i;\n";
+    out << "                }\n";
+    out << "                tokens.emplace_back(TokenType::COMMENT, comment, start, 5.0);\n";
+    out << "                continue;\n";
+    out << "            } else if (input[i + 1] == '*') {\n";
+    out << "                in_block_comment = true;\n";
+    out << "                i += 2;\n";
+    out << "                continue;\n";
+    out << "            }\n";
+    out << "        }\n\n";
+    
+    out << "        // Handle string literals\n";
+    out << "        if (ch == '\"') {\n";
+    out << "            in_string = true;\n";
+    out << "            size_t start = i;\n";
+    out << "            std::string str;\n";
+    out << "            str += ch;\n";
+    out << "            ++i;\n";
+    out << "            while (i < input.size() && input[i] != '\"') {\n";
+    out << "                str += input[i];\n";
+    out << "                ++i;\n";
+    out << "            }\n";
+    out << "            if (i < input.size()) {\n";
+    out << "                str += '\"';\n";
+    out << "                ++i;\n";
+    out << "            }\n";
+    out << "            tokens.emplace_back(TokenType::STRING_LIT, str, start, 6.5);\n";
+    out << "            continue;\n";
+    out << "        }\n\n";
+    
+    out << "        // Handle identifiers and keywords\n";
+    out << "        if (std::isalpha(ch) || ch == '_') {\n";
+    out << "            size_t start = i;\n";
+    out << "            std::string id;\n";
+    out << "            while (i < input.size() && (std::isalnum(input[i]) || input[i] == '_')) {\n";
+    out << "                id += input[i];\n";
+    out << "                ++i;\n";
+    out << "            }\n";
+    out << "            auto it = keyword_table.find(id);\n";
+    out << "            TokenType type = (it != keyword_table.end()) ? it->second : TokenType::ID;\n";
+    out << "            double energy = 0.0;\n";
+    out << "            auto energy_it = keyword_energy.find(id);\n";
+    out << "            if (energy_it != keyword_energy.end()) {\n";
+    out << "                energy = energy_it->second;\n";
+    out << "            }\n";
+    out << "            tokens.emplace_back(type, id, start, energy);\n";
+    out << "            continue;\n";
+    out << "        }\n\n";
+    
+    out << "        // Handle number literals\n";
+    out << "        if (std::isdigit(ch) || (ch == '.' && i + 1 < input.size() && std::isdigit(input[i+1]))) {\n";
+    out << "            size_t start = i;\n";
+    out << "            std::string num;\n";
+    out << "            bool is_float = false;\n";
+    out << "            while (i < input.size() && (std::isdigit(input[i]) || input[i] == '.')) {\n";
+    out << "                if (input[i] == '.') is_float = true;\n";
+    out << "                num += input[i];\n";
+    out << "                ++i;\n";
+    out << "            }\n";
+    out << "            TokenType t = is_float ? TokenType::FLOAT_LIT : TokenType::INT_LIT;\n";
+    out << "            tokens.emplace_back(t, num, start, is_float ? 6.0 : 6.0);\n";
+    out << "            continue;\n";
+    out << "        }\n\n";
+    
+    out << "        // Handle operators\n";
+    out << "        size_t start = i;\n";
+    out << "        std::string op(1, ch);\n";
+    out << "        // Check for multi-character operators\n";
+    out << "        if (ch == '-' && i + 1 < input.size() && input[i+1] == '>') {\n";
+    out << "            op = "->";\n";
+    out << "            ++i;\n";
+    out << "        }\n";
+    out << "        auto it = operator_table.find(op);\n";
+    out << "        TokenType t = (it != operator_table.end()) ? it->second : TokenType::UNKNOWN;\n";
+    out << "        double energy = 0.0;\n";
+    out << "        // Assign energy based on operator\n";
+    for (const auto& op : grammar.operators) {
+        out << "        if (op == \"" << op.symbol << "\") energy = " << op.energy << ";\n";
+    }
+    out << "        tokens.emplace_back(t, op, start, energy);\n";
+    out << "        ++i;\n";
+    out << "    }\n\n";
+    
+    out << "    return tokens;\n";
+    out << "}\n\n";
+    
+    // Token dump function for debugging
+    out << "std::string token_dump(const std::vector<Token>& tokens) {\n";
+    out << "    std::string dump;\n";
+    out << "    for (const auto& tok : tokens) {\n";
+    out << "        std::string tname;\n";
+    out << "        switch (tok.type) {\n";
+    out << "            case TokenType::ID: tname = "ID"; break;\n";
+    out << "            case TokenType::KEYWORD: tname = "KW"; break;\n";
+    out << "            case TokenType::COLON: tname = ":"; break;\n";
+    out << "            case TokenType::EQUALS: tname = "="; break;\n";
+    out << "            case TokenType::LBRACE: tname = "{"; break;\n";
+    out << "            case TokenType::RBRACE: tname = "}"; break;\n";
+    out << "            case TokenType::LPAREN: tname = "("; break;\n";
+    out << "            case TokenType::RPAREN: tname = ")"; break;\n";
+    out << "            case TokenType::SEMICOLON: tname = ";"; break;\n";
+    out << "            case TokenType::ARROW: tname = "->"; break;\n";
+    out << "            case TokenType::COMMA: tname = ","; break;\n";
+    out << "            case TokenType::AT: tname = "@"; break;\n";
+    out << "            case TokenType::FLOAT_LIT: tname = "FLOAT"; break;\n";
+    out << "            case TokenType::INT_LIT: tname = "INT"; break;\n";
+    out << "            case TokenType::STRING_LIT: tname = "STRING"; break;\n";
+    out << "            case TokenType::COMMENT: tname = "COMMENT"; break;\n";
+    out << "            default: tname = "UNK"; break;\n";
+    out << "        }\n";
+    out << "        dump += "[" + tname + ": '" + tok.value + "' @" + std::to_string(tok.pos) + "] ";\n";
+    out << "    }\n";
+    out << "    return dump;\n";
+    out << "}\n\n";
+    
+    // Main function for testing
+    out << "int main() {\n";
+    out << "    std::string test_input = R"(// Simple test
+point: @value type = {
+    x: double = 0.0;
+    y: double = 0.0;
+}
+
+main: () -> int = {
+    p: point = (1.0, 2.0);
+    return 0;
+})";\n\n";
+    out << "    auto tokens = lexer(test_input);\n";
+    out << "    std::cout << "Tokens: " << token_dump(tokens) << std::endl;\n";
+    out << "    return 0;\n";
+    out << "}\n";
+    
+    out.close();
+    std::cout << "Tblgen: Generated " << output_filename << " (" << std::filesystem::file_size(output_filename) << " chars).\n";
+    return true;
+};
+
+// LLVM Graph Projection (stub for now)
+auto project_to_ir : (const std::vector<Token>& tokens) -> std::string = {
+    std::stringstream ir;
+    ir << "LLVM Projection: " << tokens.size() << " tokens indexed for speculative scanning.\n";
+    for (const auto& tok : tokens) {
+        if (tok.energy > 7.0) {  // High energy tokens
+            ir << "Orbit '" << tok.value << "' -> IR: IRNode(\"" << tok.value << "\", type=" 
+               << static_cast<int>(tok.type) << "), optimized=true\n";
+        }
+    }
+    return ir.str();
+};
+
+// Main function
+int main() {
+    std::cout << "=== Tblgen Tokenizer for Cpp2 ===" << std::endl;
+    
+    // Create default grammar
+    auto grammar = create_default_grammar();
+    
+    // Generate lexer
+    std::string output_file = "generated_lexer.cpp";
+    if (generate_lexer_code(grammar, output_file)) {
+        std::cout << "Lexer generation successful!" << std::endl;
+        
+        // Show LLVM projection
+        // For demo, we'll create a small sample token vector
+        std::vector<Token> sample_tokens = {
+            Token(TokenType::ID, "point", 0, 7.0),
+            Token(TokenType::COLON, ":", 5, 8.0),
+            Token(TokenType::AT, "@", 7, 9.0),
+            Token(TokenType::KEYWORD, "value", 8, 9.0),
+            Token(TokenType::KEYWORD, "type", 14, 10.0)
+        };
+        std::cout << project_to_ir(sample_tokens);
+    } else {
+        std::cerr << "Lexer generation failed!" << std::endl;
+        return 1;
+    }
+    
+    return 0;
+}

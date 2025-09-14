@@ -1,0 +1,7 @@
+// Main entry point for the reactor demo
+
+#include "simple_reactor_demo.cpp2"
+
+int main() {
+    return reactor_demo_main();
+}

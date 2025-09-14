@@ -1,0 +1,135 @@
+// Stage3 Swifter Tests
+// Test integration of pure core, WAL, LSMT, orbit routing, and wide scanner
+
+import std;
+
+// Include components
+#include "swifter_main.cpp2"
+
+// Test pure core generation
+test_pure_core_generation: () = {
+    std::cout << "Testing Pure Core Generation\n";
+    
+    compiler := SelfBootstrapCompiler();
+    code := compiler.generate_swifter_core();
+    
+    std::cout << "Generated " << code.size() << " characters of code\n";
+    std::cout << "Code preview:\n";
+    
+    // Print first 500 characters
+    if code.size() > 500 {
+        std::cout << code.substr(0, 500) << "...\n"
+    } else {
+        std::cout << code << "\n"
+    }
+}
+
+// Test WAL functionality
+test_wal_functionality: () = {
+    std::cout << "\nTesting WAL Functionality\n";
+    
+    wal_manager := wal::TransactionManager<std::string>();
+    txn_id := wal_manager.begin_transaction();
+    
+    std::cout << "Started transaction " << txn_id << "\n";
+    
+    success := wal_manager.log(txn_id, wal::OpCode::Insert, "test_data");
+    std::cout << "Log operation: " << (if success "SUCCESS" else "FAILED") << "\n";
+    
+    success = wal_manager.commit(txn_id);
+    std::cout << "Commit operation: " << (if success "SUCCESS" else "FAILED") << "\n"
+}
+
+// Test LSMT persistence
+test_lsmt_persistence: () = {
+    std::cout << "\nTesting LSMT Persistence\n";
+    
+    lsmt := LsmtPersistence("/tmp/test_lsmt_stage3.dat");
+    
+    // Test write
+    key := "test_key";
+    value := "test_value";
+    
+    key_span := std::span<const u8>(
+        cpp2::unsafe_cast<const u8*>(key.data()),
+        key.size()
+    );
+    value_span := std::span<const u8>(
+        cpp2::unsafe_cast<const u8*>(value.data()),
+        value.size()
+    );
+    
+    success := lsmt.put(key_span, value_span, 0);
+    std::cout << "Put operation: " << (if success "SUCCESS" else "FAILED") << "\n";
+    
+    // Test read
+    result := lsmt.get(key_span);
+    if result.has_value() {
+        retrieved := std::string(
+            cpp2::unsafe_cast<const char*>(result.value().data()),
+            result.value().size()
+        );
+        std::cout << "Retrieved value: " << retrieved << "\n"
+    } else {
+        std::cout << "Key not found\n"
+    }
+}
+
+// Test orbit engine
+test_orbit_engine: () = {
+    std::cout << "\nTesting Orbit Engine\n";
+    
+    orbit_engine := CouchOrbitEngine("/tmp/test_orbit.dat");
+    
+    // Test orbit detection
+    request := "PUT /testdb HTTP/1.1";
+    orbit := orbit_engine.detect_operation_orbit(request);
+    std::cout << "Detected orbit for '" << request << "': 0x" << std::hex << orbit << std::dec << "\n";
+    
+    // Test operation processing
+    response := orbit_engine.process_operation("PUT /testdb HTTP/1.1");
+    std::cout << "Create DB response: " << response << "\n"
+}
+
+// Test wide scanner
+test_wide_scanner: () = {
+    std::cout << "\nTesting Wide Scanner\n";
+    
+    scanner := IntegratedWideScanner();
+    
+    // Test with sample source code
+    source := "function hello() { return \"world\"; }";
+    
+    // Test anchor-based scanning
+    anchor_results := scanner.process_with_anchors(source);
+    std::cout << "Anchor-based scanning produced " << anchor_results.size() << " results\n";
+    
+    // Test fizzbuzz pattern detection
+    test_data := "fizzbuzz123";
+    data_span := std::span<uint8_t>(reinterpret_cast<const uint8_t*>(test_data.data()), test_data.size());
+    fizzbuzz_results := scanner.scan_with_fizzbuzz_patterns(data_span);
+    std::cout << "FizzBuzz pattern detection found " << fizzbuzz_results.size() << " patterns\n";
+    
+    // Test deep scanning
+    deep_results := scanner.deep_scan_with_strategy_fanout(source);
+    std::cout << "Deep scanning identified " << deep_results.size() << " protocol candidates\n"
+}
+
+// Main test function
+main: () -> int = {
+    std::cout << "=====================================\n";
+    std::cout << "Stage3 Swifter Integration Tests\n";
+    std::cout << "=====================================\n";
+    
+    test_pure_core_generation();
+    test_wal_functionality();
+    test_lsmt_persistence();
+    test_orbit_engine();
+    test_wide_scanner();
+    
+    std::cout << "\n=====================================\n";
+    std::cout << "All Stage3 Swifter Tests Complete\n";
+    std::cout << "=====================================\n";
+    
+    return 0
+}

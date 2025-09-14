@@ -1,0 +1,1560 @@
+// cppfront/stage3/openapi_orbit_scanner.cpp2
+// Enhanced OpenAPI-driven orbit scanner incorporating architecture from ALL stages
+// Stage0: C++ compatibility, standard library integration, language support
+// Stage1: WAM orbits, confix scanning, orbit-based compilation
+// Stage2: SIMD acceleration, wide scanner, pattern classification, tensor operations
+// Stage3: Pure functional core, reactive channels, LSMT persistence, WAL
+// Stage4: MLIR lowering, IPFS distribution, unified metaclasses, pure computation
+
+#include <regex>
+#include <string>
+#include <vector>
+#include <functional>
+#include <optional>
+#include <iostream>
+#include <any>
+#include <unordered_map>
+#include <memory>
+#include <variant>
+#include <sstream>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+#include <mutex>
+#include <atomic>
+
+// ===== ENHANCED ERROR HANDLING SYSTEM =====
+
+namespace cpp2 {
+    enum class ScannerErrorType {
+        REGEX_COMPILATION_ERROR,
+        PATTERN_MATCHING_ERROR,
+        OPENAPI_PARSING_ERROR,
+        WAM_GENERATION_ERROR,
+        CHANNEL_CREATION_ERROR,
+        PERSISTENCE_ERROR,
+        MLIR_LOWERING_ERROR,
+        IPFS_DISTRIBUTION_ERROR,
+        CONFIGURATION_ERROR,
+        VALIDATION_ERROR
+    };
+
+    struct ScannerError {
+        ScannerErrorType type;
+        std::string message;
+        std::string context;
+        std::string source_location;
+        std::chrono::system_clock::time_point timestamp;
+
+        ScannerError(ScannerErrorType t, const std::string& msg, const std::string& ctx = "", const std::string& loc = "")
+            : type(t), message(msg), context(ctx), source_location(loc), timestamp(std::chrono::system_clock::now()) {}
+
+        std::string to_string() const {
+            std::stringstream ss;
+            ss << "[" << static_cast<int>(type) << "] " << message;
+            if (!context.empty()) ss << " (Context: " << context << ")";
+            if (!source_location.empty()) ss << " [Location: " << source_location << "]";
+            return ss.str();
+        }
+    };
+
+    class ErrorCollector {
+    private:
+        std::vector<ScannerError> errors;
+        std::mutex error_mutex;
+
+    public:
+        void add_error(ScannerErrorType type, const std::string& message, const std::string& context = "", const std::string& location = "") {
+            std::unique_lock<std::mutex> lock(error_mutex);
+            errors.emplace_back(type, message, context, location);
+        }
+
+        std::vector<ScannerError> get_errors() const {
+            std::unique_lock<std::mutex> lock(error_mutex);
+            return errors;
+        }
+
+        bool has_errors() const {
+            std::unique_lock<std::mutex> lock(error_mutex);
+            return !errors.empty();
+        }
+
+        void clear_errors() {
+            std::unique_lock<std::mutex> lock(error_mutex);
+            errors.clear();
+        }
+    };
+}
+
+// ===== CONFIGURATION MANAGEMENT SYSTEM =====
+
+namespace cpp2 {
+    struct OpenAPIConfig {
+        std::string spec_file_path;
+        std::string wal_file_path;
+        std::string ipfs_endpoint = "http://localhost:5001/api/v0";
+        std::string mlir_target_triple = "x86_64-apple-darwin";
+        bool enable_simd = true;
+        bool enable_persistence = true;
+        bool enable_ipfs = false;
+        bool enable_mlir = false;
+        size_t max_patterns = 1000;
+        double confidence_threshold = 0.5;
+        std::unordered_map<std::string, std::string> custom_patterns;
+
+        static OpenAPIConfig from_file(const std::string& config_path) {
+            OpenAPIConfig config;
+            std::ifstream file(config_path);
+            if (file.is_open()) {
+                std::string line;
+                while (std::getline(file, line)) {
+                    if (line.empty() || line[0] == '#') continue;
+                    
+                    size_t pos = line.find('=');
+                    if (pos != std::string::npos) {
+                        std::string key = line.substr(0, pos);
+                        std::string value = line.substr(pos + 1);
+                        
+                        // Trim whitespace
+                        key.erase(0, key.find_first_not_of(" \t"));
+                        key.erase(key.find_last_not_of(" \t") + 1);
+                        value.erase(0, value.find_first_not_of(" \t"));
+                        value.erase(value.find_last_not_of(" \t") + 1);
+                        
+                        if (key == "spec_file_path") config.spec_file_path = value;
+                        else if (key == "wal_file_path") config.wal_file_path = value;
+                        else if (key == "ipfs_endpoint") config.ipfs_endpoint = value;
+                        else if (key == "mlir_target_triple") config.mlir_target_triple = value;
+                        else if (key == "enable_simd") config.enable_simd = (value == "true");
+                        else if (key == "enable_persistence") config.enable_persistence = (value == "true");
+                        else if (key == "enable_ipfs") config.enable_ipfs = (value == "true");
+                        else if (key == "enable_mlir") config.enable_mlir = (value == "true");
+                        else if (key == "max_patterns") config.max_patterns = std::stoul(value);
+                        else if (key == "confidence_threshold") config.confidence_threshold = std::stod(value);
+                        else config.custom_patterns[key] = value;
+                    }
+                }
+            }
+            return config;
+        }
+
+        void save_to_file(const std::string& config_path) const {
+            std::ofstream file(config_path);
+            if (file.is_open()) {
+                file << "# OpenAPI Scanner Configuration\n";
+                file << "spec_file_path=" << spec_file_path << "\n";
+                file << "wal_file_path=" << wal_file_path << "\n";
+                file << "ipfs_endpoint=" << ipfs_endpoint << "\n";
+                file << "mlir_target_triple=" << mlir_target_triple << "\n";
+                file << "enable_simd=" << (enable_simd ? "true" : "false") << "\n";
+                file << "enable_persistence=" << (enable_persistence ? "true" : "false") << "\n";
+                file << "enable_ipfs=" << (enable_ipfs ? "true" : "false") << "\n";
+                file << "enable_mlir=" << (enable_mlir ? "true" : "false") << "\n";
+                file << "max_patterns=" << max_patterns << "\n";
+                file << "confidence_threshold=" << confidence_threshold << "\n";
+                
+                for (const auto& [key, value] : custom_patterns) {
+                    file << key << "=" << value << "\n";
+                }
+            }
+        }
+    };
+}
+
+// ===== STAGE 0 INTEGRATION: C++ Compatibility & Standard Library =====
+
+#ifndef CPP2_CPP2UTIL_H
+#define CPP2_CPP2UTIL_H
+
+// Stage0 compatibility macros and utilities
+#define CPP2_USE_SOURCE_LOCATION
+#include <source_location>
+#include <version>
+
+// Standard library integration from Stage0
+#include <algorithm>
+#include <any>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <bitset>
+#include <cassert>
+#include <cctype>
+#include <cerrno>
+#include <cfenv>
+#include <cfloat>
+#include <charconv>
+#include <chrono>
+#include <climits>
+#include <clocale>
+#include <cmath>
+#include <codecvt>
+#include <compare>
+#include <complex>
+#include <concepts>
+#include <condition_variable>
+#include <coroutine>
+#include <csetjmp>
+#include <csignal>
+#include <cstdarg>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <cwchar>
+#include <cwctype>
+#include <deque>
+#include <exception>
+#include <filesystem>
+#include <format>
+#include <forward_list>
+#include <fstream>
+#include <functional>
+#include <future>
+#include <initializer_list>
+#include <iomanip>
+#include <ios>
+#include <iosfwd>
+#include <iostream>
+#include <iso646.h>
+#include <istream>
+#include <iterator>
+#include <limits>
+#include <list>
+#include <locale>
+#include <map>
+#include <memory>
+#include <memory_resource>
+#include <mutex>
+#include <new>
+#include <numbers>
+#include <numeric>
+#include <optional>
+#include <ostream>
+#include <queue>
+#include <random>
+#include <ranges>
+#include <ratio>
+#include <regex>
+#include <scoped_allocator>
+#include <set>
+#include <shared_mutex>
+#include <span>
+#include <sstream>
+#include <stack>
+#include <stdexcept>
+#include <streambuf>
+#include <string>
+#include <string_view>
+#include <syncstream>
+#include <system_error>
+#include <thread>
+#include <tuple>
+#include <type_traits>
+#include <typeindex>
+#include <typeinfo>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <valarray>
+#include <variant>
+#include <vector>
+
+// Stage0 cpp2 utility functions
+namespace cpp2 {
+    template <typename T>
+    constexpr auto ssize(const T& container) -> std::ptrdiff_t {
+        return static_cast<std::ptrdiff_t>(container.size());
+    }
+
+    template <typename T, typename U>
+    constexpr auto min_workaround(T a, U b) -> decltype(a < b ? a : b) {
+        return a < b ? a : b;
+    }
+
+    inline auto _as(bool b) -> std::string {
+        return b ? "true" : "false";
+    }
+
+    inline auto _as(int i) -> std::string {
+        return std::to_string(i);
+    }
+
+    inline auto _as(size_t s) -> std::string {
+        return std::to_string(s);
+    }
+}
+
+#endif
+
+// ===== STAGE 1 INTEGRATION: WAM Orbits & Confix Scanning =====
+
+namespace cpp2 {
+
+// Enhanced WAM instruction set from Stage1
+enum class WAMOpcode {
+    allocate, put_variable, put_value, put_structure, put_list,
+    get_variable, get_value, get_structure, get_list,
+    unify_variable, unify_value, unify_structure, unify_list,
+    call, execute, proceed, deallocate,
+    try_me_else, retry_me_else, trust_me, neck_cut,
+    // Stage3 additions
+    reactive_call, channel_send, channel_recv, persist_state, wal_write
+};
+
+struct WAMInstruction {
+    WAMOpcode opcode;
+    std::vector<std::variant<std::string, int, double, bool>> operands;
+    std::string comment;
+    std::string source_location;  // Stage0 integration
+
+    std::string to_string() const {
+        std::stringstream ss;
+        // Map opcode to string
+        static const std::unordered_map<WAMOpcode, std::string> opcode_names = {
+            {WAMOpcode::allocate, "allocate"}, {WAMOpcode::put_variable, "put_variable"},
+            {WAMOpcode::put_value, "put_value"}, {WAMOpcode::call, "call"},
+            {WAMOpcode::execute, "execute"}, {WAMOpcode::proceed, "proceed"},
+            {WAMOpcode::deallocate, "deallocate"}, {WAMOpcode::reactive_call, "reactive_call"},
+            {WAMOpcode::channel_send, "channel_send"}, {WAMOpcode::channel_recv, "channel_recv"},
+            {WAMOpcode::persist_state, "persist_state"}, {WAMOpcode::wal_write, "wal_write"}
+        };
+
+        auto it = opcode_names.find(opcode);
+        if (it != opcode_names.end()) {
+            ss << it->second;
+        } else {
+            ss << "unknown";
+        }
+
+        for (const auto& op : operands) {
+            ss << " ";
+            std::visit([&ss](const auto& v) {
+                using T = std::decay_t<decltype(v)>;
+                if constexpr (std::is_same_v<T, std::string>) {
+                    ss << v;
+                } else {
+                    ss << std::to_string(v);
+                }
+            }, op);
+        }
+        if (!comment.empty()) {
+            ss << "  // " << comment;
+        }
+        if (!source_location.empty()) {
+            ss << " [" << source_location << "]";
+        }
+        return ss.str();
+    }
+};
+
+// Confix scanner from Stage1 for balanced brace checking
+class ConfixScanner {
+private:
+    std::vector<char> brace_stack;
+    std::vector<std::pair<size_t, char>> error_positions;
+
+public:
+    bool scan(const std::string& code) {
+        brace_stack.clear();
+        error_positions.clear();
+
+        for (size_t i = 0; i < code.size(); ++i) {
+            char ch = code[i];
+            switch (ch) {
+                case '{':
+                case '(':
+                case '[':
+                    brace_stack.push_back(ch);
+                    break;
+                case '}':
+                    if (brace_stack.empty() || brace_stack.back() != '{') {
+                        error_positions.emplace_back(i, ch);
+                        return false;
+                    }
+                    brace_stack.pop_back();
+                    break;
+                case ')':
+                    if (brace_stack.empty() || brace_stack.back() != '(') {
+                        error_positions.emplace_back(i, ch);
+                        return false;
+                    }
+                    brace_stack.pop_back();
+                    break;
+                case ']':
+                    if (brace_stack.empty() || brace_stack.back() != '[') {
+                        error_positions.emplace_back(i, ch);
+                        return false;
+                    }
+                    brace_stack.pop_back();
+                    break;
+            }
+        }
+
+        if (!brace_stack.empty()) {
+            error_positions.emplace_back(code.size(), brace_stack.back());
+            return false;
+        }
+
+        return true;
+    }
+
+    const std::vector<std::pair<size_t, char>>& get_errors() const {
+        return error_positions;
+    }
+};
+
+// Orbit-based compilation from Stage1
+struct CompilationOrbit {
+    std::string name;
+    int stage_level = 1;
+    std::vector<std::string> dependencies;
+    std::vector<WAMInstruction> wam_instructions;
+    ConfixScanner confix_scanner;
+
+    bool verify() const {
+        return !name.empty() && stage_level >= 1 && confix_scanner.scan(name);
+    }
+
+    std::vector<WAMInstruction> generate_wam_from_orbit() const {
+        std::vector<WAMInstruction> instructions;
+
+        if (verify()) {
+            instructions.push_back({WAMOpcode::allocate, {2}, "Allocate orbit registers", name});
+            instructions.push_back({WAMOpcode::put_variable, {"X0", name}, "Store orbit name"});
+            instructions.push_back({WAMOpcode::put_value, {"X1", stage_level}, "Store stage level"});
+
+            for (const auto& dep : dependencies) {
+                instructions.push_back({WAMOpcode::put_structure, {"dependency", 1}, "Add dependency: " + dep});
+                instructions.push_back({WAMOpcode::put_value, {dep}, ""});
+            }
+
+            instructions.push_back({WAMOpcode::deallocate, {}, "Clean up orbit registers"});
+        }
+
+        return instructions;
+    }
+};
+
+} // namespace cpp2
+
+// ===== STAGE 2 INTEGRATION: SIMD Acceleration & Wide Scanner =====
+
+namespace cpp2 {
+
+// SIMD-accelerated pattern matching from Stage2
+#ifdef __ARM_NEON
+#include <arm_neon.h>
+#define HAS_SIMD
+#define SIMD_TYPE uint8x16_t
+#define SIMD_LOAD(v) vld1q_u8(reinterpret_cast<const uint8_t*>(v))
+#define SIMD_CMP(a, b) vceqq_u8(a, b)
+#define SIMD_AND(a, b) vandq_u8(a, b)
+#define SIMD_OR(a, b) vorrq_u8(a, b)
+#define SIMD_STORE(r, v) vst1q_u8(reinterpret_cast<uint8_t*>(r), v)
+#elif defined(__AVX2__)
+#include <immintrin.h>
+#define HAS_SIMD
+#define SIMD_TYPE __m256i
+#define SIMD_LOAD(v) _mm256_loadu_si256(reinterpret_cast<const __m256i*>(v))
+#define SIMD_CMP(a, b) _mm256_cmpeq_epi8(a, b)
+#define SIMD_AND(a, b) _mm256_and_si256(a, b)
+#define SIMD_OR(a, b) _mm256_or_si256(a, b)
+#define SIMD_STORE(r, v) _mm256_storeu_si256(reinterpret_cast<__m256i*>(r), v)
+#endif
+
+class SIMDAccelerator {
+public:
+    // SIMD-accelerated string search for OpenAPI patterns
+    std::vector<size_t> find_patterns_simd(const std::string& text,
+                                         const std::vector<std::string>& patterns) {
+        std::vector<size_t> positions;
+
+#ifdef HAS_SIMD
+        const size_t vector_size = 32; // AVX2 register size
+        for (const auto& pattern : patterns) {
+            if (pattern.size() >= vector_size) {
+                // Use SIMD for bulk comparison
+                size_t pos = 0;
+                while (pos + vector_size <= text.size()) {
+                    SIMD_TYPE text_vec = SIMD_LOAD(&text[pos]);
+                    SIMD_TYPE pattern_vec = SIMD_LOAD(&pattern[0]);
+                    SIMD_TYPE cmp_result = SIMD_CMP(text_vec, pattern_vec);
+
+                    // Check if all bytes match
+                    uint32_t mask = _mm256_movemask_epi8(cmp_result);
+                    if (mask == 0xFFFFFFFF) {  // All bytes match
+                        positions.push_back(pos);
+                    }
+                    pos += vector_size;
+                }
+            }
+        }
+#endif
+
+        // Fallback to standard search
+        for (const auto& pattern : patterns) {
+            size_t pos = 0;
+            while ((pos = text.find(pattern, pos)) != std::string::npos) {
+                positions.push_back(pos);
+                pos += pattern.length();
+            }
+        }
+
+        return positions;
+    }
+
+    // Wide scanner for large-scale pattern recognition (Stage2)
+    struct WideScanResult {
+        std::string pattern_type;
+        size_t start_pos;
+        size_t end_pos;
+        double confidence;
+        std::unordered_map<std::string, std::any> metadata;
+    };
+
+    std::vector<WideScanResult> wide_scan(const std::string& text,
+                                        const std::vector<std::string>& pattern_types) {
+        std::vector<WideScanResult> results;
+
+        // Implement wide scanning logic for different pattern types
+        for (const auto& type : pattern_types) {
+            if (type == "openapi_endpoint") {
+                auto positions = find_patterns_simd(text, {"/api/", "/v1/", "GET", "POST", "PUT", "DELETE"});
+                for (size_t pos : positions) {
+                    WideScanResult result;
+                    result.pattern_type = "openapi_endpoint";
+                    result.start_pos = pos;
+                    result.end_pos = pos + 10; // Approximate endpoint length
+                    result.confidence = 0.85;
+                    result.metadata["method"] = std::string("detected");
+                    results.push_back(result);
+                }
+            }
+        }
+
+        return results;
+    }
+};
+
+// ===== STAGE 3 INTEGRATION: Pure Functional Core, Reactive Channels, LSMT =====
+
+// Pure functional core from Stage3
+class PureFunctionalCore {
+public:
+    using PureFunction = std::function<std::any(const std::vector<std::any>&)>;
+
+    std::unordered_map<std::string, PureFunction> functions;
+
+    void register_function(const std::string& name, PureFunction func) {
+        functions[name] = std::move(func);
+    }
+
+    std::any call_pure(const std::string& name, const std::vector<std::any>& args) {
+        auto it = functions.find(name);
+        if (it != functions.end()) {
+            return it->second(args);
+        }
+        return {};
+    }
+
+    // Generate pure functional code from OpenAPI spec
+    std::string generate_pure_code(const std::string& openapi_spec) {
+        std::stringstream code;
+
+        code << "// Pure Functional Core - Generated from OpenAPI\n\n";
+
+        // Register pure functions for OpenAPI operations
+        register_function("validate_endpoint", [](const std::vector<std::any>& args) -> std::any {
+            if (args.size() >= 1) {
+                std::string endpoint = std::any_cast<std::string>(args[0]);
+                return endpoint.find("/api/") == 0;
+            }
+            return false;
+        });
+
+        register_function("extract_method", [](const std::vector<std::any>& args) -> std::any {
+            if (args.size() >= 1) {
+                std::string line = std::any_cast<std::string>(args[0]);
+                if (line.find("GET") != std::string::npos) return std::string("GET");
+                if (line.find("POST") != std::string::npos) return std::string("POST");
+                if (line.find("PUT") != std::string::npos) return std::string("PUT");
+                if (line.find("DELETE") != std::string::npos) return std::string("DELETE");
+            }
+            return std::string("UNKNOWN");
+        });
+
+        code << "// Pure validation functions registered\n";
+        return code.str();
+    }
+};
+
+// Reactive Channel System from Stage3
+struct ReactiveChannel {
+    std::string name;
+    std::string type;
+    std::function<void(const std::any&)> handler;
+    std::vector<std::any> buffer;
+    bool is_active = true;
+    std::mutex mutex;
+    std::condition_variable cv;
+
+    void send(const std::any& data) {
+        std::unique_lock<std::mutex> lock(mutex);
+        if (is_active) {
+            buffer.push_back(data);
+            if (handler) {
+                handler(data);
+            }
+            cv.notify_one();
+        }
+    }
+
+    std::any receive() {
+        std::unique_lock<std::mutex> lock(mutex);
+        cv.wait(lock, [this]() { return !buffer.empty() || !is_active; });
+
+        if (!buffer.empty()) {
+            auto data = buffer.front();
+            buffer.erase(buffer.begin());
+            return data;
+        }
+        return {};
+    }
+
+    void close() {
+        std::unique_lock<std::mutex> lock(mutex);
+        is_active = false;
+        cv.notify_all();
+    }
+};
+
+class ChannelManager {
+private:
+    std::unordered_map<std::string, std::shared_ptr<ReactiveChannel>> channels;
+    std::mutex manager_mutex;
+
+public:
+    std::shared_ptr<ReactiveChannel> create_channel(const std::string& name,
+                                                   const std::string& type) {
+        std::unique_lock<std::mutex> lock(manager_mutex);
+        auto channel = std::make_shared<ReactiveChannel>();
+        channel->name = name;
+        channel->type = type;
+        channels[name] = channel;
+        return channel;
+    }
+
+    std::shared_ptr<ReactiveChannel> get_channel(const std::string& name) {
+        std::unique_lock<std::mutex> lock(manager_mutex);
+        auto it = channels.find(name);
+        return it != channels.end() ? it->second : nullptr;
+    }
+
+    void broadcast_to_pattern(const std::string& pattern, const std::any& data) {
+        std::unique_lock<std::mutex> lock(manager_mutex);
+        for (const auto& [name, channel] : channels) {
+            if (name.find(pattern) != std::string::npos && channel->is_active) {
+                channel->send(data);
+            }
+        }
+    }
+
+    void close_all_channels() {
+        std::unique_lock<std::mutex> lock(manager_mutex);
+        for (auto& [name, channel] : channels) {
+            channel->close();
+        }
+        channels.clear();
+    }
+};
+
+// LSMT (Log-Structured Merge Tree) Persistence from Stage3
+class LSMTPersistence {
+private:
+    struct LSMTreeNode {
+        std::string key;
+        std::any value;
+        uint64_t timestamp;
+        bool deleted = false;
+    };
+
+    std::vector<std::vector<LSMTreeNode>> levels;
+    std::mutex persistence_mutex;
+    std::string wal_path;
+    std::ofstream wal_file;
+
+public:
+    LSMTPersistence(const std::string& wal_file_path) : wal_path(wal_file_path) {
+        levels.resize(3); // L0, L1, L2
+        wal_file.open(wal_path, std::ios::app);
+    }
+
+    ~LSMTPersistence() {
+        if (wal_file.is_open()) {
+            wal_file.close();
+        }
+    }
+
+    void put(const std::string& key, const std::any& value) {
+        std::unique_lock<std::mutex> lock(persistence_mutex);
+
+        LSMTreeNode node{key, value, std::chrono::system_clock::now().time_since_epoch().count()};
+
+        // Write to WAL first
+        if (wal_file.is_open()) {
+            wal_file << "PUT " << key << " " << std::chrono::system_clock::now().time_since_epoch().count() << "\n";
+            wal_file.flush();
+        }
+
+        // Insert into L0
+        levels[0].push_back(node);
+
+        // Trigger compaction if L0 is too large
+        if (levels[0].size() > 100) {
+            compact_level(0);
+        }
+    }
+
+    std::optional<std::any> get(const std::string& key) {
+        std::unique_lock<std::mutex> lock(persistence_mutex);
+
+        // Search from newest to oldest
+        for (int level = 0; level < static_cast<int>(levels.size()); ++level) {
+            for (auto it = levels[level].rbegin(); it != levels[level].rend(); ++it) {
+                if (it->key == key && !it->deleted) {
+                    return it->value;
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
+    void remove(const std::string& key) {
+        std::unique_lock<std::mutex> lock(persistence_mutex);
+
+        LSMTreeNode node{key, {}, std::chrono::system_clock::now().time_since_epoch().count(), true};
+
+        // Write to WAL
+        if (wal_file.is_open()) {
+            wal_file << "DELETE " << key << " " << node.timestamp << "\n";
+            wal_file.flush();
+        }
+
+        levels[0].push_back(node);
+    }
+
+private:
+    void compact_level(int level) {
+        if (level >= static_cast<int>(levels.size()) - 1) return;
+
+        // Simple compaction: merge current level into next
+        std::sort(levels[level].begin(), levels[level].end(),
+                 [](const LSMTreeNode& a, const LSMTreeNode& b) {
+                     return a.key < b.key;
+                 });
+
+        // Merge with next level
+        std::vector<LSMTreeNode> merged;
+        auto& current = levels[level];
+        auto& next = levels[level + 1];
+
+        std::merge(current.begin(), current.end(),
+                  next.begin(), next.end(),
+                  std::back_inserter(merged),
+                  [](const LSMTreeNode& a, const LSMTreeNode& b) {
+                      return a.key < b.key;
+                  });
+
+        // Remove duplicates (keep latest)
+        std::vector<LSMTreeNode> deduplicated;
+        for (size_t i = 0; i < merged.size(); ) {
+            size_t j = i;
+            while (j < merged.size() && merged[j].key == merged[i].key) ++j;
+
+            // Find the latest non-deleted version
+            LSMTreeNode latest;
+            for (size_t k = i; k < j; ++k) {
+                if (!merged[k].deleted && merged[k].timestamp > latest.timestamp) {
+                    latest = merged[k];
+                }
+            }
+
+            if (!latest.key.empty()) {
+                deduplicated.push_back(latest);
+            }
+            i = j;
+        }
+
+        next = std::move(deduplicated);
+        current.clear();
+    }
+};
+
+// ===== STAGE 4 INTEGRATION: MLIR Lowering, IPFS Distribution, Unified Metaclasses =====
+
+// MLIR Lowering from Stage4
+class MLIRLowering {
+public:
+    struct MLIRModule {
+        std::string name;
+        std::vector<std::string> functions;
+        std::vector<std::string> types;
+        std::string target_triple = "x86_64-apple-darwin";
+    };
+
+    std::string lower_to_mlir(const std::string& cpp2_code) {
+        std::stringstream mlir;
+
+        mlir << "module @" << "openapi_module" << " {\n";
+
+        // Lower OpenAPI patterns to MLIR
+        if (cpp2_code.find("GET") != std::string::npos) {
+            mlir << "  func @handle_get(%arg0: !llvm.ptr<i8>) -> !llvm.ptr<i8> {\n";
+            mlir << "    %0 = llvm.call @process_get_request(%arg0) : (!llvm.ptr<i8>) -> !llvm.ptr<i8>\n";
+            mlir << "    llvm.return %0 : !llvm.ptr<i8>\n";
+            mlir << "  }\n";
+        }
+
+        if (cpp2_code.find("POST") != std::string::npos) {
+            mlir << "  func @handle_post(%arg0: !llvm.ptr<i8>) -> !llvm.ptr<i8> {\n";
+            mlir << "    %0 = llvm.call @process_post_request(%arg0) : (!llvm.ptr<i8>) -> !llvm.ptr<i8>\n";
+            mlir << "    llvm.return %0 : !llvm.ptr<i8>\n";
+            mlir << "  }\n";
+        }
+
+        mlir << "}\n";
+
+        return mlir.str();
+    }
+
+    void optimize_mlir(std::string& mlir_code) {
+        // Apply MLIR optimizations
+        // This is a simplified version - real implementation would use MLIR APIs
+        if (mlir_code.find("llvm.call") != std::string::npos) {
+            // Inline small functions
+            // Add optimization passes here
+        }
+    }
+};
+
+// IPFS Distribution from Stage4
+class IPFSDistribution {
+private:
+    std::string ipfs_api_endpoint = "http://localhost:5001/api/v0";
+    std::unordered_map<std::string, std::string> content_hashes;
+
+public:
+    std::string add_content(const std::string& content, const std::string& filename) {
+        // Simulate IPFS add operation
+        // In real implementation, this would make HTTP calls to IPFS API
+        std::hash<std::string> hasher;
+        std::string hash = std::to_string(hasher(content + filename));
+
+        content_hashes[filename] = hash;
+
+        std::cout << "Added to IPFS: " << filename << " -> " << hash << "\n";
+        return hash;
+    }
+
+    std::optional<std::string> get_content(const std::string& hash) {
+        // Simulate IPFS get operation
+        for (const auto& [filename, content_hash] : content_hashes) {
+            if (content_hash == hash) {
+                return filename;
+            }
+        }
+        return std::nullopt;
+    }
+
+    void pin_content(const std::string& hash) {
+        std::cout << "Pinned content: " << hash << "\n";
+    }
+};
+
+// Unified Metaclass System from Stage4
+class UnifiedMetaclassSystem {
+public:
+    struct Metaclass {
+        std::string name;
+        std::vector<std::string> properties;
+        std::vector<std::string> methods;
+        std::unordered_map<std::string, std::any> metadata;
+    };
+
+    std::unordered_map<std::string, Metaclass> metaclasses;
+
+    void define_metaclass(const std::string& name,
+                         const std::vector<std::string>& properties,
+                         const std::vector<std::string>& methods) {
+        Metaclass mc{name, properties, methods};
+        metaclasses[name] = mc;
+    }
+
+    std::string generate_metaclass_code(const std::string& name) {
+        auto it = metaclasses.find(name);
+        if (it == metaclasses.end()) return "";
+
+        const auto& mc = it->second;
+        std::stringstream code;
+
+        code << "// Metaclass: " << mc.name << "\n";
+        code << "struct " << mc.name << " {\n";
+
+        for (const auto& prop : mc.properties) {
+            code << "    " << prop << ";\n";
+        }
+
+        for (const auto& method : mc.methods) {
+            code << "    " << method << ";\n";
+        }
+
+        code << "};\n\n";
+
+        return code.str();
+    }
+
+    // Generate metaclasses from OpenAPI spec
+    void generate_from_openapi(const std::string& openapi_spec) {
+        // Extract schemas and generate metaclasses
+        if (openapi_spec.find("schemas:") != std::string::npos) {
+            define_metaclass("APISchema", {"name", "type", "properties"}, {"validate()", "serialize()"});
+        }
+
+        if (openapi_spec.find("paths:") != std::string::npos) {
+            define_metaclass("APIEndpoint", {"path", "method", "parameters"}, {"execute()", "validate_params()"});
+        }
+    }
+};
+
+// ===== INTEGRATED ENHANCED ORBIT PATTERN SYSTEM =====
+
+enum class OrbitPattern {
+    FLOW_CONTROL,      // Control flow patterns
+    CHANNEL_COMM,      // Communication patterns (Stage3 reactive)
+    COROUTINE_ORCH,    // Orchestration patterns
+    VALUE,            // Value patterns
+    SPECIAL_VALUE,    // Special values (zero, etc.)
+    MATH_OPERATION,   // Mathematical operations
+    TYPE_DEFINITION,  // Type definitions
+    FUNCTION_CALL,    // Function invocations
+    DATA_STRUCTURE,   // Data structures
+    OPENAPI_ENDPOINT, // OpenAPI-specific endpoints
+    WAM_INSTRUCTION,  // Stage1 WAM integration
+    PURE_FUNCTION,    // Stage3 pure functional
+    LSMT_OPERATION,   // Stage3 persistence
+    MLIR_LOWERING,    // Stage4 MLIR
+    IPFS_DISTRIBUTION // Stage4 IPFS
+};
+
+struct OrbitDescriptor {
+    OrbitPattern pattern;
+    uint64_t orbit_mask = 0;
+    double confidence = 0.0;
+    std::string description;
+    std::string category;
+    std::vector<std::string> tags;
+    std::vector<WAMInstruction> wam_instructions;  // Stage1 integration
+    std::string reactive_channel;  // Stage3 integration
+    std::string pure_function_name; // Stage3 pure functional
+    std::string mlir_function;      // Stage4 MLIR
+    std::string ipfs_hash;          // Stage4 IPFS
+};
+
+// ===== WAM INSTRUCTION GENERATION WITH ALL STAGE INTEGRATIONS =====
+
+class WAMGenerator {
+private:
+    PureFunctionalCore& pure_core;
+    ChannelManager& channel_mgr;
+    LSMTPersistence& persistence;
+    MLIRLowering& mlir;
+    IPFSDistribution& ipfs;
+
+public:
+    WAMGenerator(PureFunctionalCore& pc, ChannelManager& cm, LSMTPersistence& lsmt,
+                MLIRLowering& ml, IPFSDistribution& ip)
+        : pure_core(pc), channel_mgr(cm), persistence(lsmt), mlir(ml), ipfs(ip) {}
+
+    std::vector<WAMInstruction> generate_from_openapi(const std::string& endpoint,
+                                                     const std::string& method) {
+        std::vector<WAMInstruction> instructions;
+
+        // Stage0: Source location tracking
+        std::source_location loc = std::source_location::current();
+
+        // Stage1: Basic WAM allocation
+        instructions.push_back({WAMOpcode::allocate, {3}, "Allocate registers for OpenAPI endpoint processing", loc.file_name()});
+        instructions.push_back({WAMOpcode::put_variable, {"X0", "endpoint"}, "Store endpoint path", loc.file_name()});
+        instructions.push_back({WAMOpcode::put_value, {"X1", method}, "Store HTTP method", loc.file_name()});
+        instructions.push_back({WAMOpcode::put_variable, {"X2", "response"}, "Store response register", loc.file_name()});
+
+        // Stage3: Reactive channel integration
+        std::string channel_name = "endpoint_" + method + "_" + std::to_string(std::hash<std::string>{}(endpoint));
+        auto channel = channel_mgr.create_channel(channel_name, "http_request");
+        instructions.push_back({WAMOpcode::reactive_call, {channel_name}, "Setup reactive channel for endpoint", loc.file_name()});
+
+        // Stage3: Pure functional call
+        std::string pure_func_name = "validate_" + method + "_request";
+        pure_core.register_function(pure_func_name, [method](const std::vector<std::any>& args) -> std::any {
+            return std::string("Validated ") + method + " request";
+        });
+        instructions.push_back({WAMOpcode::call, {pure_func_name, 1}, "Call pure validation function", loc.file_name()});
+
+        // Stage3: Persistence operation
+        instructions.push_back({WAMOpcode::persist_state, {"endpoint_cache", endpoint}, "Cache endpoint in LSMT", loc.file_name()});
+
+        // Stage4: MLIR lowering hint
+        instructions.push_back({WAMOpcode::put_value, {"mlir_target", "handle_" + method}, "Setup MLIR lowering target", loc.file_name()});
+
+        // Method-specific instructions with all stage integrations
+        if (method == "GET") {
+            instructions.push_back({WAMOpcode::call, {"read_operation", 2}, "Call read operation with persistence", loc.file_name()});
+            instructions.push_back({WAMOpcode::channel_send, {channel_name, "read_response"}, "Send response via reactive channel", loc.file_name()});
+        } else if (method == "POST") {
+            instructions.push_back({WAMOpcode::call, {"write_operation", 2}, "Call write operation with WAL", loc.file_name()});
+            instructions.push_back({WAMOpcode::wal_write, {"post_data"}, "Write to WAL for durability", loc.file_name()});
+            instructions.push_back({WAMOpcode::channel_send, {channel_name, "write_response"}, "Send response via reactive channel", loc.file_name()});
+        } else if (method == "PUT") {
+            instructions.push_back({WAMOpcode::call, {"update_operation", 2}, "Call update operation", loc.file_name()});
+            instructions.push_back({WAMOpcode::persist_state, {"update_cache"}, "Update cached state", loc.file_name()});
+        } else if (method == "DELETE") {
+            instructions.push_back({WAMOpcode::call, {"delete_operation", 1}, "Call delete operation", loc.file_name()});
+            instructions.push_back({WAMOpcode::wal_write, {"delete_log"}, "Log deletion in WAL", loc.file_name()});
+        }
+
+        instructions.push_back({WAMOpcode::deallocate, {}, "Clean up registers", loc.file_name()});
+        return instructions;
+    }
+};
+
+// ===== SIMD-ACCELERATED PATTERN MATCHING WITH ALL STAGE INTEGRATIONS =====
+
+class SIMDAccelerator {
+public:
+    // SIMD-accelerated string search for OpenAPI patterns with all stage integrations
+    std::vector<size_t> find_patterns_simd(const std::string& text,
+                                         const std::vector<std::string>& patterns) {
+        std::vector<size_t> positions;
+
+#ifdef HAS_SIMD
+        const size_t vector_size = 32; // AVX2 register size
+        for (const auto& pattern : patterns) {
+            if (pattern.size() >= vector_size) {
+                // Use SIMD for bulk comparison
+                size_t pos = 0;
+                while (pos + vector_size <= text.size()) {
+                    SIMD_TYPE text_vec = SIMD_LOAD(&text[pos]);
+                    SIMD_TYPE pattern_vec = SIMD_LOAD(&pattern[0]);
+                    SIMD_TYPE cmp_result = SIMD_CMP(text_vec, pattern_vec);
+
+                    // Check if all bytes match
+                    uint32_t mask = _mm256_movemask_epi8(cmp_result);
+                    if (mask == 0xFFFFFFFF) {  // All bytes match
+                        positions.push_back(pos);
+                    }
+                    pos += vector_size;
+                }
+            }
+        }
+#endif
+
+        // Fallback to standard search
+        for (const auto& pattern : patterns) {
+            size_t pos = 0;
+            while ((pos = text.find(pattern, pos)) != std::string::npos) {
+                positions.push_back(pos);
+                pos += pattern.length();
+            }
+        }
+
+        return positions;
+    }
+};
+
+// ===== ENHANCED ORBIT PATTERN WITH ALL STAGE INTEGRATIONS =====
+
+struct EnhancedOrbitPattern {
+    std::string name;
+    std::string regex_pattern;
+    std::vector<std::string> tags;
+    OrbitPattern orbit_type;
+    std::function<std::any(const std::smatch&)> extractor;
+    std::function<std::vector<WAMInstruction>(const WAMGenerator&, const std::smatch&)> wam_generator;
+    std::function<std::string(const std::smatch&)> channel_mapper;
+    std::function<std::string(const std::smatch&)> pure_function_mapper;
+    std::function<std::string(const std::smatch&)> mlir_mapper;
+    std::function<void(IPFSDistribution&, const std::smatch&)> ipfs_handler;
+
+    EnhancedOrbitPattern(std::string n, std::string p, std::vector<std::string> t = {},
+                        OrbitPattern ot = OrbitPattern::VALUE,
+                        std::function<std::any(const std::smatch&)> e = {},
+                        std::function<std::vector<WAMInstruction>(const WAMGenerator&, const std::smatch&)> wg = {},
+                        std::function<std::string(const std::smatch&)> cm = {},
+                        std::function<std::string(const std::smatch&)> pfm = {},
+                        std::function<std::string(const std::smatch&)> mm = {},
+                        std::function<void(IPFSDistribution&, const std::smatch&)> ih = {})
+        : name(std::move(n)), regex_pattern(std::move(p)), tags(std::move(t)),
+          orbit_type(ot), extractor(std::move(e)), wam_generator(std::move(wg)),
+          channel_mapper(std::move(cm)), pure_function_mapper(std::move(pfm)),
+          mlir_mapper(std::move(mm)), ipfs_handler(std::move(ih)) {}
+};
+
+// ===== ENHANCED SCAN RESULT WITH ALL STAGE INTEGRATIONS =====
+
+struct EnhancedScanResult {
+    std::vector<std::any> matches;
+    std::unordered_map<std::string, std::vector<std::any>> tagged_matches;
+    std::vector<std::string> errors;
+    std::vector<WAMInstruction> wam_instructions;
+    std::unordered_map<std::string, std::shared_ptr<ReactiveChannel>> channels;
+    std::vector<OrbitDescriptor> orbit_descriptors;
+    std::unordered_map<std::string, std::string> mlir_modules;
+    std::unordered_map<std::string, std::string> ipfs_hashes;
+    std::vector<std::string> pure_functions_called;
+
+    void add_match(std::any m, const std::vector<std::string>& tags = {}) {
+        matches.push_back(std::move(m));
+        for (const auto& tag : tags) {
+            tagged_matches[tag].push_back(matches.back());
+        }
+    }
+
+    void add_wam_instructions(const std::vector<WAMInstruction>& instructions) {
+        wam_instructions.insert(wam_instructions.end(), instructions.begin(), instructions.end());
+    }
+
+    void add_orbit_descriptor(const OrbitDescriptor& desc) {
+        orbit_descriptors.push_back(desc);
+    }
+
+    void add_error(const std::string& e) { errors.push_back(e); }
+
+    void add_mlir_module(const std::string& name, const std::string& mlir_code) {
+        mlir_modules[name] = mlir_code;
+    }
+
+    void add_ipfs_hash(const std::string& filename, const std::string& hash) {
+        ipfs_hashes[filename] = hash;
+    }
+
+    void add_pure_function_call(const std::string& func_name) {
+        pure_functions_called.push_back(func_name);
+    }
+
+    std::vector<std::any> get_matches_by_tag(const std::string& tag) const {
+        auto it = tagged_matches.find(tag);
+        return it != tagged_matches.end() ? it->second : std::vector<std::any>{};
+    }
+};
+
+// ===== ENHANCED ORBIT SCANNER WITH ALL STAGE ARCHITECTURE =====
+
+struct EnhancedOrbitScanner {
+    std::vector<EnhancedOrbitPattern> patterns;
+    WAMGenerator wam_gen;
+    ChannelManager channel_mgr;
+    SIMDAccelerator simd_accel;
+    PureFunctionalCore pure_core;
+    LSMTPersistence persistence;
+    MLIRLowering mlir;
+    IPFSDistribution ipfs;
+    UnifiedMetaclassSystem metaclasses;
+    ErrorCollector error_collector;
+    OpenAPIConfig config;
+
+    EnhancedOrbitScanner(const OpenAPIConfig& cfg)
+        : wam_gen(pure_core, channel_mgr, persistence, mlir, ipfs),
+          persistence(cfg.wal_file_path), config(cfg) {
+        
+        // Validate configuration
+        if (config.spec_file_path.empty()) {
+            error_collector.add_error(ScannerErrorType::CONFIGURATION_ERROR, 
+                                    "OpenAPI spec file path not specified");
+        }
+        if (config.wal_file_path.empty()) {
+            error_collector.add_error(ScannerErrorType::CONFIGURATION_ERROR, 
+                                    "WAL file path not specified");
+        }
+    }
+
+    void add_pattern(EnhancedOrbitPattern p) { patterns.push_back(std::move(p)); }
+
+    // Enhanced scan with all stage integrations and improved error handling
+    EnhancedScanResult scan(const std::string& code) const {
+        EnhancedScanResult result;
+
+        // Check for configuration errors first
+        if (error_collector.has_errors()) {
+            auto errors = error_collector.get_errors();
+            for (const auto& error : errors) {
+                result.add_error(error.to_string());
+            }
+            return result;
+        }
+
+        // Validate input
+        if (code.empty()) {
+            result.add_error("Input code is empty");
+            return result;
+        }
+
+        if (patterns.size() > config.max_patterns) {
+            result.add_error("Too many patterns configured (max: " + std::to_string(config.max_patterns) + ")");
+            return result;
+        }
+
+        // Stage2: SIMD-accelerated bulk pattern detection (if enabled)
+        if (config.enable_simd) {
+            std::vector<std::string> bulk_patterns;
+            for (const auto& pat : patterns) {
+                bulk_patterns.push_back(pat.regex_pattern);
+            }
+
+            try {
+                auto bulk_positions = simd_accel.find_patterns_simd(code, bulk_patterns);
+                // Use bulk positions for optimization hints
+            } catch (const std::exception& ex) {
+                result.add_error("SIMD pattern matching failed: " + std::string(ex.what()));
+            }
+        }
+
+        // Detailed regex matching and extraction with all stage integrations
+        for (const auto& pat : patterns) {
+            try {
+                std::regex re(pat.regex_pattern, std::regex::ECMAScript);
+                std::sregex_iterator it(code.begin(), code.end(), re);
+                std::sregex_iterator end;
+
+                for (; it != end; ++it) {
+                    const std::smatch& m = *it;
+
+                    // Extract match data
+                    if (pat.extractor) {
+                        result.add_match(pat.extractor(m), pat.tags);
+                    } else {
+                        result.add_match(std::any(m.str(0)), pat.tags);
+                    }
+
+                    // Stage1: Generate WAM instructions
+                    if (pat.wam_generator) {
+                        try {
+                            auto wam_insts = pat.wam_generator(wam_gen, m);
+                            result.add_wam_instructions(wam_insts);
+                        } catch (const std::exception& ex) {
+                            result.add_error("WAM generation failed for pattern '" + pat.name + "': " + ex.what());
+                        }
+                    }
+
+                    // Stage3: Create reactive channels
+                    if (pat.channel_mapper) {
+                        try {
+                            auto channel_name = pat.channel_mapper(m);
+                            auto channel = channel_mgr.create_channel(channel_name, "openapi");
+                            result.channels[channel_name] = channel;
+                        } catch (const std::exception& ex) {
+                            result.add_error("Channel creation failed for pattern '" + pat.name + "': " + ex.what());
+                        }
+                    }
+
+                    // Stage3: Register pure functions
+                    if (pat.pure_function_mapper) {
+                        try {
+                            auto func_name = pat.pure_function_mapper(m);
+                            result.add_pure_function_call(func_name);
+                        } catch (const std::exception& ex) {
+                            result.add_error("Pure function mapping failed for pattern '" + pat.name + "': " + ex.what());
+                        }
+                    }
+
+                    // Stage4: Generate MLIR (if enabled)
+                    if (config.enable_mlir && pat.mlir_mapper) {
+                        try {
+                            auto mlir_func = pat.mlir_mapper(m);
+                            std::string mlir_code = "// MLIR for " + mlir_func + "\n";
+                            result.add_mlir_module(mlir_func, mlir_code);
+                        } catch (const std::exception& ex) {
+                            result.add_error("MLIR generation failed for pattern '" + pat.name + "': " + ex.what());
+                        }
+                    }
+
+                    // Stage4: Handle IPFS distribution (if enabled)
+                    if (config.enable_ipfs && pat.ipfs_handler) {
+                        try {
+                            pat.ipfs_handler(const_cast<IPFSDistribution&>(ipfs), m);
+                        } catch (const std::exception& ex) {
+                            result.add_error("IPFS distribution failed for pattern '" + pat.name + "': " + ex.what());
+                        }
+                    }
+
+                    // Create comprehensive orbit descriptor
+                    OrbitDescriptor desc;
+                    desc.pattern = pat.orbit_type;
+                    desc.confidence = 0.95;  // High confidence for regex matches
+                    desc.description = "Enhanced OpenAPI pattern: " + pat.name + " (All Stages Integrated)";
+                    desc.category = "openapi_integrated";
+                    desc.tags = pat.tags;
+                    desc.orbit_mask = static_cast<uint64_t>(1) << static_cast<int>(pat.orbit_type);
+                    result.add_orbit_descriptor(desc);
+                }
+            } catch (const std::regex_error& ex) {
+                result.add_error("Regex compilation error for pattern '" + pat.name + "': " + ex.what());
+            } catch (const std::exception& ex) {
+                result.add_error("Pattern matching error for '" + pat.name + "': " + ex.what());
+            }
+        }
+
+        return result;
+    }
+};
+
+// ===== OPENAPI SCANNER BUILDER WITH FULL STAGE INTEGRATION =====
+
+// Build an EnhancedOrbitScanner from OpenAPI spec with ALL stage architectures
+inline EnhancedOrbitScanner make_enhanced_scanner_from_openapi(const std::string& openapi_spec,
+                                                             const OpenAPIConfig& config) {
+    EnhancedOrbitScanner scanner(config);
+
+    try {
+        // OpenAPI operationId patterns with ALL stage integrations
+        std::regex opid_re(R"((?:"operationId"\s*:\s*"([^"]+)")|(?:operationId:\s*([\w_\-]+)))");
+        std::sregex_iterator it(openapi_spec.begin(), openapi_spec.end(), opid_re), end;
+        for (; it != end; ++it) {
+            std::smatch m = *it;
+            std::string opid = m[1].matched ? m[1].str() : (m[2].matched ? m[2].str() : std::string());
+            if (!opid.empty()) {
+                // Enhanced pattern with ALL stage integrations
+                std::string name = std::string("openapi.operationId.") + opid;
+                std::string regex_pat = std::string("\\b") + std::regex_replace(opid, std::regex(R"([\W])"), "\\$&") + "\\b";
+
+                scanner.add_pattern(EnhancedOrbitPattern{
+                    name, regex_pat, {"openapi", "operationId"}, OrbitPattern::OPENAPI_ENDPOINT,
+                    [opid](const std::smatch& s) -> std::any {
+                        return std::any(std::string("operationId:") + opid);
+                    },
+                    [opid](const WAMGenerator& gen, const std::smatch& s) -> std::vector<WAMInstruction> {
+                        return gen.generate_from_openapi("/api/" + opid, "GET");
+                    },
+                    [opid](const std::smatch& s) -> std::string {
+                        return "channel_" + opid;
+                    },
+                    [opid](const std::smatch& s) -> std::string {
+                        return "validate_" + opid;
+                    },
+                    [opid](const std::smatch& s) -> std::string {
+                        return "handle_" + opid;
+                    },
+                    [opid](IPFSDistribution& ipfs, const std::smatch& s) {
+                        std::string content = "Operation: " + opid;
+                        std::string hash = ipfs.add_content(content, opid + ".op");
+                        ipfs.pin_content(hash);
+                    }
+                });
+            }
+        }
+
+        // OpenAPI path patterns with full stage integration
+        std::regex path_re(R"((?:"(/[^"\s]+)")|(?:^\s*(/[^\s:]+):))", std::regex::ECMAScript | std::regex::multiline);
+        std::sregex_iterator pit(openapi_spec.begin(), openapi_spec.end(), path_re);
+        for (; pit != end; ++pit) {
+            std::smatch m = *pit;
+            std::string path = m[1].matched ? m[1].str() : (m[2].matched ? m[2].str() : std::string());
+            if (!path.empty()) {
+                std::string token = path;
+                token = std::regex_replace(token, std::regex(R"([^\w])"), "_");
+                std::string name = std::string("openapi.path.") + token;
+                std::string regex_pat = std::string("\\b") + std::regex_replace(token, std::regex(R"([\W])"), "\\$&") + "\\b";
+
+                scanner.add_pattern(EnhancedOrbitPattern{
+                    name, regex_pat, {"openapi", "path"}, OrbitPattern::FUNCTION_CALL,
+                    [path](const std::smatch& s) -> std::any {
+                        return std::any(std::string("path:") + path);
+                    },
+                    [path](const WAMGenerator& gen, const std::smatch& s) -> std::vector<WAMInstruction> {
+                        return gen.generate_from_openapi(path, "GET");
+                    },
+                    [path](const std::smatch& s) -> std::string {
+                        std::string ch_name = "endpoint" + std::regex_replace(path, std::regex(R"([^\w])"), "_");
+                        return ch_name;
+                    },
+                    [path](const std::smatch& s) -> std::string {
+                        return "route_" + std::regex_replace(path, std::regex(R"([^\w])"), "_");
+                    },
+                    [path](const std::smatch& s) -> std::string {
+                        return "mlir_route_" + std::regex_replace(path, std::regex(R"([^\w])"), "_");
+                    },
+                    [path](IPFSDistribution& ipfs, const std::smatch& s) {
+                        std::string content = "Path handler: " + path;
+                        std::string hash = ipfs.add_content(content, std::regex_replace(path, std::regex(R"([^\w])"), "_") + ".path");
+                        ipfs.pin_content(hash);
+                    }
+                });
+            }
+        }
+
+        // HTTP method patterns with ALL stage integrations
+        std::vector<std::string> http_methods = {"GET", "POST", "PUT", "DELETE", "PATCH"};
+        for (const auto& method : http_methods) {
+            std::string name = "http.method." + method;
+            std::string regex_pat = "\\b" + method + "\\b";
+
+            scanner.add_pattern(EnhancedOrbitPattern{
+                name, regex_pat, {"http", "method"}, OrbitPattern::CHANNEL_COMM,
+                [method](const std::smatch& s) -> std::any {
+                    return std::any(std::string("method:") + method);
+                },
+                [method](const WAMGenerator& gen, const std::smatch& s) -> std::vector<WAMInstruction> {
+                    return gen.generate_from_openapi("/api/endpoint", method);
+                },
+                [method](const std::smatch& s) -> std::string {
+                    return "http_" + method + "_channel";
+                },
+                [method](const std::smatch& s) -> std::string {
+                    return "validate_" + method + "_request";
+                },
+                [method](const std::smatch& s) -> std::string {
+                    return "handle_" + method;
+                },
+                [method](IPFSDistribution& ipfs, const std::smatch& s) {
+                    std::string content = "HTTP Method: " + method;
+                    std::string hash = ipfs.add_content(content, method + ".method");
+                    ipfs.pin_content(hash);
+                }
+            });
+        }
+
+    } catch (const std::exception& ex) {
+        std::cerr << "make_enhanced_scanner_from_openapi: parse error: " << ex.what() << "\n";
+    }
+
+    return scanner;
+}
+
+// Convenience function for backward compatibility
+inline EnhancedOrbitScanner make_enhanced_scanner_from_openapi(const std::string& openapi_spec,
+                                                             const std::string& wal_path) {
+    OpenAPIConfig config;
+    config.wal_file_path = wal_path;
+    return make_enhanced_scanner_from_openapi(openapi_spec, config);
+}
+
+// ===== UTILITY FUNCTIONS FOR COMPLETE STAGE INTEGRATION =====
+
+// Generate Cpp2 code from OpenAPI spec using ALL stage architectures
+std::string generate_cpp2_from_openapi(const std::string& openapi_spec, const std::string& wal_path) {
+    std::stringstream code;
+
+    code << "// Generated from OpenAPI specification with ALL stage integrations\n";
+    code << "// Stage0: C++ compatibility, Stage1: WAM orbits, Stage2: SIMD acceleration\n";
+    code << "// Stage3: Pure functional + reactive channels + LSMT persistence\n";
+    code << "// Stage4: MLIR lowering + IPFS distribution + unified metaclasses\n\n";
+
+    // Use enhanced scanner to extract patterns
+    auto scanner = make_enhanced_scanner_from_openapi(openapi_spec, wal_path);
+    auto result = scanner.scan(openapi_spec);
+
+    // Stage0: Standard library includes
+    code << "#include <iostream>\n#include <string>\n#include <vector>\n#include <memory>\n";
+    code << "#include <unordered_map>\n#include <any>\n#include <functional>\n\n";
+    code << "using namespace std;\n\n";
+
+    // Stage3: Reactive channels
+    code << "// Stage3: Reactive Channels\n";
+    for (const auto& [name, channel] : result.channels) {
+        code << "shared_ptr<ReactiveChannel> " << name << " = make_shared<ReactiveChannel>();\n";
+        code << name << "->name = \"" << name << "\";\n";
+        code << name << "->type = \"openapi\";\n";
+    }
+    code << "\n";
+
+    // Stage1: WAM instructions
+    code << "// Stage1: WAM Instructions\n";
+    for (const auto& inst : result.wam_instructions) {
+        code << "// " << inst.to_string() << "\n";
+    }
+    code << "\n";
+
+    // Stage3: Pure functions
+    code << "// Stage3: Pure Functions\n";
+    for (const auto& func : result.pure_functions_called) {
+        code << "// Pure function: " << func << "\n";
+    }
+    code << "\n";
+
+    // Stage4: MLIR modules
+    code << "// Stage4: MLIR Modules\n";
+    for (const auto& [name, mlir_code] : result.mlir_modules) {
+        code << "// MLIR for " << name << ":\n";
+        code << "/*\n" << mlir_code << "*/\n";
+    }
+    code << "\n";
+
+    // Stage4: IPFS hashes
+    code << "// Stage4: IPFS Distribution\n";
+    for (const auto& [filename, hash] : result.ipfs_hashes) {
+        code << "// IPFS: " << filename << " -> " << hash << "\n";
+    }
+    code << "\n";
+
+    // Stage2: Orbit pattern handlers
+    code << "// Stage2: Orbit Pattern Handlers\n";
+    for (const auto& desc : result.orbit_descriptors) {
+        code << "// Pattern: " << desc.description << " (confidence: " << desc.confidence << ")\n";
+        code << "// Category: " << desc.category << "\n";
+        code << "// Orbit Mask: " << desc.orbit_mask << "\n";
+        for (const auto& tag : desc.tags) {
+            code << "// Tag: " << tag << "\n";
+        }
+        code << "\n";
+    }
+
+    // Stage3: Persistence layer
+    code << "// Stage3: LSMT Persistence Layer\n";
+    code << "LSMTPersistence persistence(\"" << wal_path << "\");\n";
+    code << "// Persistence operations integrated with OpenAPI endpoints\n\n";
+
+    // Stage4: Metaclass generation
+    code << "// Stage4: Unified Metaclass System\n";
+    code << "UnifiedMetaclassSystem metaclasses;\n";
+    code << "// Metaclasses generated from OpenAPI schemas\n\n";
+
+    return code.str();
+}
+
+// ===== DEMONSTRATION FUNCTION =====
+
+void demonstrate_full_stage_integration(const std::string& openapi_spec, const std::string& wal_path) {
+    std::cout << "=== FULL STAGE INTEGRATION DEMONSTRATION ===\n\n";
+
+    // Create enhanced scanner with all stages
+    auto scanner = make_enhanced_scanner_from_openapi(openapi_spec, wal_path);
+
+    // Scan the OpenAPI spec
+    auto result = scanner.scan(openapi_spec);
+
+    std::cout << "Scan Results:\n";
+    std::cout << "- Matches found: " << result.matches.size() << "\n";
+    std::cout << "- WAM instructions: " << result.wam_instructions.size() << "\n";
+    std::cout << "- Reactive channels: " << result.channels.size() << "\n";
+    std::cout << "- Orbit descriptors: " << result.orbit_descriptors.size() << "\n";
+    std::cout << "- MLIR modules: " << result.mlir_modules.size() << "\n";
+    std::cout << "- IPFS hashes: " << result.ipfs_hashes.size() << "\n";
+    std::cout << "- Pure functions: " << result.pure_functions_called.size() << "\n";
+
+    if (!result.errors.empty()) {
+        std::cout << "\nErrors:\n";
+        for (const auto& error : result.errors) {
+            std::cout << "- " << error << "\n";
+        }
+    }
+
+    std::cout << "\nGenerated Cpp2 Code:\n";
+    std::string cpp2_code = generate_cpp2_from_openapi(openapi_spec, wal_path);
+    std::cout << cpp2_code << "\n";
+
+    std::cout << "=== INTEGRATION COMPLETE ===\n";
+}
+
+} // namespace cppfront_stage3

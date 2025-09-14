@@ -1,0 +1,24 @@
+type Test = struct {
+    field: int;
+};
+
+```kotlin
+suspend fun concurrentExample() {
+    // Coroutine body
+    val result = async { compute() }
+    return result.await()
+}
+```
+
+```cpp
+// Embedded C++ with auto-fix potential
+struct Legacy {
+    int value;
+    Legacy(int v) : value(v) {}  // Will be explicit in lowering
+};
+```
+
+main = () -> int {
+    // Use fenced modes
+    return 0;
+}

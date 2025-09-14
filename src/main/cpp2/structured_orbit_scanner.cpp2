@@ -1,0 +1,207 @@
+#include "parser_combinators.hpp"
+#include <iostream>
+#include <string_view>
+#include <vector>
+
+namespace orbit_scanner {
+
+using namespace orbit_parser;
+
+// Define our AST node types
+struct AstNode {
+    virtual ~AstNode() = default;
+    virtual void print(int indent = 0) const = 0;
+};
+
+struct AnchorNode : AstNode {
+    std::string name;
+    std::unique_ptr<AstNode> value;
+    
+    explicit AnchorNode(std::string_view n) : name(n) {}
+    
+    void print(int indent = 0) const override {
+        std::cout << std::string(indent * 2, ' ') << "$" << name << "\n";
+        if (value) {
+            value->print(indent + 1);
+        }
+    }
+};
+
+struct TypeEvidenceNode : AstNode {
+    std::string type;
+    std::string value;
+    
+    TypeEvidenceNode(std::string_view t, std::string_view v) 
+        : type(t), value(v) {}
+    
+    void print(int indent = 0) const override {
+        std::cout << std::string(indent * 2, ' ') << "@" << type 
+                  << ": " << value << "\n";
+    }
+};
+
+// Parser for our orbit language
+class OrbitParser {
+    ParserContext& ctx;
+    
+public:
+    explicit OrbitParser(ParserContext& context) : ctx(context) {}
+    
+    // Parse a complete document
+    std::vector<std::unique_ptr<AstNode>> parse_document() {
+        std::vector<std::unique_ptr<AstNode>> nodes;
+        
+        while (!ctx.state.eof()) {
+            // Skip whitespace
+            while (std::isspace(ctx.state.peek())) {
+                ctx.state.advance();
+            }
+            
+            if (ctx.state.eof()) break;
+            
+            // Try to parse an anchor or type evidence
+            if (auto node = parse_anchor() ?: parse_type_evidence()) {
+                nodes.push_back(std::move(node));
+            } else {
+                // Skip invalid tokens
+                ctx.state.advance();
+            }
+        }
+        
+        return nodes;
+    }
+    
+private:
+    // Parse an anchor (starts with $ or @)
+    std::unique_ptr<AstNode> parse_anchor() {
+        auto start = ctx.state.position;
+        
+        // Parse anchor type ($ or @)
+        bool is_type_anchor = (ctx.state.peek() == '@');
+        if (ctx.state.peek() != '$' && !is_type_anchor) {
+            return nullptr;
+        }
+        
+        char anchor_type = ctx.state.peek();
+        ctx.state.advance();
+        
+        // Parse anchor name
+        std::string name;
+        while (!ctx.state.eof() && 
+               (std::isalnum(ctx.state.peek()) || ctx.state.peek() == '_')) {
+            name += ctx.state.peek();
+            ctx.state.advance();
+        }
+        
+        if (name.empty()) {
+            // Invalid anchor
+            ctx.state.position = start;
+            return nullptr;
+        }
+        
+        // Skip whitespace
+        while (std::isspace(ctx.state.peek())) {
+            ctx.state.advance();
+        }
+        
+        // Expect a colon
+        if (ctx.state.peek() != ':') {
+            ctx.state.position = start;
+            return nullptr;
+        }
+        ctx.state.advance();
+        
+        // Skip whitespace after colon
+        while (std::isspace(ctx.state.peek())) {
+            ctx.state.advance();
+        }
+        
+        // Parse the value
+        std::string value;
+        while (!ctx.state.eof() && ctx.state.peek() != '\n' && ctx.state.peek() != ';') {
+            value += ctx.state.peek();
+            ctx.state.advance();
+        }
+        
+        // Trim trailing whitespace
+        while (!value.empty() && std::isspace(value.back())) {
+            value.pop_back();
+        }
+        
+        if (is_type_anchor) {
+            return std::make_unique<TypeEvidenceNode>(name, value);
+        } else {
+            auto node = std::make_unique<AnchorNode>(name);
+            // In a real implementation, we'd parse the value as an expression
+            // For now, we'll just store it as a string
+            return node;
+        }
+    }
+    
+    // Parse type evidence (starts with @)
+    std::unique_ptr<AstNode> parse_type_evidence() {
+        // This is similar to parse_anchor but enforces @ prefix
+        auto node = parse_anchor();
+        if (node && dynamic_cast<TypeEvidenceNode*>(node.get())) {
+            return node;
+        }
+        return nullptr;
+    }
+};
+
+// Structured concurrency manager for parsing
+class OrbitParserScope {
+    ParserContext& parent_ctx;
+    ParserContext child_ctx;
+    
+public:
+    explicit OrbitParserScope(ParserContext& ctx) 
+        : parent_ctx(ctx), child_ctx(ctx.child()) {}
+    
+    ~OrbitParserScope() {
+        // Ensure all parsing tasks are completed
+        // In a real implementation, we'd wait for all child tasks
+    }
+    
+    // Parse the input using structured concurrency
+    std::vector<std::unique_ptr<AstNode>> parse(std::string_view input) {
+        child_ctx.state = ParserState{input};
+        OrbitParser parser(child_ctx);
+        return parser.parse_document();
+    }
+};
+
+} // namespace orbit_scanner
+
+// Demo function
+int main() {
+    using namespace orbit_scanner;
+    
+    // Example input with anchors and type evidence
+    std::string_view input = R"(
+$id: 12345
+@type: Person
+$name: "John Doe"
+@age: 42
+$email: "john@example.com"
+@active: true
+    )";
+    
+    // Create a root context
+    ParserContext root_ctx{input};
+    
+    // Parse using structured concurrency
+    std::vector<std::unique_ptr<AstNode>> ast;
+    {
+        OrbitParserScope scope(root_ctx);
+        ast = scope.parse(input);
+    }
+    
+    // Print the AST
+    std::cout << "=== PARSED AST ===\n";
+    for (const auto& node : ast) {
+        node->print();
+    }
+    
+    return 0;
+}

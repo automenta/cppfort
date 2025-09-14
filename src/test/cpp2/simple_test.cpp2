@@ -1,0 +1,6 @@
+#include <iostream>
+
+main: () -> int = {
+    std::cout << "Hello from Cpp2!" << std::endl;
+    return 0;
+}

@@ -1,0 +1,410 @@
+// Simple OpenAPI Reactor - Uses JSON configuration instead of YAML
+// Demonstrates the reactor system with a simplified approach
+
+#include <iostream>
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <memory>
+#include <chrono>
+#include <thread>
+#include <atomic>
+#include <fstream>
+#include <sstream>
+
+// Include our existing components
+#include "openapi_orbit_scanner.cpp2"
+#include "stage3_pure_wide_orbit_bootstrap.cpp2"
+
+// ===== SIMPLE JSON PARSER =====
+
+class SimpleJSONParser {
+public:
+    static std::unordered_map<std::string, std::any> parse_file(const std::string& filename) {
+        std::unordered_map<std::string, std::any> result;
+        
+        std::ifstream file(filename);
+        if (!file.is_open()) {
+            std::cerr << "Error: Could not open file " << filename << std::endl;
+            return result;
+        }
+        
+        std::string content((std::istreambuf_iterator<char>(file)),
+                           std::istreambuf_iterator<char>());
+        
+        // Simple JSON parsing for our specific use case
+        result = parse_simple_json(content);
+        return result;
+    }
+    
+private:
+    static std::unordered_map<std::string, std::any> parse_simple_json(const std::string& json) {
+        std::unordered_map<std::string, std::any> result;
+        
+        // Remove whitespace and find key-value pairs
+        std::string cleaned = json;
+        cleaned.erase(std::remove_if(cleaned.begin(), cleaned.end(), ::isspace), cleaned.end());
+        
+        // Simple regex-based parsing
+        std::regex string_pattern(R"("([^"]+)"\s*:\s*"([^"]+)")");
+        std::regex bool_pattern(R"("([^"]+)"\s*:\s*(true|false))");
+        std::regex number_pattern(R"("([^"]+)"\s*:\s*(\d+(?:\.\d+)?))");
+        
+        std::sregex_iterator string_it(cleaned.begin(), cleaned.end(), string_pattern);
+        std::sregex_iterator bool_it(cleaned.begin(), cleaned.end(), bool_pattern);
+        std::sregex_iterator number_it(cleaned.begin(), cleaned.end(), number_pattern);
+        
+        // Parse strings
+        for (auto it = string_it; it != std::sregex_iterator(); ++it) {
+            std::smatch match = *it;
+            result[match[1].str()] = match[2].str();
+        }
+        
+        // Parse booleans
+        for (auto it = bool_it; it != std::sregex_iterator(); ++it) {
+            std::smatch match = *it;
+            result[match[1].str()] = (match[2].str() == "true");
+        }
+        
+        // Parse numbers
+        for (auto it = number_it; it != std::sregex_iterator(); ++it) {
+            std::smatch match = *it;
+            std::string num_str = match[2].str();
+            if (num_str.find('.') != std::string::npos) {
+                result[match[1].str()] = std::stod(num_str);
+            } else {
+                result[match[1].str()] = std::stoi(num_str);
+            }
+        }
+        
+        return result;
+    }
+};
+
+// ===== SIMPLE REACTOR =====
+
+class SimpleOpenAPIReactor {
+private:
+    std::unique_ptr<EnhancedOrbitScanner> scanner;
+    std::unordered_map<std::string, std::any> config;
+    std::atomic<bool> is_active{false};
+    
+public:
+    bool load_configuration(const std::string& config_file) {
+        std::cout << "Loading configuration from " << config_file << "..." << std::endl;
+        
+        config = SimpleJSONParser::parse_file(config_file);
+        if (config.empty()) {
+            std::cerr << "Failed to load configuration" << std::endl;
+            return false;
+        }
+        
+        // Create scanner configuration
+        OpenAPIConfig scanner_config;
+        scanner_config.wal_file_path = get_config_string("wal_file_path", "/tmp/reactor.wal");
+        scanner_config.enable_simd = get_config_bool("enable_simd", true);
+        scanner_config.enable_persistence = get_config_bool("enable_persistence", true);
+        scanner_config.enable_ipfs = get_config_bool("enable_ipfs", false);
+        scanner_config.enable_mlir = get_config_bool("enable_mlir", false);
+        scanner_config.max_patterns = get_config_int("max_patterns", 1000);
+        scanner_config.confidence_threshold = get_config_double("confidence_threshold", 0.5);
+        scanner_config.ipfs_endpoint = get_config_string("ipfs_endpoint", "http://localhost:5001/api/v0");
+        scanner_config.mlir_target_triple = get_config_string("mlir_target_triple", "x86_64-apple-darwin");
+        
+        // Add custom patterns
+        add_custom_patterns(scanner_config);
+        
+        scanner = std::make_unique<EnhancedOrbitScanner>(scanner_config);
+        
+        // Add standard OpenAPI patterns
+        add_standard_patterns();
+        
+        is_active = true;
+        std::cout << "Configuration loaded successfully" << std::endl;
+        return true;
+    }
+    
+    EnhancedScanResult scan(const std::string& input) {
+        if (!scanner || !is_active) {
+            EnhancedScanResult result;
+            result.add_error("Reactor not active");
+            return result;
+        }
+        
+        std::cout << "Scanning input (" << input.length() << " characters)..." << std::endl;
+        auto start_time = std::chrono::high_resolution_clock::now();
+        
+        auto result = scanner->scan(input);
+        
+        auto end_time = std::chrono::high_resolution_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time);
+        
+        std::cout << "Scan completed in " << duration.count() << "ms" << std::endl;
+        return result;
+    }
+    
+    void print_status() const {
+        std::cout << "\n=== Reactor Status ===" << std::endl;
+        std::cout << "Active: " << (is_active ? "Yes" : "No") << std::endl;
+        std::cout << "Configuration loaded: " << config.size() << " settings" << std::endl;
+        
+        if (is_active) {
+            std::cout << "Scanner ready: Yes" << std::endl;
+        }
+        
+        std::cout << "=====================" << std::endl;
+    }
+    
+    void print_config() const {
+        std::cout << "\n=== Configuration ===" << std::endl;
+        for (const auto& [key, value] : config) {
+            std::cout << key << ": ";
+            try {
+                if (value.type() == typeid(std::string)) {
+                    std::cout << "\"" << std::any_cast<std::string>(value) << "\"";
+                } else if (value.type() == typeid(bool)) {
+                    std::cout << (std::any_cast<bool>(value) ? "true" : "false");
+                } else if (value.type() == typeid(int)) {
+                    std::cout << std::any_cast<int>(value);
+                } else if (value.type() == typeid(double)) {
+                    std::cout << std::any_cast<double>(value);
+                } else {
+                    std::cout << "<unknown type>";
+                }
+            } catch (const std::exception& e) {
+                std::cout << "<error: " << e.what() << ">";
+            }
+            std::cout << std::endl;
+        }
+        std::cout << "===================" << std::endl;
+    }
+
+private:
+    std::string get_config_string(const std::string& key, const std::string& default_value) const {
+        auto it = config.find(key);
+        if (it != config.end() && it->second.type() == typeid(std::string)) {
+            return std::any_cast<std::string>(it->second);
+        }
+        return default_value;
+    }
+    
+    bool get_config_bool(const std::string& key, bool default_value) const {
+        auto it = config.find(key);
+        if (it != config.end() && it->second.type() == typeid(bool)) {
+            return std::any_cast<bool>(it->second);
+        }
+        return default_value;
+    }
+    
+    int get_config_int(const std::string& key, int default_value) const {
+        auto it = config.find(key);
+        if (it != config.end() && it->second.type() == typeid(int)) {
+            return std::any_cast<int>(it->second);
+        }
+        return default_value;
+    }
+    
+    double get_config_double(const std::string& key, double default_value) const {
+        auto it = config.find(key);
+        if (it != config.end() && it->second.type() == typeid(double)) {
+            return std::any_cast<double>(it->second);
+        }
+        return default_value;
+    }
+    
+    void add_custom_patterns(OpenAPIConfig& scanner_config) {
+        // Add some default custom patterns
+        scanner_config.custom_patterns["json_brace"] = "\\{[^}]*\\}";
+        scanner_config.custom_patterns["json_bracket"] = "\\[[^\\]]*\\]";
+        scanner_config.custom_patterns["json_string"] = "\"[^\"]*\"";
+        scanner_config.custom_patterns["json_number"] = "\\b\\d+(\\.\\d+)?([eE][+-]?\\d+)?\\b";
+        scanner_config.custom_patterns["openapi_operation"] = "operationId\\s*:\\s*\"([^\"]+)\"";
+        scanner_config.custom_patterns["openapi_path"] = "\"([^\"]+)\"\\s*:\\s*\\{";
+    }
+    
+    void add_standard_patterns() {
+        if (!scanner) return;
+        
+        // Add standard OpenAPI patterns
+        std::vector<std::pair<std::string, std::string>> patterns = {
+            {"openapi_version", R"("openapi"\s*:\s*"([^"]+)")"},
+            {"info_title", R"("title"\s*:\s*"([^"]+)")"},
+            {"info_version", R"("version"\s*:\s*"([^"]+)")"},
+            {"operation_id", R"("operationId"\s*:\s*"([^"]+)")"},
+            {"http_method", R"("(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)"\s*:\s*\{)"},
+            {"path_parameter", R"(\{([^}]+)\})"},
+            {"json_object", R"(\{[^}]*\})"},
+            {"json_array", R"(\[[^\\]]*\])"},
+            {"json_string", R"("[^"]*")"},
+            {"json_number", R"(\b\d+(\.\d+)?([eE][+-]?\d+)?\b)"}
+        };
+        
+        for (const auto& [name, pattern] : patterns) {
+            std::vector<std::string> tags = {"openapi", "standard", name};
+            
+            scanner->add_pattern(EnhancedOrbitPattern{
+                name, pattern, tags, OrbitPattern::OPENAPI_ENDPOINT,
+                [name](const std::smatch& s) -> std::any {
+                    return std::any(std::string("pattern:") + name);
+                },
+                [name](const WAMGenerator& gen, const std::smatch& s) -> std::vector<WAMInstruction> {
+                    return gen.generate_from_openapi("/api/" + name, "GET");
+                },
+                [name](const std::smatch& s) -> std::string {
+                    return "channel_" + name;
+                },
+                [name](const std::smatch& s) -> std::string {
+                    return "validate_" + name;
+                },
+                [name](const std::smatch& s) -> std::string {
+                    return "handle_" + name;
+                },
+                [name](IPFSDistribution& ipfs, const std::smatch& s) -> void {
+                    std::string content = "Pattern: " + name;
+                    std::string hash = ipfs.add_content(content, name + ".pattern");
+                    ipfs.pin_content(hash);
+                }
+            });
+        }
+    }
+};
+
+// ===== DEMONSTRATION FUNCTION =====
+
+int main() {
+    std::cout << "=== Simple OpenAPI Reactor Demonstration ===" << std::endl;
+    
+    // Create reactor
+    SimpleOpenAPIReactor reactor;
+    
+    // Load configuration
+    if (!reactor.load_configuration("openapi_scanner.conf")) {
+        std::cerr << "Failed to load configuration, using defaults" << std::endl;
+        // Create a default configuration
+        std::ofstream default_config("default_config.json");
+        default_config << R"({
+  "enable_simd": true,
+  "enable_persistence": true,
+  "enable_ipfs": false,
+  "enable_mlir": false,
+  "max_patterns": 1000,
+  "confidence_threshold": 0.5,
+  "wal_file_path": "/tmp/reactor.wal",
+  "ipfs_endpoint": "http://localhost:5001/api/v0",
+  "mlir_target_triple": "x86_64-apple-darwin"
+})";
+        default_config.close();
+        
+        if (!reactor.load_configuration("default_config.json")) {
+            std::cerr << "Failed to load default configuration" << std::endl;
+            return 1;
+        }
+    }
+    
+    // Print status and configuration
+    reactor.print_status();
+    reactor.print_config();
+    
+    // Test with sample OpenAPI content
+    std::string sample_openapi = R"({
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Test API",
+    "version": "1.0.0",
+    "description": "A test API for the reactor system"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local development server"
+    }
+  ],
+  "paths": {
+    "/users": {
+      "get": {
+        "operationId": "getUsers",
+        "summary": "Get all users",
+        "responses": {
+          "200": {
+            "description": "List of users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "operationId": "getUserById",
+        "summary": "Get user by ID",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User found"
+          },
+          "404": {
+            "description": "User not found"
+          }
+        }
+      }
+    }
+  }
+})";
+    
+    // Perform scan
+    std::cout << "\n=== Scanning OpenAPI Content ===" << std::endl;
+    auto result = reactor.scan(sample_openapi);
+    
+    // Print results
+    std::cout << "\n=== Scan Results ===" << std::endl;
+    std::cout << "Matches found: " << result.matches.size() << std::endl;
+    std::cout << "WAM Instructions: " << result.wam_instructions.size() << std::endl;
+    std::cout << "Reactive Channels: " << result.channels.size() << std::endl;
+    std::cout << "Orbit Descriptors: " << result.orbit_descriptors.size() << std::endl;
+    std::cout << "MLIR Modules: " << result.mlir_modules.size() << std::endl;
+    std::cout << "IPFS Hashes: " << result.ipfs_hashes.size() << std::endl;
+    std::cout << "Pure Functions: " << result.pure_functions_called.size() << std::endl;
+    std::cout << "Errors: " << result.errors.size() << std::endl;
+    
+    if (!result.errors.empty()) {
+        std::cout << "\nErrors:" << std::endl;
+        for (const auto& error : result.errors) {
+            std::cout << "  - " << error << std::endl;
+        }
+    }
+    
+    // Test with JSON content
+    std::cout << "\n=== Scanning JSON Content ===" << std::endl;
+    std::string sample_json = R"({"name": "test", "value": 42, "active": true, "items": [1, 2, 3]})";
+    auto json_result = reactor.scan(sample_json);
+    
+    std::cout << "JSON scan results: " << json_result.matches.size() << " matches" << std::endl;
+    
+    std::cout << "\n=== Simple OpenAPI Reactor Demonstration Complete ===" << std::endl;
+    return 0;
+}

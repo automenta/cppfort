@@ -1,0 +1,43 @@
+module;
+
+#include <functional>
+#include <tuple>
+#include <type_traits>
+
+export module functional_composition;
+
+export namespace functional {
+    // Type-safe, immutable function composition
+    template <typename... Functions>
+    class Composition {
+        std::tuple<Functions...> _functions;
+
+    public:
+        explicit Composition(Functions... functions) 
+            : _functions(std::move(functions)...) {}
+
+        // Compile-time function composition
+        template <typename Arg>
+        auto operator()(Arg&& arg) const {
+            return compose_impl(std::forward<Arg>(arg), 
+                std::make_index_sequence<sizeof...(Functions)>{})
+        }
+
+    private:
+        template <typename Arg, size_t... Indices>
+        auto compose_impl(Arg&& arg, std::index_sequence<Indices...>) const {
+            return (... << std::invoke(
+                std::get<sizeof...(Functions) - 1 - Indices>(_functions), 
+                std::forward<Arg>(arg)
+            ))
+        }
+    };
+
+    // Convenient function composition helper
+    template <typename... Functions>
+    auto compose(Functions&&... functions) {
+        return Composition<std::decay_t<Functions>...>(
+            std::forward<Functions>(functions)...
+        )
+    }
+}

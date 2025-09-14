@@ -1,0 +1,14 @@
+// Simple enum test for cpp2 syntax validation
+
+HTTPProtocol : type = {
+    HTTP_0_9: () = { };
+    HTTP_1_0: () = { };
+    HTTP_1_1: () = { };
+    HTTP_2: () = { };
+    HTTP_3: () = { }
+};
+
+main: () -> int = {
+    protocol: HTTPProtocol = HTTPProtocol::HTTP_1_1;
+    return 0
+}

@@ -1,0 +1,27 @@
+
+// CouchDB Orbit Grammars for BitBanging Scanner
+// Defines orbit rules for CouchDB ops as bit-patterns, generating WAM instructions for viewserver/replication
+
+#include "wide_scanner.cpp2" // For BitBanger
+#include <vector>
+#include <string>
+#include <map>
+#include <functional>
+
+using namespace std;
+
+// CouchDB Orbit Rule struct
+CouchDBOrbitRule: type = {
+    name: string; // e.g., "_all_dbs"
+    bit_pattern: uint64_t;
+    wam_instruction: string; // Generated WAM for projection
+    grammar_action: function<void(EvidenceChunk&)>; // Action on match (e.g., add node)
+    CouchDBOrbitRule: (n: string, p: uint64_t, w: string, a: function<void(EvidenceChunk&)>) -> CouchDBOrbitRule = {
+        CouchDBOrbitRule{ n, p, w, a }
+    };
+};
+
+// Grammar Rules for CouchDB Ops
+vector<CouchDBOrbitRule> couchdb_rules = {
+    CouchDBOrbitRule("_all_dbs", 0x474554202F5F616C6C646273ULL, "UNIFY_ALL_DBS", [](EvidenceChunk& chunk) {
+        chunk.evidence

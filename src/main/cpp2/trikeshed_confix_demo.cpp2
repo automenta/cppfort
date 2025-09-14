@@ -1,0 +1,6 @@
+#include <iostream>
+
+main: () -> int = {
+    std::cout << "Confix demo initialized" << std::endl;
+    return 0
+}

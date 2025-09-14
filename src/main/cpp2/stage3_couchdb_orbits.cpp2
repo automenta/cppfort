@@ -1,0 +1,471 @@
+// Stage3 CouchDB Orbits Integration - O(1) routing with LSMT storage
+// Integrates orbit detection with stage3_lsmt_persistence.cpp2
+
+import std;
+
+// CouchDB operation orbits from orbit_grinder.cpp
+CouchDBOrbit: @enum<u64> type = {
+    CREATE_DB    := 0x5055542f7b64627dULL;  // PUT /{db}
+    GET_DOC      := 0x4745542f7b64627dULL;  // GET /{db}/{doc}
+    PUT_DOC      := 0x5055542f7b64627dULL;  // PUT /{db}/{doc}
+    DELETE_DOC   := 0x44454c4554452f7bULL;  // DELETE /{db}/{doc}
+    QUERY_VIEW   := 0x4745542f7b64627dULL;  // GET view
+    CHANGES_FEED := 0x4745542f7b64627dULL;  // GET _changes
+    REPLICATE    := 0x504f53542f5f7265ULL;  // POST /_replicate
+}
+
+// CouchDB document structure for LSMT storage
+CouchDocument: @struct type = {
+    id: std::string = "";
+    rev: std::string = "";
+    deleted: bool = false;
+    orbit: u64 = 0;
+    timestamp: u64 = 0;
+    json_data: std::string = "";
+    
+    // Serialize to JSON
+    to_json: (this) -> std::string = {
+        json := std::ostringstream();
+        json << "{";
+        json << "\"_id\":\"" << id << "\",";
+        json << "\"_rev\":\"" << rev << "\",";
+        if deleted {
+            json << "\"_deleted\":true,"
+        }
+        
+        // Merge in original JSON data (skip opening brace)
+        if json_data.size() > 1 {
+            json << json_data.substr(1)
+        } else {
+            json << "}"
+        }
+        
+        return json.str()
+    }
+    
+    // Create from JSON (simplified parser)
+    from_json: (this, json: std::string, doc_id: std::string = "") = {
+        id = doc_id;
+        json_data = json;
+        deleted = json.find("\"_deleted\":true") != std::string::npos;
+        
+        // Generate revision (simplified)
+        rev = generate_revision();
+        timestamp = get_current_timestamp();
+        orbit = calculate_orbit(id)
+    }
+    
+    // Generate simple revision string
+    generate_revision: (this) -> std::string = {
+        // Simple revision: timestamp-hash
+        hash := std::hash<std::string>{}(id + json_data);
+        rev_stream := std::ostringstream();
+        rev_stream << "1-" << std::hex << hash;
+        return rev_stream.str()
+    }
+    
+    // Calculate orbit signature for document ID
+    calculate_orbit: (this, doc_id: std::string) -> u64 = {
+        // FNV-1a hash for orbit calculation
+        orbit: u64 = 0xcbf29ce484222325ULL;  // FNV offset basis
+        
+        for c: char in doc_id {
+            orbit ^= cpp2::unsafe_cast<u64>(c);
+            orbit *= 0x100000001b3ULL;  // FNV prime
+        }
+        
+        return orbit
+    }
+    
+    // Get current timestamp
+    get_current_timestamp: (this) -> u64 = {
+        now := std::chrono::steady_clock::now();
+        epoch := now.time_since_epoch();
+        nanos := std::chrono::duration_cast<std::chrono::nanoseconds>(epoch);
+        return cpp2::unsafe_cast<u64>(nanos.count())
+    }
+}
+
+// CouchDB database structure
+CouchDatabase: @struct type = {
+    name: std::string = "";
+    doc_count: u64 = 0;
+    update_seq: u64 = 0;
+    disk_size: u64 = 0;
+    
+    to_json: (this) -> std::string = {
+        json := std::ostringstream();
+        json << "{";
+        json << "\"db_name\":\"" << name << "\",";
+        json << "\"doc_count\":" << doc_count << ",";
+        json << "\"update_seq\":" << update_seq << ",";
+        json << "\"disk_size\":" << disk_size;
+        json << "}";
+        return json.str()
+    }
+}
+
+// Forward declaration for LSMT persistence
+LsmtPersistence: @struct type;
+
+// CouchDB Orbit Engine - Routes operations using orbit signatures
+CouchOrbitEngine: @struct type = {
+    // LSMT storage backend
+    lsmt: LsmtPersistence;
+    
+    // Database metadata
+    databases: std::unordered_map<std::string, CouchDatabase>;
+    
+    // Statistics
+    operations_processed: std::atomic<u64>;
+    orbit_hits: std::atomic<u64>;
+    orbit_misses: std::atomic<u64>;
+    
+    // Constructor
+    new: (this, storage_path: std::string) = {
+        lsmt = LsmtPersistence(storage_path);
+        operations_processed.store(0);
+        orbit_hits.store(0);
+        orbit_misses.store(0)
+    }
+    
+    // O(1) orbit detection from HTTP request
+    detect_operation_orbit: (this, request: std::string_view) -> u64 = {
+        if request.starts_with("PUT /") {
+            if request.find("/{db}/") != std::string_view::npos {
+                return cpp2::unsafe_cast<u64>(CouchDBOrbit::PUT_DOC)
+            }
+            return cpp2::unsafe_cast<u64>(CouchDBOrbit::CREATE_DB)
+        }
+        
+        if request.starts_with("GET /") {
+            if request.find("_changes") != std::string_view::npos {
+                return cpp2::unsafe_cast<u64>(CouchDBOrbit::CHANGES_FEED)
+            }
+            if request.find("_view") != std::string_view::npos {
+                return cpp2::unsafe_cast<u64>(CouchDBOrbit::QUERY_VIEW)
+            }
+            return cpp2::unsafe_cast<u64>(CouchDBOrbit::GET_DOC)
+        }
+        
+        if request.starts_with("DELETE /") {
+            return cpp2::unsafe_cast<u64>(CouchDBOrbit::DELETE_DOC)
+        }
+        
+        if request.starts_with("POST /_replicate") {
+            return cpp2::unsafe_cast<u64>(CouchDBOrbit::REPLICATE)
+        }
+        
+        return 0;  // Unknown operation
+    }
+    
+    // Process CouchDB operation with orbit routing
+    process_operation: (this, request: std::string_view, body: std::string = "") -> std::string = {
+        operations_processed.fetch_add(1);
+        
+        orbit := detect_operation_orbit(request);
+        if orbit == 0 {
+            orbit_misses.fetch_add(1);
+            return create_error_response(400, "bad_request", "Unknown operation")
+        }
+        
+        orbit_hits.fetch_add(1);
+        
+        // Route based on orbit
+        couchdb_orbit := cpp2::unsafe_cast<CouchDBOrbit>(orbit);
+        switch couchdb_orbit {
+            case CouchDBOrbit::CREATE_DB    { return handle_create_db(request); }
+            case CouchDBOrbit::GET_DOC      { return handle_get_document(request); }
+            case CouchDBOrbit::PUT_DOC      { return handle_put_document(request, body); }
+            case CouchDBOrbit::DELETE_DOC   { return handle_delete_document(request); }
+            case CouchDBOrbit::QUERY_VIEW   { return handle_query_view(request); }
+            case CouchDBOrbit::CHANGES_FEED { return handle_changes_feed(request); }
+            case CouchDBOrbit::REPLICATE    { return handle_replicate(body); }
+        }
+        
+        return create_error_response(500, "internal_server_error", "Routing failed")
+    }
+    
+    // Handle database creation
+    handle_create_db: (this, request: std::string_view) -> std::string = {
+        db_name := extract_db_name(request);
+        if db_name.empty() {
+            return create_error_response(400, "bad_request", "Invalid database name")
+        }
+        
+        // Check if database already exists
+        if databases.find(db_name) != databases.end() {
+            return create_error_response(412, "file_exists", "Database already exists")
+        }
+        
+        // Create database entry
+        db := CouchDatabase();
+        db.name = db_name;
+        db.doc_count = 0;
+        db.update_seq = 0;
+        db.disk_size = 0;
+        
+        databases[db_name] = db;
+        
+        // Store database metadata in LSMT
+        db_key := "db_meta:" + db_name;
+        db_json := db.to_json();
+        
+        key_span := std::span<const u8>(
+            cpp2::unsafe_cast<const u8*>(db_key.data()),
+            db_key.size()
+        );
+        value_span := std::span<const u8>(
+            cpp2::unsafe_cast<const u8*>(db_json.data()),
+            db_json.size()
+        );
+        
+        lsmt.put(key_span, value_span, orbit);
+        
+        return "{\"ok\":true}"
+    }
+    
+    // Handle document retrieval
+    handle_get_document: (this, request: std::string_view) -> std::string = {
+        (db_name, doc_id) := extract_db_and_doc(request);
+        if db_name.empty() || doc_id.empty() {
+            return create_error_response(400, "bad_request", "Invalid path")
+        }
+        
+        // Check if database exists
+        db_iter := databases.find(db_name);
+        if db_iter == databases.end() {
+            return create_error_response(404, "not_found", "Database does not exist")
+        }
+        
+        // Build document key
+        doc_key := "doc:" + db_name + ":" + doc_id;
+        key_span := std::span<const u8>(
+            cpp2::unsafe_cast<const u8*>(doc_key.data()),
+            doc_key.size()
+        );
+        
+        // Retrieve from LSMT
+        result := lsmt.get(key_span);
+        if !result.has_value() {
+            return create_error_response(404, "not_found", "Document not found")
+        }
+        
+        // Parse document from stored data
+        doc_json := std::string(
+            cpp2::unsafe_cast<const char*>(result.value().data()),
+            result.value().size()
+        );
+        
+        return doc_json
+    }
+    
+    // Handle document creation/update
+    handle_put_document: (this, request: std::string_view, body: std::string) -> std::string = {
+        (db_name, doc_id) := extract_db_and_doc(request);
+        if db_name.empty() || doc_id.empty() {
+            return create_error_response(400, "bad_request", "Invalid path")
+        }
+        
+        // Check if database exists
+        db_iter := databases.find(db_name);
+        if db_iter == databases.end() {
+            return create_error_response(404, "not_found", "Database does not exist")
+        }
+        
+        // Create document
+        doc := CouchDocument();
+        doc.from_json(body, doc_id);
+        
+        // Store in LSMT
+        doc_key := "doc:" + db_name + ":" + doc_id;
+        doc_json := doc.to_json();
+        
+        key_span := std::span<const u8>(
+            cpp2::unsafe_cast<const u8*>(doc_key.data()),
+            doc_key.size()
+        );
+        value_span := std::span<const u8>(
+            cpp2::unsafe_cast<const u8*>(doc_json.data()),
+            doc_json.size()
+        );
+        
+        success := lsmt.put(key_span, value_span, doc.orbit);
+        if !success {
+            return create_error_response(500, "internal_server_error", "Storage failed")
+        }
+        
+        // Update database stats
+        databases[db_name].doc_count++;
+        databases[db_name].update_seq++;
+        
+        // Return success response
+        response := std::ostringstream();
+        response << "{\"ok\":true,\"id\":\"" << doc.id << "\",\"rev\":\"" << doc.rev << "\"}";
+        return response.str()
+    }
+    
+    // Handle document deletion
+    handle_delete_document: (this, request: std::string_view) -> std::string = {
+        (db_name, doc_id) := extract_db_and_doc(request);
+        if db_name.empty() || doc_id.empty() {
+            return create_error_response(400, "bad_request", "Invalid path")
+        }
+        
+        // Create tombstone
+        doc := CouchDocument();
+        doc.id = doc_id;
+        doc.deleted = true;
+        doc.rev = "2-deleted";  // Simple deletion revision
+        doc.orbit = doc.calculate_orbit(doc_id);
+        
+        // Store tombstone in LSMT
+        doc_key := "doc:" + db_name + ":" + doc_id;
+        doc_json := doc.to_json();
+        
+        key_span := std::span<const u8>(
+            cpp2::unsafe_cast<const u8*>(doc_key.data()),
+            doc_key.size()
+        );
+        value_span := std::span<const u8>(
+            cpp2::unsafe_cast<const u8*>(doc_json.data()),
+            doc_json.size()
+        );
+        
+        lsmt.put(key_span, value_span, doc.orbit);
+        
+        response := std::ostringstream();
+        response << "{\"ok\":true,\"id\":\"" << doc.id << "\",\"rev\":\"" << doc.rev << "\"}";
+        return response.str()
+    }
+    
+    // Handle view queries (simplified)
+    handle_query_view: (this, request: std::string_view) -> std::string = {
+        // Simplified view response
+        return "{\"total_rows\":0,\"offset\":0,\"rows\":[]}"
+    }
+    
+    // Handle changes feed (simplified)
+    handle_changes_feed: (this, request: std::string_view) -> std::string = {
+        // Simplified changes response
+        return "{\"results\":[],\"last_seq\":0,\"pending\":0}"
+    }
+    
+    // Handle replication (simplified)
+    handle_replicate: (this, body: std::string) -> std::string = {
+        // Simplified replication response
+        return "{\"ok\":true,\"session_id\":\"repl001\"}"
+    }
+    
+    // Extract database name from request path
+    extract_db_name: (this, request: std::string_view) -> std::string = {
+        // Find first '/' and extract db name
+        start := request.find('/');
+        if start == std::string_view::npos {
+            return ""
+        }
+        
+        start++; // Skip the '/'
+        end := request.find('/', start);
+        if end == std::string_view::npos {
+            // Extract to end of path or space
+            path_end := request.find(' ', start);
+            if path_end == std::string_view::npos {
+                path_end = request.size()
+            }
+            return std::string(request.substr(start, path_end - start))
+        }
+        
+        return std::string(request.substr(start, end - start))
+    }
+    
+    // Extract database and document ID from request path
+    extract_db_and_doc: (this, request: std::string_view) -> std::pair<std::string, std::string> = {
+        // Simple parsing: /{db}/{doc}
+        first_slash := request.find('/');
+        if first_slash == std::string_view::npos {
+            return std::pair("", "")
+        }
+        
+        second_slash := request.find('/', first_slash + 1);
+        if second_slash == std::string_view::npos {
+            return std::pair("", "")
+        }
+        
+        db_name := std::string(request.substr(first_slash + 1, second_slash - first_slash - 1));
+        
+        // Find end of doc ID (space or end of string)
+        doc_start := second_slash + 1;
+        doc_end := request.find(' ', doc_start);
+        if doc_end == std::string_view::npos {
+            doc_end = request.size()
+        }
+        
+        doc_id := std::string(request.substr(doc_start, doc_end - doc_start));
+        
+        return std::pair(db_name, doc_id)
+    }
+    
+    // Create error response
+    create_error_response: (this, status: int, error: std::string, reason: std::string) -> std::string = {
+        response := std::ostringstream();
+        response << "{\"error\":\"" << error << "\",\"reason\":\"" << reason << "\"}";
+        return response.str()
+    }
+    
+    // Get engine statistics
+    get_stats: (this) -> std::string = {
+        stats := std::ostringstream();
+        stats << "CouchDB Orbit Engine Statistics:\n";
+        stats << "  Operations Processed: " << operations_processed.load() << "\n";
+        stats << "  Orbit Hits: " << orbit_hits.load() << "\n";
+        stats << "  Orbit Misses: " << orbit_misses.load() << "\n";
+        stats << "  Databases: " << databases.size() << "\n";
+        stats << lsmt.get_stats();
+        return stats.str()
+    }
+}
+
+// Test the CouchDB orbit engine
+test_couchdb_orbits: () = {
+    std::cout << "Testing CouchDB Orbit Engine\n";
+    
+    // Create engine
+    engine := CouchOrbitEngine("/tmp/couchdb_test.dat");
+    
+    // Test orbit detection
+    test_requests: std::array<std::string, 6> = (
+        "PUT /mydb HTTP/1.1",
+        "GET /mydb/doc1 HTTP/1.1", 
+        "PUT /mydb/doc1 HTTP/1.1",
+        "DELETE /mydb/doc1 HTTP/1.1",
+        "GET /mydb/_changes HTTP/1.1",
+        "POST /_replicate HTTP/1.1"
+    );
+    
+    std::cout << "Orbit detection tests:\n";
+    for req: std::string in test_requests {
+        orbit := engine.detect_operation_orbit(req);
+        std::cout << "Request: " << req << "\n";
+        std::cout << "  Orbit: 0x" << std::hex << orbit << std::dec << "\n"
+    }
+    
+    // Test operations
+    std::cout << "\nOperation tests:\n";
+    
+    // Create database
+    response := engine.process_operation("PUT /testdb HTTP/1.1");
+    std::cout << "Create DB: " << response << "\n";
+    
+    // Put document
+    doc_json := "{\"name\":\"test\",\"value\":42}";
+    response = engine.process_operation("PUT /testdb/doc1 HTTP/1.1", doc_json);
+    std::cout << "Put Doc: " << response << "\n";
+    
+    // Get document
+    response = engine.process_operation("GET /testdb/doc1 HTTP/1.1");
+    std::cout << "Get Doc: " << response << "\n";
+    
+    // Print statistics
+    std::cout << "\n" << engine.get_stats() << "\n"
+}

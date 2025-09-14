@@ -1,0 +1,9 @@
+// Stage 4 Gap Analysis Runner
+// Runs gap analysis tests independently
+
+#include "gap_analysis_tests.cpp"
+
+int main() {
+    run_gap_analysis_tests();
+    return 0
+}

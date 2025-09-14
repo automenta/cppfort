@@ -1,0 +1,94 @@
+#include "isam_cursor.cpp2"  // Include the implementation
+#include <iostream>
+#include <chrono>
+
+// Helper to create a simple IoInstant Cursor
+Cursor createTestCursor() {
+    auto now = std::chrono::system_clock::now();
+    InstantType itype;
+    Scalar scalar{ &itype, "timestamp" };
+    Vect0r<Scalar> scalars = _v(scalar);
+
+    // Create 2 rows, 1 column each
+    return Cursor{
+        []() -> int { return 2; },
+        [now](int row) -> RowVec {
+            return RowVec{
+                []() -> int { return 1; },
+                [now](int col) -> Pai2<std::any, CellMeta> {
+                    CellMeta meta = []() -> CoroutineContext { return CoroutineContext{}; };
+                    return Pai2<std::any, CellMeta>::create(std::any(now), meta);
+                }
+            };
+        },
+        Vect02<TypeMemento, std::string>{ .first = 0, .second = [](int) { return Pai2<TypeMemento, std::string>::create(nullptr, ""); } },
+        scalars,
+        writeISAM  // Use the implemented writeISAM
+    };
+}
+
+// Test function
+bool testIoInstant() {
+    std::cout << "Running ISAM test..." << std::endl;
+
+    Cursor original = createTestCursor();
+    std::string fname = "test.isam";
+
+    // Write
+    if (!original.writeISAM(fname)) {
+        std::cerr << "FAIL: writeISAM failed" << std::endl;
+        return false;
+    }
+
+    // Read
+    Cursor loaded;
+    try {
+        loaded = ISAMCursor_from_file(fname);
+    } catch (const std::exception& e) {
+        std::cerr << "FAIL: Read failed: " << e.what() << std::endl;
+        return false;
+    }
+
+    // Verify size
+    if (original.size() != loaded.size()) {
+        std::cerr << "FAIL: Size mismatch" << std::endl;
+        return false;
+    }
+
+    // Verify scalar
+    if (original.scalars.first != loaded.scalars.first) {
+        std::cerr << "FAIL: Scalars count mismatch" << std::endl;
+        return false;
+    }
+    Scalar orig_s = original.scalars.second(0);
+    Scalar load_s = loaded.scalars.second(0);
+    if (orig_s.name != load_s.name) {
+        std::cerr << "FAIL: Name mismatch" << std::endl;
+        return false;
+    }
+
+    // Verify data
+    auto orig_val = std::any_cast<std::chrono::system_clock::time_point>(original.get(0).get(0).first);
+    auto load_val = std::any_cast<std::chrono::system_clock::time_point>(loaded.get(0).get(0).first);
+    auto orig_ms = std::chrono::duration_cast<std::chrono::milliseconds>(orig_val.time_since_epoch()).count();
+    auto load_ms = std::chrono::duration_cast<std::chrono::milliseconds>(load_val.time_since_epoch()).count();
+    if (orig_ms != load_ms) {
+        std::cerr << "FAIL: Timestamp mismatch" << std::endl;
+        return false;
+    }
+
+    // Cleanup
+    std::filesystem::remove(fname);
+    std::filesystem::remove(fname + ".meta");
+
+    std::cout << "PASS: ISAM test completed" << std::endl;
+    return true;
+}
+
+main: () -> int = {
+    if (testIoInstant()) {
+        return 0;
+    } else {
+        return 1;
+    }
+}

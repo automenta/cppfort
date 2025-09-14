@@ -1,0 +1,534 @@
+// wam_orbit.cpp2
+// WAM instruction generation orbit using Cursor as universal projection
+// The Cursor becomes graph/blackboard/continuation depending on interpretation
+
+#include "trikeshed_orbits.cpp2"
+#include "type_orbit.cpp2"
+#include <stack>
+#include <queue>
+
+// ===== WAM INSTRUCTION DEFINITIONS =====
+
+// WAM Opcode enumeration
+WAMOpcode: type = {
+    // Structure operations
+    PUT_STRUCTURE, GET_STRUCTURE, UNIFY_VARIABLE, UNIFY_VALUE,
+    
+    // Variable operations  
+    PUT_VARIABLE, GET_VARIABLE, PUT_VALUE, GET_VALUE,
+    
+    // Control flow
+    CALL, PROCEED, TRY, RETRY, TRUST, CUT,
+    
+    // Orbit-specific extensions
+    PUSH_ORBIT, POP_ORBIT, ORBIT_DISPATCH, ORBIT_MERGE,
+    
+    // Continuation operations
+    SUSPEND, RESUME, YIELD, AWAIT,
+    
+    // Graph operations (Cursor as graph)
+    GRAPH_NODE, GRAPH_EDGE, GRAPH_TRAVERSE, GRAPH_QUERY,
+    
+    // Blackboard operations (Cursor as blackboard)
+    BB_READ, BB_WRITE, BB_NOTIFY, BB_SUBSCRIBE,
+    
+    // Coroutine operations (Cursor as continuation)
+    CORO_CREATE, CORO_SWITCH, CORO_DESTROY
+};
+
+// Enhanced WAM instruction with orbit projection
+OrbitWAMInstruction: type = {
+    opcode: WAMOpcode;
+    operands: Vect0r<std::any>;
+    address: int;
+    orbit_context: std::string;
+    projection_mode: std::string;  // "graph", "blackboard", "continuation"
+    cursor_position: Pai2<int, int>;  // Row, column in cursor space
+    metadata: CellMeta
+};
+
+// WAM execution state
+WAMState: type = {
+    heap: std::vector<std::any>;
+    stack: std::stack<std::any>;
+    program_counter: int;
+    choice_point: int;
+    trail: std::vector<int>;
+    orbit_stack: std::stack<std::string>;
+    cursor_projections: std::map<std::string, Cursor>
+};
+
+// ===== CURSOR PROJECTIONS =====
+
+// Project Cursor as execution graph
+CursorGraphProjection: type = {
+    cursor: Cursor;
+    nodes: std::map<int, std::string>;
+    edges: std::map<Pai2<int, int>, std::string>;
+    
+    // Graph operations
+    add_node: (inout this, id: int, label: std::string) = {
+        this.nodes[id] = label
+    }
+    
+    add_edge: (inout this, from: int, to: int, label: std::string) = {
+        edge_key: Pai2<int, int> = Pai2<int, int>{from, to};
+        this.edges[edge_key] = label
+    }
+    
+    traverse: (this, start: int) -> Vect0r<int> = {
+        // Graph traversal using cursor navigation
+        visited: std::vector<int> = {};
+        queue: std::queue<int> = {};
+        queue.push(start);
+        
+        while (!queue.empty() && visited.size() < 100) {  // Limit for rapid prototyping
+            current: int = queue.front();
+            queue.pop();
+            visited.push_back(current);
+            
+            // Find edges from current node
+            for (auto &edge : this.edges) {
+                if (edge.first.first == current) {
+                    queue.push(edge.first.second)
+                }
+            }
+        }
+        
+        return Vect0r<int>{
+            .first = (int)visited.size(),
+            .second = [visited](int i) -> int {
+                if (i >= 0 && i < (int)visited.size()) {
+                    return visited[i]
+                }
+                throw std::out_of_range("Traversal index out of range")
+            }
+        }
+    }
+};
+
+// Project Cursor as blackboard
+CursorBlackboardProjection: type = {
+    cursor: Cursor;
+    knowledge_base: std::map<std::string, std::any>;
+    subscribers: std::map<std::string, std::vector<std::function<void(std::any)>>>;
+    
+    // Blackboard operations
+    write: (inout this, key: std::string, value: std::any) = {
+        this.knowledge_base[key] = value;
+        this.notify_subscribers(key, value)
+    }
+    
+    read: (this, key: std::string) -> std::optional<std::any> = {
+        auto it = this.knowledge_base.find(key);
+        if (it != this.knowledge_base.end()) {
+            return it->second
+        }
+        return std::nullopt
+    }
+    
+    subscribe: (inout this, key: std::string, callback: std::function<void(std::any)>) = {
+        this.subscribers[key].push_back(callback)
+    }
+    
+    notify_subscribers: (this, key: std::string, value: std::any) = {
+        auto it = this.subscribers.find(key);
+        if (it != this.subscribers.end()) {
+            for (auto &callback : it->second) {
+                callback(value)
+            }
+        }
+    }
+};
+
+// Project Cursor as continuation
+CursorContinuationProjection: type = {
+    cursor: Cursor;
+    continuation_stack: std::stack<std::function<std::any(std::any)>>;
+    current_frame: std::map<std::string, std::any>;
+    
+    // Continuation operations
+    suspend: (inout this, continuation: std::function<std::any(std::any)>) = {
+        this.continuation_stack.push(continuation)
+    }
+    
+    resume: (inout this, value: std::any) -> std::any = {
+        if (!this.continuation_stack.empty()) {
+            cont: std::function<std::any(std::any)> = this.continuation_stack.top();
+            this.continuation_stack.pop();
+            return cont(value)
+        }
+        return std::any()
+    }
+    
+    yield_value: (inout this, value: std::any) -> std::any = {
+        // Store current state and yield
+        this.current_frame["yielded_value"] = value;
+        return value
+    }
+};
+
+// ===== WAM ORBIT CREATION =====
+
+// Create WAM orbit with multi-projection cursor
+create_wam_orbit: (instructions: Vect0r<OrbitWAMInstruction>) -> WAMOrbit = {
+    return WAMOrbit{
+        .size = [instructions]() -> int { return instructions.first; },
+        .get = [instructions](int i) -> Pai2<std::any, CellMeta> {
+            if (i >= 0 && i < instructions.first) {
+                instr: OrbitWAMInstruction = instructions.second(i);
+                return Pai2<std::any, CellMeta>{
+                    .first = std::any(instr),
+                    .second = instr.metadata
+                }
+            }
+            throw std::out_of_range("WAM instruction index out of range")
+        }
+    }
+};
+
+// ===== INSTRUCTION GENERATION =====
+
+// Generate WAM instructions from type constraints
+generate_wam_from_types: (type_orbit: TypeOrbit<TypeConstraint>) -> Vect0r<OrbitWAMInstruction> = {
+    instructions: std::vector<OrbitWAMInstruction> = {};
+    
+    // Process type orbit as constraint system
+    matrix_dim: int = type_orbit.first.second(0);
+    
+    for (x: int = 0; x < std::min(matrix_dim, 10); ++x) {
+        for (y: int = 0; y < std::min(matrix_dim, 10); ++y) {
+            coords: Vect0r<int> = Vect0r<int>{
+                .first = 2,
+                .second = [x, y](int i) -> int { return i == 0 ? x : y; }
+            };
+            
+            if (x < matrix_dim && y < matrix_dim) {
+                constraint: TypeConstraint = type_orbit.second(coords);
+                
+                // Generate instruction based on constraint type
+                instr: OrbitWAMInstruction = create_instruction_from_constraint(constraint, x, y);
+                instructions.push_back(instr)
+            }
+        }
+    }
+    
+    return Vect0r<OrbitWAMInstruction>{
+        .first = (int)instructions.size(),
+        .second = [instructions](int i) -> OrbitWAMInstruction {
+            if (i >= 0 && i < (int)instructions.size()) {
+                return instructions[i]
+            }
+            throw std::out_of_range("Generated instruction index out of range")
+        }
+    }
+};
+
+create_instruction_from_constraint: (constraint: TypeConstraint, x: int, y: int) -> OrbitWAMInstruction = {
+    opcode: WAMOpcode;
+    projection: std::string;
+    
+    // Choose opcode and projection based on constraint
+    if (constraint.constraint_kind == "equals") {
+        opcode = WAMOpcode{.UNIFY_VALUE};
+        projection = "blackboard";  // Equality facts on blackboard
+    } else if (constraint.constraint_kind == "subtype") {
+        opcode = WAMOpcode{.GRAPH_EDGE};
+        projection = "graph";  // Subtype hierarchy as graph
+    } else if (constraint.constraint_kind == "bounds_check") {
+        opcode = WAMOpcode{.CORO_CREATE};
+        projection = "continuation";  // Bounds checking as continuation
+    } else {
+        opcode = WAMOpcode{.PUT_STRUCTURE};
+        projection = "graph"
+    }
+    
+    // Create operands
+    operands: std::vector<std::any> = {
+        std::any(constraint.left_type),
+        std::any(constraint.right_type),
+        std::any(constraint.strength)
+    };
+    
+    return OrbitWAMInstruction{
+        .opcode = opcode,
+        .operands = Vect0r<std::any>{
+            .first = (int)operands.size(),
+            .second = [operands](int i) -> std::any {
+                if (i >= 0 && i < (int)operands.size()) {
+                    return operands[i]
+                }
+                return std::any()
+            }
+        },
+        .address = x * 1000 + y,  // Unique address
+        .orbit_context = "type_constraint",
+        .projection_mode = projection,
+        .cursor_position = Pai2<int, int>{x, y},
+        .metadata = [constraint]() -> std::map<std::string, std::any> {
+            result: std::map<std::string, std::any> = {};
+            result["constraint_kind"] = std::any(constraint.constraint_kind);
+            result["strength"] = std::any(constraint.strength);
+            return result
+        }
+    }
+};
+
+// ===== ORBITAL DISPATCH GENERATION =====
+
+// Generate orbital dispatch instructions
+generate_orbit_dispatch: (
+    dispatch_candidates: Vect0r<DispatchCandidate>
+) -> Vect0r<OrbitWAMInstruction> = {
+    
+    dispatch_instructions: std::vector<OrbitWAMInstruction> = {};
+    
+    // Create dispatch table using graph projection
+    for (i: int = 0; i < dispatch_candidates.first; ++i) {
+        candidate: DispatchCandidate = dispatch_candidates.second(i);
+        
+        // Create orbit dispatch instruction
+        operands: std::vector<std::any> = {
+            std::any(candidate.function_name),
+            std::any(candidate.specificity_score),
+            std::any(candidate.dispatch_cost)
+        };
+        
+        instr: OrbitWAMInstruction = OrbitWAMInstruction{
+            .opcode = WAMOpcode{.ORBIT_DISPATCH},
+            .operands = Vect0r<std::any>{
+                .first = (int)operands.size(),
+                .second = [operands](int idx) -> std::any {
+                    if (idx >= 0 && idx < (int)operands.size()) {
+                        return operands[idx]
+                    }
+                    return std::any()
+                }
+            },
+            .address = 2000 + i,
+            .orbit_context = "dispatch",
+            .projection_mode = "graph",
+            .cursor_position = Pai2<int, int>{i, 0},
+            .metadata = [candidate]() -> std::map<std::string, std::any> {
+                result: std::map<std::string, std::any> = {};
+                result["function_name"] = std::any(candidate.function_name);
+                result["specificity"] = std::any(candidate.specificity_score);
+                return result
+            }
+        };
+        
+        dispatch_instructions.push_back(instr)
+    }
+    
+    return Vect0r<OrbitWAMInstruction>{
+        .first = (int)dispatch_instructions.size(),
+        .second = [dispatch_instructions](int i) -> OrbitWAMInstruction {
+            if (i >= 0 && i < (int)dispatch_instructions.size()) {
+                return dispatch_instructions[i]
+            }
+            throw std::out_of_range("Dispatch instruction index out of range")
+        }
+    }
+};
+
+// ===== CONTINUATION COMPILATION =====
+
+// Compile continuation chains into WAM instructions
+compile_continuation_chain: (
+    continuation_points: Vect0r<std::string>
+) -> Vect0r<OrbitWAMInstruction> = {
+    
+    continuation_instrs: std::vector<OrbitWAMInstruction> = {};
+    
+    // Create continuation frame setup
+    for (i: int = 0; i < continuation_points.first; ++i) {
+        point: std::string = continuation_points.second(i);
+        
+        // Suspend instruction
+        suspend_instr: OrbitWAMInstruction = OrbitWAMInstruction{
+            .opcode = WAMOpcode{.SUSPEND},
+            .operands = Vect0r<std::any>{
+                .first = 1,
+                .second = [point](int) -> std::any { return std::any(point); }
+            },
+            .address = 3000 + i * 2,
+            .orbit_context = "continuation",
+            .projection_mode = "continuation",
+            .cursor_position = Pai2<int, int>{i, 0},
+            .metadata = [point]() -> std::map<std::string, std::any> {
+                result: std::map<std::string, std::any> = {};
+                result["continuation_point"] = std::any(point);
+                return result
+            }
+        };
+        
+        // Resume instruction
+        resume_instr: OrbitWAMInstruction = OrbitWAMInstruction{
+            .opcode = WAMOpcode{.RESUME},
+            .operands = Vect0r<std::any>{
+                .first = 1,
+                .second = [point](int) -> std::any { return std::any(point); }
+            },
+            .address = 3000 + i * 2 + 1,
+            .orbit_context = "continuation",
+            .projection_mode = "continuation",
+            .cursor_position = Pai2<int, int>{i, 1},
+            .metadata = [point]() -> std::map<std::string, std::any> {
+                result: std::map<std::string, std::any> = {};
+                result["continuation_point"] = std::any(point);
+                return result
+            }
+        };
+        
+        continuation_instrs.push_back(suspend_instr);
+        continuation_instrs.push_back(resume_instr)
+    }
+    
+    return Vect0r<OrbitWAMInstruction>{
+        .first = (int)continuation_instrs.size(),
+        .second = [continuation_instrs](int i) -> OrbitWAMInstruction {
+            if (i >= 0 && i < (int)continuation_instrs.size()) {
+                return continuation_instrs[i]
+            }
+            throw std::out_of_range("Continuation instruction index out of range")
+        }
+    }
+};
+
+// ===== WAM EXECUTION ENGINE =====
+
+// Execute WAM instructions with cursor projections
+execute_wam_orbit: (orbit: WAMOrbit, state: WAMState) -> WAMState = {
+    current_state: WAMState = state;
+    
+    // Execute each instruction
+    for (i: int = 0; i < orbit.size(); ++i) {
+        instruction_pair: Pai2<std::any, CellMeta> = orbit.get(i);
+        
+        if (instruction_pair.first.type() == typeid(OrbitWAMInstruction)) {
+            instr: OrbitWAMInstruction = std::any_cast<OrbitWAMInstruction>(instruction_pair.first);
+            current_state = execute_instruction(instr, current_state)
+        }
+    }
+    
+    return current_state
+};
+
+execute_instruction: (instr: OrbitWAMInstruction, state: WAMState) -> WAMState = {
+    new_state: WAMState = state;
+    
+    // Execute based on opcode and projection mode
+    if (instr.opcode.PUT_STRUCTURE) {
+        // Structure operations - use graph projection
+        if (instr.projection_mode == "graph") {
+            // Create graph node for structure
+            // Implementation depends on specific structure type
+        }
+    } else if (instr.opcode.ORBIT_DISPATCH) {
+        // Orbital dispatch - use graph or blackboard
+        if (instr.projection_mode == "graph") {
+            // Traverse dispatch graph
+        } else if (instr.projection_mode == "blackboard") {
+            // Read dispatch info from blackboard
+        }
+    } else if (instr.opcode.SUSPEND || instr.opcode.RESUME) {
+        // Continuation operations - use continuation projection
+        if (instr.projection_mode == "continuation") {
+            // Manage continuation stack
+        }
+    }
+    
+    // Update program counter
+    new_state.program_counter = instr.address + 1;
+    
+    return new_state
+};
+
+// ===== ORBIT INTEGRATION =====
+
+// Create unified WAM orbit from all sources
+create_unified_wam_orbit: (
+    type_orbit: TypeOrbit<TypeConstraint>,
+    dispatch_candidates: Vect0r<DispatchCandidate>,
+    continuation_points: Vect0r<std::string>
+) -> WAMOrbit = {
+    
+    // Generate instructions from each source
+    type_instrs: Vect0r<OrbitWAMInstruction> = generate_wam_from_types(type_orbit);
+    dispatch_instrs: Vect0r<OrbitWAMInstruction> = generate_orbit_dispatch(dispatch_candidates);
+    continuation_instrs: Vect0r<OrbitWAMInstruction> = compile_continuation_chain(continuation_points);
+    
+    // Merge all instruction streams
+    all_instructions: std::vector<OrbitWAMInstruction> = {};
+    
+    // Add type instructions
+    for (i: int = 0; i < type_instrs.first; ++i) {
+        all_instructions.push_back(type_instrs.second(i))
+    }
+    
+    // Add dispatch instructions
+    for (i: int = 0; i < dispatch_instrs.first; ++i) {
+        all_instructions.push_back(dispatch_instrs.second(i))
+    }
+    
+    // Add continuation instructions
+    for (i: int = 0; i < continuation_instrs.first; ++i) {
+        all_instructions.push_back(continuation_instrs.second(i))
+    }
+    
+    return create_wam_orbit(Vect0r<OrbitWAMInstruction>{
+        .first = (int)all_instructions.size(),
+        .second = [all_instructions](int i) -> OrbitWAMInstruction {
+            if (i >= 0 && i < (int)all_instructions.size()) {
+                return all_instructions[i]
+            }
+            throw std::out_of_range("Unified instruction index out of range")
+        }
+    })
+};
+
+// Create initial WAM state with cursor projections
+create_initial_wam_state: () -> WAMState = {
+    return WAMState{
+        .heap = {},
+        .stack = {},
+        .program_counter = 0,
+        .choice_point = -1,
+        .trail = {},
+        .orbit_stack = {},
+        .cursor_projections = {}
+    }
+};
+
+// Main WAM orbit processing function
+process_wam_compilation: (
+    type_orbit: TypeOrbit<TypeConstraint>,
+    dispatch_info: std::map<std::string, std::any>
+) -> std::map<std::string, std::any> = {
+    
+    // Create empty dispatch candidates and continuation points for rapid prototyping
+    empty_dispatch: Vect0r<DispatchCandidate> = Vect0r<DispatchCandidate>{
+        .first = 0,
+        .second = [](int) -> DispatchCandidate { throw std::out_of_range("Empty"); }
+    };
+    
+    empty_continuations: Vect0r<std::string> = Vect0r<std::string>{
+        .first = 0,
+        .second = [](int) -> std::string { throw std::out_of_range("Empty"); }
+    };
+    
+    // Create unified WAM orbit
+    wam_orbit: WAMOrbit = create_unified_wam_orbit(type_orbit, empty_dispatch, empty_continuations);
+    
+    // Execute orbit
+    initial_state: WAMState = create_initial_wam_state();
+    final_state: WAMState = execute_wam_orbit(wam_orbit, initial_state);
+    
+    // Package results
+    results: std::map<std::string, std::any> = {};
+    results["instruction_count"] = std::any(wam_orbit.size());
+    results["final_pc"] = std::any(final_state.program_counter);
+    results["heap_size"] = std::any((int)final_state.heap.size());
+    
+    return results
+};

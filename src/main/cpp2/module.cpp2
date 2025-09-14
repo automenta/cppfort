@@ -1,0 +1,32 @@
+// trikeshed/module.cpp2
+// TrikeShed library import module for cpp2
+
+export module trikeshed;
+
+// Import core trikeshed types and functions
+import "trikeshed.h2";
+
+export {
+    // Core type aliases from trikeshed.h2
+    using u8;
+    using u16; 
+    using u32;
+    using u64;
+    
+    // Template types for lazy evaluation
+    template<typename F, typename S> using Pai2;
+    template<typename F, typename S, typename T> using Tripl3;
+    template<typename X> using Tw1n;
+    
+    // Vector/Matrix types for ISAM layout
+    template<typename T> using Vect0r;
+    template<typename F, typename S> using Vect02;
+    template<typename T> using Matrix;
+    
+    // Core abstractions
+    struct TypeMemento;
+    
+    // Concatenable block types for ISAM
+    using IntIntPair;
+    using MMapWindow
+}

@@ -1,0 +1,57 @@
+#include "tensor_types.h2"
+#include <string>
+#include <vector>
+
+TensorDecoder: type = {
+    vocab: TokenVocab;
+    
+    // Convert tensor back to source code
+    decode_from_tensor: (this, tensor: Tensor2D) -> std::string = {
+        std::string output = "";
+        size_t seq_len = tensor.rows();
+        
+        i: size_t = 0;
+        while i < seq_len {
+            // Find most confident token from syntax features [0-99]
+            max_confidence: float = 0.0f;
+            best_token_idx: size_t = 0;
+            
+            j: size_t = 0;
+            while j < SYNTAX_DIM {
+                if (tensor(i, j) > max_confidence) {
+                    max_confidence = tensor(i, j);
+                    best_token_idx = j;
+                }
+            }
+            
+            // Decode token
+            if (max_confidence > 0.1f) {  // Confidence threshold
+                std::string token = vocab.decode(best_token_idx);
+                output += token;
+                
+                // Add spacing based on semantic features [100-199]
+                if (tensor(i, 101) > 0.5f) output += " ";  // Space after ->
+                if (tensor(i, 102) > 0.5f) output += " ";  // Space after =
+                if (tensor(i, 103) > 0.5f) output += "\n"; // Newline after {
+            }
+        }
+        
+        return output;
+    }
+    
+    // Quality assessment using confidence features [200-299]
+    assess_quality: (tensor: Tensor2D) -> float = {
+        float total_confidence = 0.0f;
+        size_t count = 0;
+        
+        for (size_t i = 0; i < tensor.rows(); ++i) {
+            float confidence = tensor(i, 200);  // Main confidence score
+            if (confidence > 0.0f) {
+                total_confidence += confidence;
+                count++;
+            }
+        }
+        
+        return count > 0 ? total_confidence / count : 0.0f;
+    }
+};

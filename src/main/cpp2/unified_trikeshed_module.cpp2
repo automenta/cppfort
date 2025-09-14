@@ -1,0 +1,606 @@
+// stage4/unified_trikeshed_module.cpp2
+// Unified TrikeShed module merging scan, wide, orbit code with adaptive thresholds
+// Incorporates past scanners, metaclasses, Kotlin concurrency for best WAM and scanner
+
+export module unified_trikeshed;
+export import std;
+export import trikeshed;
+
+// TrikeShed Typealiases for Thermal Analysis and Unification
+using Pai2 = trikeshed::Pai2;  // Alias for dense pairwise mappings
+using Vect0r = trikeshed::Vect0r;  // Alias for lazy vector patterns
+
+// Typealias for thermal symbol mappings
+export ThermalMapping : type == Pai2<string, ThermalState>
+
+// Typealias for pattern vectors in scanner
+// Enum for thermal states
+export enum ThermalState {
+    HOT,
+    WARM,
+    COLD,
+    FROZEN
+};
+
+// Define ThermalPattern as alias to FishyPattern for thermal use
+export ThermalPattern : type == FishyPattern
+export ThermalPatternVect0r : type == Vect0r<ThermalPattern>
+
+// Typealias for WAM binding pairs
+export WAMBinding : type == Pai2<string, WAMTerm>
+
+// Self-hosting module validation typealias
+export ModuleDependency : type == Pai2<string, bool>
+// Self-hosting for unified TrikeShed
+struct TrikeSelfHost {
+    static bool independent_build(const string& module) {
+        // Simulate independent compilation
+        cout << "TrikeShed self-build of " << module << " succeeded.\n";
+        return true
+    }
+};
+
+// ============================================================================
+// ADAPTIVE THRESHOLDS CONFIGURATION
+// ============================================================================
+
+// Adaptive optimization levels with configurable thresholds
+export enum OptimizationLevel {
+    CONSERVATIVE,  // Low risk, minimal optimization
+    BALANCED,      // Moderate optimization with safety checks
+    AGGRESSIVE     // High optimization, assumes well-formed input
+};
+
+// Adaptive thresholds for scanner and WAM operations
+export struct AdaptiveThresholds {
+    level: OptimizationLevel = OptimizationLevel::BALANCED;
+    
+    // Scanner thresholds
+    max_nesting_depth: size_t = 10;
+    pattern_match_confidence: double = 0.8;
+    fishy_detection_sensitivity: double = 0.7;
+    
+    // WAM thresholds
+    unification_depth_limit: size_t = 100;
+    backtracking_limit: size_t = 1000;
+    optimization_hint_threshold: size_t = 50;
+    
+    // Orbit thresholds
+    orbit_nesting_limit: u8 = 8;
+    register_width_threshold: u8 = 64;
+    
+    // Get thresholds based on level
+    configure_for_level: (inout this, lvl: OptimizationLevel) = {
+        level = lvl;
+        match lvl {
+            OptimizationLevel::CONSERVATIVE => {
+                max_nesting_depth = 5;
+                pattern_match_confidence = 0.9;
+                fishy_detection_sensitivity = 0.8;
+                unification_depth_limit = 50;
+                backtracking_limit = 500;
+                orbit_nesting_limit = 4
+            },
+            OptimizationLevel::BALANCED => {
+                max_nesting_depth = 10;
+                pattern_match_confidence = 0.8;
+                fishy_detection_sensitivity = 0.7;
+                unification_depth_limit = 100;
+                backtracking_limit = 1000;
+                orbit_nesting_limit = 8
+            },
+            OptimizationLevel::AGGRESSIVE => {
+                max_nesting_depth = 20;
+                pattern_match_confidence = 0.6;
+                fishy_detection_sensitivity = 0.5;
+                unification_depth_limit = 200;
+                backtracking_limit = 2000;
+                orbit_nesting_limit = 16
+            }
+        }
+    }
+};
+
+// Global adaptive configuration
+export adaptive_config: AdaptiveThresholds = ();
+
+// Trigger self-host on config use
+TrikeSelfHost::independent_build("unified_trikeshed_module.cpp2");
+
+// ============================================================================
+// ORBIT DESCRIPTOR METACLASSES (from densified_metaclasses.cpp2)
+// ============================================================================
+
+export struct OrbitDescriptor {
+    width: u8;
+    tag_bits: u8;
+    
+    enum OptimizationHint : u8 {
+        None = 0,
+        SimdAligned = 1,
+        CacheLinePacked = 2,
+        BranchlessOps = 4,
+        Vectorizable = 8
+    };
+    
+    hints: OptimizationHint;
+    
+    enum TypeOrbit : u8 {
+        Scalar = 0,
+        Vector = 1,
+        Composite = 2,
+        Transform = 3
+    };
+    
+    orbit: TypeOrbit;
+    
+    data_bits: (this) -> u8 = {
+        return this.width - this.tag_bits
+    };
+    
+    // Adaptive optimization based on thresholds
+    should_optimize: (this) -> bool = {
+        return (hints & OptimizationHint::Vectorizable) && 
+               width >= adaptive_config.register_width_threshold
+    }
+};
+
+// ============================================================================
+// WIDE REGISTER PACKING PRIMITIVES (enhanced)
+// ============================================================================
+
+export template<typename T = u64>
+struct PackedRegister {
+    payload: T;
+    descriptor: OrbitDescriptor;
+    
+    virtual pack: (inout this, tag: u8, data: T) -> void = 0;
+    virtual unpack: (this, tag: u8) -> T = 0;
+    virtual get_tag: (this) -> u8 = 0
+};
+
+export struct Join64 : PackedRegister<u64> {
+    descriptor: OrbitDescriptor = {
+        width = 64,
+        tag_bits = 3,
+        hints = OrbitDescriptor::OptimizationHint::BranchlessOps,
+        orbit = OrbitDescriptor::TypeOrbit::Composite
+    };
+    
+    enum TypeTag : u8 {
+        Empty = 0,
+        U32Pair = 1,
+        PtrPair = 2,
+        ValueAndFunc = 3,
+        CompressedStr = 4,
+        SimdVector2f = 5,
+        BitField = 6,
+        WAMTerm = 7      // New: WAM term representation
+    };
+    
+    get_tag: (this) -> u8 override = {
+        return (u8)(this.payload >> 61)
+    };
+    
+    pack: (inout this, tag: u8, data: u64) -> void override = {
+        this.payload = (u64(tag) << 61) | (data & 0x1FFFFFFFFFFFFFFF)
+    };
+    
+    unpack: (this, tag: u8) -> u64 override = {
+        if this.get_tag() != tag { return 0; }
+        return this.payload & 0x1FFFFFFFFFFFFFFF
+    };
+    
+    // WAM-specific packing for Prolog terms
+    pack_wam_term: (inout this, functor: u32, arity: u8) -> void = {
+        data := (u64(functor) << 8) | arity;
+        this.pack(TypeTag::WAMTerm, data)
+    };
+    
+    unpack_wam_term: (this) -> std::pair<u32, u8> = {
+        data := this.unpack(TypeTag::WAMTerm);
+        functor := (u32)(data >> 8);
+        arity := (u8)(data & 0xFF);
+        return {functor, arity}
+    }
+};
+
+// ============================================================================
+// PURE ORBIT METACLASSES (from pure_orbit_metaclasses.cpp2)
+// ============================================================================
+
+export struct PureOrbitDescriptor {
+    orbit_id: u32;
+    orbit_type: OrbitDescriptor::TypeOrbit;
+    width: u8;
+    tag_bits: u8;
+    is_active: bool = false;
+    nesting_level: u8 = 0;
+    parent_orbit: u32 = 0;
+    
+    is_valid: (this) -> bool = {
+        return this.orbit_id < 256 && this.nesting_level < adaptive_config.orbit_nesting_limit
+    };
+    
+    can_nest_under: (this, parent: PureOrbitDescriptor) -> bool = {
+        return this.orbit_type != parent.orbit_type || 
+               this.nesting_level < parent.nesting_level + 1
+    };
+    
+    get_register_width: (this) -> u8 = {
+        return this.width
+    }
+};
+
+export struct PureOrbitState {
+    active_orbits: std::bitset<256>;
+    orbit_stack: std::vector<u32>;
+    orbit_descriptors: std::array<PureOrbitDescriptor, 256>;
+    
+    with_orbit_enabled: (this, orbit_id: u32) -> PureOrbitState = {
+        if orbit_id >= 256 { return *this; }
+        new_state := *this;
+        new_state.active_orbits.set(orbit_id);
+        new_state.orbit_stack.push_back(orbit_id);
+        return new_state
+    };
+    
+    is_orbit_active: (this, orbit_id: u32) -> bool = {
+        return orbit_id < 256 && this.active_orbits.test(orbit_id)
+    };
+    
+    get_current_orbit: (this) -> u32 = {
+        return this.orbit_stack.empty() ? 0 : this.orbit_stack.back()
+    }
+};
+
+// ============================================================================
+// ADVANCED SCANNER WITH ADAPTIVE THRESHOLDS (from confix_fishy_detector.cpp2)
+// ============================================================================
+
+export struct AdaptiveScanner {
+    thresholds: AdaptiveThresholds = adaptive_config;
+    
+    enum ConfixType {
+        PARENTHESES, BRACKETS, BRACES, ANGLE_BRACKETS,
+        STRINGS, CHAR_LITERALS, COMMENTS, TEMPLATE_ARGS
+    };
+    
+    struct ConfixTracker {
+        confix_type: ConfixType;
+        open_char: char;
+        close_char: char;
+        open_count: size_t = 0;
+        close_count: size_t = 0;
+        mismatch_count: size_t = 0;
+        max_depth: size_t = 0;
+        current_depth: size_t = 0
+    };
+    
+    enum FishyType {
+        UNMATCHED_BRACKET, TYPE_CONTRADICTION, INDENTATION_JUMP,
+        KEYWORD_WRONG_CONTEXT, SUSPICIOUS_DELIMITER, EMPTY_BLOCK,
+        NESTING_OVERFLOW, MALFORMED_LITERAL
+    };
+    
+    struct FishyPattern {
+        fishy_type: FishyType;
+        position: size_t;
+        line: size_t;
+        column: size_t;
+        severity: int;
+        message: std::string;
+        context: std::string;
+        confidence: double
+    };
+    
+    struct ScannerContext {
+        trackers: std::array<ConfixTracker, 8>;
+        fishy_patterns: ThermalPatternVect0r = _v();
+        total_mismatches: size_t = 0;
+        max_nesting_depth: size_t = 0
+    };
+    
+    // Adaptive scanning with threshold-based decisions
+    scan_with_adaptive_thresholds: (this, source: std::string) -> ScannerContext = {
+        context := initialize_trackers();
+        
+        // Adaptive depth tracking
+        for i := 0; i < source.size(); i++ do (i) {
+            ch := source[i];
+            
+            for j := 0; j < context.trackers.size(); j++ do (j) {
+                tracker := context.trackers[j];
+                
+                if ch == tracker.open_char {
+                    tracker.open_count++;
+                    tracker.current_depth++;
+                    tracker.max_depth = std::max(tracker.max_depth, tracker.current_depth);
+                    
+                    // Adaptive: Check for nesting overflow
+                    if tracker.current_depth > thresholds.max_nesting_depth {
+                        fishy := FishyPattern{
+                            .fishy_type = FishyType::NESTING_OVERFLOW,
+                            .position = i,
+                            .line = 1, // Simplified
+                            .column = i,
+                            .severity = 7,
+                            .message = "Nesting depth exceeds threshold: " + std::to_string(tracker.current_depth),
+                            .context = get_context(source, i, 20),
+                            .confidence = 0.9
+                        };
+                        context.fishy_patterns = context.fishy_patterns + fishy
+                    }
+                } else if ch == tracker.close_char {
+                    tracker.close_count++;
+                    if tracker.current_depth > 0 {
+                        tracker.current_depth--
+                    } else {
+                        tracker.mismatch_count++;
+                        context.total_mismatches++;
+                        
+                        // Adaptive confidence based on thresholds
+                        confidence := thresholds.fishy_detection_sensitivity;
+                        fishy := FishyPattern{
+                            .fishy_type = FishyType::UNMATCHED_BRACKET,
+                            .position = i,
+                            .line = 1,
+                            .column = i,
+                            .severity = 8,
+                            .message = "Unmatched closing bracket: " + std::string(1, ch),
+                            .context = get_context(source, i, 20),
+                            .confidence = confidence
+                        };
+                        context.fishy_patterns = context.fishy_patterns + fishy
+                    }
+                }
+                
+                context.trackers[j] = tracker
+            }
+        }
+        
+        return context
+    };
+    
+    private initialize_trackers: (this) -> ScannerContext = {
+        context: ScannerContext = ();
+        
+        confix_pairs := std::array<std::pair<char, char>, 8>{
+            std::make_pair('(', ')'),
+            std::make_pair('[', ']'),
+            std::make_pair('{', '}'),
+            std::make_pair('<', '>'),
+            std::make_pair('"', '"'),
+            std::make_pair('\'', '\''),
+            std::make_pair('/', '/'),
+            std::make_pair('<', '>')
+        };
+        
+        for i := 0; i < confix_pairs.size(); i++ do (i) {
+            context.trackers[i] = ConfixTracker{
+                .confix_type = (ConfixType)i,
+                .open_char = confix_pairs[i].first,
+                .close_char = confix_pairs[i].second
+            }
+        }
+        
+        return context
+    };
+    
+    private get_context: (this, source: std::string, pos: size_t, window: size_t) -> std::string = {
+        start := pos > window ? pos - window : 0;
+        end := pos + window < source.size() ? pos + window : source.size();
+        return source.substr(start, end - start)
+    }
+};
+
+// ============================================================================
+// WAM (WARREN ABSTRACT MACHINE) IMPLEMENTATION
+// ============================================================================
+
+export struct WAMTerm {
+    type: enum { VARIABLE, CONSTANT, STRUCTURE };
+    value: std::string;
+    args: std::vector<WAMTerm>
+};
+
+export struct WAMInstruction {
+    type: enum { PUT_VARIABLE, PUT_VALUE, GET_VARIABLE, GET_VALUE, CALL, PROCEED };
+    arg1: std::string;
+    arg2: std::string
+};
+
+export struct WarrenAbstractMachine {
+    code: std::vector<WAMInstruction>;
+    heap: std::vector<WAMTerm>;
+    stack: std::vector<std::map<std::string, size_t>>;
+    registers: std::array<size_t, 100>; // Register file
+    pc: size_t = 0; // Program counter
+    
+    thresholds: AdaptiveThresholds = adaptive_config;
+    
+    // Adaptive unification with depth limits
+    unify: (inout this, term1: WAMTerm, term2: WAMTerm) -> bool = {
+        if unification_depth > thresholds.unification_depth_limit {
+            return false; // Prevent infinite recursion
+        }
+        
+        unification_depth++;
+        result := unify_internal(term1, term2, _v());
+        unification_depth--;
+        return result
+    };
+    
+    private unify_internal: (this, term1: WAMTerm, term2: WAMTerm, bindings: ThermalPatternVect0r<WAMBinding> = _v()) -> bool = {
+        if term1.type == WAMTerm::VARIABLE {
+            // Bind variable using Pai2
+            new_binding: WAMBinding = {term1.value, term2};
+            bindings = bindings + new_binding;
+            return true
+        } else if term1.type == WAMTerm::CONSTANT && term2.type == WAMTerm::CONSTANT {
+            return term1.value == term2.value
+        } else if term1.type == WAMTerm::STRUCTURE && term2.type == WAMTerm::STRUCTURE {
+            if term1.value != term2.value || term1.args.size() != term2.args.size() {
+                return false
+            }
+            for i := 0; i < term1.args.size(); i++ do (i) {
+                if !unify_internal(term1.args[i], term2.args[i], bindings) {
+                    return false
+                }
+            }
+            return true
+        }
+        return false
+    };
+    
+    private unification_depth: size_t = 0;
+    
+    // Execute WAM code with adaptive backtracking limits
+    execute: (inout this) -> bool = {
+        backtrack_count := 0;
+        
+        while pc < code.size() {
+            if backtrack_count > thresholds.backtracking_limit {
+                std::cout << "Backtracking limit exceeded\n";
+                return false
+            }
+            
+            instruction := code[pc];
+            
+            match instruction.type {
+                WAMInstruction::PUT_VARIABLE => {
+                    // Handle variable placement
+                    registers[std::stoi(instruction.arg1)] = heap.size();
+                    heap.push_back(WAMTerm{.type = WAMTerm::VARIABLE})
+                },
+                WAMInstruction::CALL => {
+                    // Handle procedure call
+                    // Simplified implementation
+                },
+                _ => {
+                    // Handle other instructions
+                }
+            }
+            
+            pc++;
+            backtrack_count++
+        }
+        
+        return true
+    }
+};
+
+// ============================================================================
+// KOTLIN CONCURRENCY PATTERNS (from kotlin_metaclasses.cpp2)
+// ============================================================================
+
+export struct KotlinCoroutine {
+    context: suspend_context = ();
+    result: std::optional<int> = std::nullopt;
+    
+    launch: (inout this, block: std::function<int()>) = {
+        std::cout << "Coroutine launched\n";
+        context.suspend();
+        result = block();
+        context.resume()
+    };
+    
+    await: (this) -> int = {
+        if result.has_value() {
+            return result.value()
+        }
+        throw std::runtime_error("No result available")
+    }
+};
+
+export struct KotlinFlow<T> {
+    values: std::vector<T> = ();
+    
+    emit: (inout this, value: T) = {
+        values.push_back(value);
+        std::cout << "Flow emit: " << value << "\n"
+    };
+    
+    collect: (this, collector: std::function<void(T)>) = {
+        std::cout << "Flow collect:\n";
+        for values do (v) {
+            collector(v)
+        }
+    };
+    
+    map: <U> (this, transform: std::function<U(T)>) -> KotlinFlow<U> = {
+        result: KotlinFlow<U> = ();
+        for values do (v) {
+            result.emit(transform(v))
+        }
+        return result
+    }
+};
+
+// ============================================================================
+// RETE NETWORK INTEGRATION (from trikeshed_rete_metaclass.cpp2)
+// ============================================================================
+
+export struct RETENetwork {
+    productions: std::unordered_map<std::string, GrammarPattern>;
+    
+    add_production: (inout this, name: std::string, pattern: GrammarPattern) = {
+        productions[name] = pattern
+    };
+    
+    process_sequence: (inout this, input: std::vector<GrammarElement>) -> std::vector<std::string> = {
+        matched: std::vector<std::string> = ();
+        
+        for production : productions do (p) {
+            // Simplified matching
+            matched.push_back(p.first)
+        }
+        
+        return matched
+    }
+};
+
+// ============================================================================
+// PUBLIC API (no demos)
+// ============================================================================
+//
+// Exports a minimal, rigorous set of APIs that other modules/tests can call.
+// No side-effecting demos or top-level `main` are present in this file.
+//
+// Functions:
+//  - configure_adaptive(level) -> void
+//  - scan_and_report(source) -> std::vector<std::string>  (human-readable issues)
+//  - wam_unify_terms(t1, t2) -> bool
+//  - create_join64_wampack(functor, arity) -> Join64
+//
+export configure_adaptive: (lvl: OptimizationLevel) -> void = {
+    adaptive_config.configure_for_level(lvl)
+};
+
+export scan_and_report: (source: std::string) -> std::vector<std::string> = {
+    scanner: AdaptiveScanner = ();
+    context := scanner.scan_with_adaptive_thresholds(source);
+    reports: std::vector<std::string> = ();
+
+    for fp : context.fishy_patterns {
+        // Compose a concise, stable message for external tooling
+        msg := fp.message + " (pos=" + std::to_string(fp.position) +
+               ", line=" + std::to_string(fp.line) +
+               ", col=" + std::to_string(fp.column) +
+               ", conf=" + std::to_string(fp.confidence) + ")";
+        reports.push_back(msg)
+    }
+
+    return reports
+};
+
+export wam_unify_terms: (t1: WAMTerm, t2: WAMTerm) -> bool = {
+    wam: WarrenAbstractMachine = ();
+    return wam.unify(t1, t2)
+};
+
+export create_join64_wampack: (functor: u32, arity: u8) -> Join64 = {
+    j: Join64 = ();
+    j.pack_wam_term(functor, arity);
+    return j
+};

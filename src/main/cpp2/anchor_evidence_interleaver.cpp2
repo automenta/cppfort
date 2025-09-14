@@ -1,0 +1,463 @@
+// anchor_evidence_interleaver.cpp2
+// xAI 4.2 compatible anchor-based evidence interleaving system
+// Implements the five core anchor types with cascading evidence ranges
+
+import std;
+#include <span>
+#include <variant>
+#include <ranges>
+#include <immintrin.h>
+
+// Core anchor types for evidence ranges
+enum class AnchorType : u32 {
+    COUNT_DELIMITERS = 1 << 0,     // Repetition patterns, array bounds, loops
+    INDENTATION = 1 << 1,          // Scope-based evidence from whitespace
+    NUMBER_DUCK_TYPING = 1 << 2,   // Numeric literal classification
+    LEGAL_CLASSES = 1 << 3,        // Valid C++2b constructs
+    CASCADING_RANGES = 1 << 4      // Hierarchical evidence propagation
+};
+
+// Evidence range with span-based boundaries
+struct EvidenceRange {
+    std::span<const char> data_span;
+    AnchorType anchor_type;
+    double confidence;
+    size_t nesting_level;
+    std::vector<size_t> boundary_offsets;
+    
+    operator=: (out this, span: std::span<const char>, type: AnchorType, conf: double) = {
+        data_span = span;
+        anchor_type = type;
+        confidence = conf;
+        nesting_level = 0;
+        boundary_offsets = {};
+    }
+    
+    // Span-based operator overloading for evidence composition
+    operator+(that: EvidenceRange) -> EvidenceRange = {
+        // Merge evidence ranges with confidence weighting
+        merged_conf: double = (confidence + that.confidence) / 2.0;
+        merged_type: AnchorType = static_cast<AnchorType>(
+            static_cast<u32>(anchor_type) | static_cast<u32>(that.anchor_type)
+        );
+        
+        // Create combined span covering both ranges
+        start: const char* = std::min(data_span.data(), that.data_span.data());
+        end: const char* = std::max(
+            data_span.data() + data_span.size(),
+            that.data_span.data() + that.data_span.size()
+        );
+        
+        merged_span: std::span<const char> = std::span<const char>(start, end - start);
+        result: EvidenceRange = EvidenceRange(merged_span, merged_type, merged_conf);
+        result.nesting_level = std::max(nesting_level, that.nesting_level);
+        
+        return result;
+    }
+    
+    // Cascading evidence through nested scopes
+    cascade: (child_level: size_t) -> EvidenceRange = {
+        cascaded: EvidenceRange = *this;
+        cascaded.nesting_level = child_level;
+        // Confidence decay with depth
+        decay_factor: double = 1.0 - (child_level * 0.05);
+        cascaded.confidence = confidence * std::max(0.3, decay_factor);
+        return cascaded;
+    }
+};
+
+// xAI 4.2 variant typing for orbit composition
+using OrbitVariant = std::variant<
+    std::string,              // String literals
+    double,                   // Numeric types
+    std::vector<size_t>,      // Count patterns
+    std::pair<size_t, size_t> // Range boundaries
+>;
+
+struct VariantTypeEvidence {
+    OrbitVariant value;
+    double type_confidence;
+    AnchorType source_anchor;
+    std::string deduced_type;
+    
+    operator=: (out this, val: OrbitVariant, conf: double, anchor: AnchorType) = {
+        value = val;
+        type_confidence = conf;
+        source_anchor = anchor;
+        
+        // xAI 4.2 type deduction
+        std::visit([&](auto&& arg) {
+            using T = std::decay_t<decltype(arg)>;
+            if constexpr (std::is_same_v<T, std::string>) {
+                deduced_type = "string_literal";
+            } else if constexpr (std::is_same_v<T, double>) {
+                deduced_type = "numeric_literal";
+            } else if constexpr (std::is_same_v<T, std::vector<size_t>>) {
+                deduced_type = "count_pattern";
+            } else if constexpr (std::is_same_v<T, std::pair<size_t, size_t>>) {
+                deduced_type = "range_boundary";
+            }
+        }, value);
+    }
+};
+
+// Anchor interleaving engine with SIMD acceleration
+class AnchorEvidenceInterleaver {
+private:
+    std::vector<EvidenceRange> active_ranges;
+    std::vector<VariantTypeEvidence> type_cache;
+    size_t current_nesting_level = 0;
+    
+public:
+    // Process text with interleaved anchor detection
+    process_with_anchors: (text: std::string_view) -> std::vector<EvidenceRange> = {
+        results: std::vector<EvidenceRange> = {};
+        pos: size_t = 0;
+        
+        // Process in 64-byte SIMD-friendly chunks
+        chunk_size: size_t = 64;
+        
+        while pos < text.size() {
+            remaining: size_t = text.size() - pos;
+            current_chunk_size: size_t = std::min(chunk_size, remaining);
+            
+            chunk_span: std::span<const char> = std::span<const char>(
+                text.data() + pos, current_chunk_size
+            );
+            
+            // Interleave all anchor types on this chunk
+            count_ranges: auto = detect_count_delimiters(chunk_span, pos);
+            indent_ranges: auto = detect_indentation_patterns(chunk_span, pos);
+            number_ranges: auto = detect_number_duck_typing(chunk_span, pos);
+            class_ranges: auto = detect_legal_classes(chunk_span, pos);
+            
+            // Merge and cascade evidence
+            merged: auto = interleave_evidence_ranges(
+                count_ranges, indent_ranges, number_ranges, class_ranges
+            );
+            
+            results.insert(results.end(), merged.begin(), merged.end());
+            pos += current_chunk_size;
+        }
+        
+        return apply_cascading_ranges(results);
+    }
+    
+private:
+    // Count delimiter detection (arrays, loops, repetition)
+    detect_count_delimiters: (span: std::span<const char>, base_pos: size_t) 
+        -> std::vector<EvidenceRange> = {
+        ranges: std::vector<EvidenceRange> = {};
+        
+        // SIMD-accelerated bracket counting
+        #ifdef __AVX2__
+        if (span.size() >= 32) {
+            brackets: auto = simd_count_brackets(span);
+            for (bracket_pos: auto in brackets) {
+                if (is_array_pattern(span, bracket_pos)) {
+                    range: EvidenceRange = EvidenceRange(
+                        span.subspan(bracket_pos, 1),
+                        AnchorType::COUNT_DELIMITERS,
+                        0.85
+                    );
+                    ranges.push_back(range);
+                }
+            }
+        } else {
+        #endif
+            // Scalar fallback
+            for (i: size_t = 0; i < span.size(); ++i) {
+                if (span[i] == '[' || span[i] == '(' || span[i] == '{') {
+                    range: EvidenceRange = EvidenceRange(
+                        span.subspan(i, 1),
+                        AnchorType::COUNT_DELIMITERS,
+                        0.75
+                    );
+                    ranges.push_back(range);
+                }
+            }
+        #ifdef __AVX2__
+        }
+        #endif
+        
+        return ranges;
+    }
+    
+    // Indentation scope detection
+    detect_indentation_patterns: (span: std::span<const char>, base_pos: size_t)
+        -> std::vector<EvidenceRange> = {
+        ranges: std::vector<EvidenceRange> = {};
+        
+        line_start: size_t = 0;
+        for (i: size_t = 0; i < span.size(); ++i) {
+            if (span[i] == '\n') {
+                // Analyze indentation at line start
+                indent_count: size_t = count_leading_whitespace(span.subspan(line_start));
+                
+                if (indent_count > 0) {
+                    conf: double = std::min(0.9, 0.5 + (indent_count * 0.1));
+                    range: EvidenceRange = EvidenceRange(
+                        span.subspan(line_start, indent_count),
+                        AnchorType::INDENTATION,
+                        conf
+                    );
+                    range.nesting_level = indent_count / 4; // Assume 4-space indents
+                    ranges.push_back(range);
+                }
+                line_start = i + 1;
+            }
+        }
+        
+        return ranges;
+    }
+    
+    // Number duck typing with xAI 4.2 variant support
+    detect_number_duck_typing: (span: std::span<const char>, base_pos: size_t)
+        -> std::vector<EvidenceRange> = {
+        ranges: std::vector<EvidenceRange> = {};
+        
+        i: size_t = 0;
+        while i < span.size() {
+            if (std::isdigit(span[i])) {
+                start: size_t = i;
+                // Parse complete number
+                while i < span.size() && (std::isdigit(span[i]) || span[i] == '.') {
+                    ++i;
+                }
+                
+                number_span: auto = span.subspan(start, i - start);
+                has_decimal: bool = std::find(number_span.begin(), number_span.end(), '.') 
+                    != number_span.end();
+                
+                // Create variant evidence
+                if (has_decimal) {
+                    value: double = std::stod(std::string(number_span.begin(), number_span.end()));
+                    evidence: VariantTypeEvidence = VariantTypeEvidence(
+                        OrbitVariant(value), 0.9, AnchorType::NUMBER_DUCK_TYPING
+                    );
+                    type_cache.push_back(evidence);
+                }
+                
+                range: EvidenceRange = EvidenceRange(
+                    number_span,
+                    AnchorType::NUMBER_DUCK_TYPING,
+                    has_decimal ? 0.9 : 0.8
+                );
+                ranges.push_back(range);
+            } else {
+                ++i;
+            }
+        }
+        
+        return ranges;
+    }
+    
+    // Legal C++2b class construct detection
+    detect_legal_classes: (span: std::span<const char>, base_pos: size_t)
+        -> std::vector<EvidenceRange> = {
+        ranges: std::vector<EvidenceRange> = {};
+        
+        // Look for metaclass patterns, type declarations
+        keywords: std::vector<std::string> = {
+            "class", "struct", "concept", "requires", "type", "@metaclass"
+        };
+        
+        for (keyword: auto in keywords) {
+            pos: size_t = 0;
+            while true {
+                found: auto = std::search(
+                    span.begin() + pos, span.end(),
+                    keyword.begin(), keyword.end()
+                );
+                if (found == span.end()) break;
+                
+                offset: size_t = std::distance(span.begin(), found);
+                range: EvidenceRange = EvidenceRange(
+                    span.subspan(offset, keyword.length()),
+                    AnchorType::LEGAL_CLASSES,
+                    0.95
+                );
+                ranges.push_back(range);
+                pos = offset + keyword.length();
+            }
+        }
+        
+        return ranges;
+    }
+    
+    // Interleave evidence ranges with span operators
+    interleave_evidence_ranges: (
+        count: std::vector<EvidenceRange>,
+        indent: std::vector<EvidenceRange>,
+        number: std::vector<EvidenceRange>,
+        classes: std::vector<EvidenceRange>
+    ) -> std::vector<EvidenceRange> = {
+        all_ranges: std::vector<EvidenceRange> = {};
+        all_ranges.insert(all_ranges.end(), count.begin(), count.end());
+        all_ranges.insert(all_ranges.end(), indent.begin(), indent.end());
+        all_ranges.insert(all_ranges.end(), number.begin(), number.end());
+        all_ranges.insert(all_ranges.end(), classes.begin(), classes.end());
+        
+        // Sort by span position for proper interleaving
+        std::sort(all_ranges.begin(), all_ranges.end(), 
+            [](const EvidenceRange& a, const EvidenceRange& b) {
+                return a.data_span.data() < b.data_span.data();
+            });
+        
+        // Merge overlapping ranges using span operators
+        merged: std::vector<EvidenceRange> = {};
+        for (range: auto in all_ranges) {
+            if (!merged.empty() && ranges_overlap(merged.back(), range)) {
+                merged.back() = merged.back() + range; // Use overloaded operator
+            } else {
+                merged.push_back(range);
+            }
+        }
+        
+        return merged;
+    }
+    
+    // Apply cascading evidence through hierarchical ranges
+    apply_cascading_ranges: (ranges: std::vector<EvidenceRange>) 
+        -> std::vector<EvidenceRange> = {
+        cascaded: std::vector<EvidenceRange> = {};
+        
+        // Build nesting hierarchy
+        for (range: auto in ranges) {
+            if (range.anchor_type == AnchorType::INDENTATION) {
+                // This range establishes a scope level
+                current_nesting_level = range.nesting_level;
+            }
+            
+            // Apply cascading to all ranges at current level
+            if (range.nesting_level < current_nesting_level) {
+                cascaded_range: auto = range.cascade(current_nesting_level);
+                cascaded.push_back(cascaded_range);
+            } else {
+                cascaded.push_back(range);
+            }
+        }
+        
+        return cascaded;
+    }
+    
+    // SIMD helper functions
+    #ifdef __AVX2__
+    simd_count_brackets: (span: std::span<const char>) -> std::vector<size_t> = {
+        positions: std::vector<size_t> = {};
+        
+        // Load bracket patterns
+        open_brackets: __m256i = _mm256_set1_epi8('[');
+        close_brackets: __m256i = _mm256_set1_epi8(']');
+        
+        for (i: size_t = 0; i < span.size(); i += 32) {
+            chunk: __m256i = _mm256_loadu_si256(
+                reinterpret_cast<const __m256i*>(span.data() + i)
+            );
+            
+            open_mask: __m256i = _mm256_cmpeq_epi8(chunk, open_brackets);
+            close_mask: __m256i = _mm256_cmpeq_epi8(chunk, close_brackets);
+            
+            open_bits: u32 = _mm256_movemask_epi8(open_mask);
+            close_bits: u32 = _mm256_movemask_epi8(close_mask);
+            
+            // Extract positions of set bits
+            while (open_bits) {
+                pos: int = __builtin_ctz(open_bits);
+                positions.push_back(i + pos);
+                open_bits &= open_bits - 1;
+            }
+            
+            while (close_bits) {
+                pos: int = __builtin_ctz(close_bits);
+                positions.push_back(i + pos);
+                close_bits &= close_bits - 1;
+            }
+        }
+        
+        return positions;
+    }
+    #endif
+    
+    // Helper functions
+    is_array_pattern: (span: std::span<const char>, pos: size_t) -> bool = {
+        // Simple heuristic: bracket followed by number or identifier
+        if (pos + 1 < span.size()) {
+            return std::isdigit(span[pos + 1]) || std::isalpha(span[pos + 1]);
+        }
+        return false;
+    }
+    
+    count_leading_whitespace: (span: std::span<const char>) -> size_t = {
+        count: size_t = 0;
+        for (ch: char in span) {
+            if (ch == ' ' || ch == '\t') {
+                ++count;
+            } else {
+                break;
+            }
+        }
+        return count;
+    }
+    
+    ranges_overlap: (a: EvidenceRange, b: EvidenceRange) -> bool = {
+        a_start: const char* = a.data_span.data();
+        a_end: const char* = a_start + a.data_span.size();
+        b_start: const char* = b.data_span.data();
+        b_end: const char* = b_start + b.data_span.size();
+        
+        return !(a_end <= b_start || b_end <= a_start);
+    }
+};
+
+// Integration point for existing scanner pipeline
+class OrbitCompositionEngine {
+public:
+    interleaver: AnchorEvidenceInterleaver = {};
+    
+    // Compose orbits from evidence ranges with xAI 4.2 variant typing
+    compose_orbits: (text: std::string_view) -> std::vector<VariantTypeEvidence> = {
+        ranges: auto = interleaver.process_with_anchors(text);
+        orbits: std::vector<VariantTypeEvidence> = {};
+        
+        for (range: auto in ranges) {
+            // Create variant evidence based on anchor type
+            variant_ev: VariantTypeEvidence = create_variant_from_range(range);
+            orbits.push_back(variant_ev);
+        }
+        
+        return orbits;
+    }
+    
+private:
+    create_variant_from_range: (range: EvidenceRange) -> VariantTypeEvidence = {
+        switch (range.anchor_type) {
+            case AnchorType::COUNT_DELIMITERS: {
+                counts: std::vector<size_t> = {range.boundary_offsets.size()};
+                return VariantTypeEvidence(
+                    OrbitVariant(counts), range.confidence, range.anchor_type
+                );
+            }
+            case AnchorType::NUMBER_DUCK_TYPING: {
+                // Try to parse as number
+                text: std::string = std::string(range.data_span.begin(), range.data_span.end());
+                try {
+                    value: double = std::stod(text);
+                    return VariantTypeEvidence(
+                        OrbitVariant(value), range.confidence, range.anchor_type
+                    );
+                } catch (...) {
+                    return VariantTypeEvidence(
+                        OrbitVariant(text), range.confidence * 0.5, range.anchor_type
+                    );
+                }
+            }
+            default: {
+                text: std::string = std::string(range.data_span.begin(), range.data_span.end());
+                return VariantTypeEvidence(
+                    OrbitVariant(text), range.confidence, range.anchor_type
+                );
+            }
+        }
+    }
+};

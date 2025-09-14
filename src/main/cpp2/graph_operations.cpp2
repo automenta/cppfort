@@ -1,0 +1,57 @@
+module;
+
+#include <vector>
+#include <functional>
+#include <optional>
+#include <ranges>
+
+export module graph_operations;
+
+export namespace graph {
+    // Immutable, pure graph operations
+    template <typename NodeType, typename EdgeType>
+    class PureGraph {
+    public:
+        using node_view = std::ranges::view<NodeType>;
+        using edge_view = std::ranges::view<EdgeType>;
+
+    private:
+        std::vector<NodeType> _nodes;
+        std::vector<std::pair<size_t, size_t>> _edges;
+
+    public:
+        // Functional graph traversal
+        template <typename Visitor>
+        void traverse(Visitor&& visitor) const {
+            std::ranges::for_each(_nodes, visitor)
+        }
+
+        // Pure graph transformation
+        [[nodiscard]] PureGraph transform(
+            std::function<NodeType(const NodeType&)> node_transform,
+            std::function<EdgeType(const EdgeType&)> edge_transform = {}
+        ) const {
+            PureGraph transformed;
+            transformed._nodes = _nodes | 
+                std::views::transform(node_transform) | 
+                std::ranges::to<std::vector>();
+            
+            // Optional edge transformation
+            if (edge_transform) {
+                // Edge transformation logic
+            }
+
+            return transformed
+        }
+
+        // Efficient graph queries
+        std::optional<NodeType> find_node(
+            std::function<bool(const NodeType&)> predicate
+        ) const {
+            auto it = std::ranges::find_if(_nodes, predicate);
+            return it != _nodes.end() 
+                ? std::optional<NodeType>(*it) 
+                : std::nullopt
+        }
+    }
+}

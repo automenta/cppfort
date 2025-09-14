@@ -1,0 +1,23 @@
+
+// Test pipeline with comprehensive dogfood stress snippet
+// test_pipeline: () -> void = {
+//     std::cout << "Test pipeline started\n";
+//     // TODO: Add complex logic here once basic translation works
+// }
+
+main: () -> i32 = {
+    var orbit: CompilationOrbit = {}
+    orbit.name = "Stage1 Self-Hosting"
+    orbit.dependencies.push_back("libcpp2")
+    var wam_instructions: vector<string> = orbit.generate_wam_instructions()
+    for instruction: string in wam_instructions {
+        std::cout << instruction << "\n"
+    }
+    if orbit.verify() {
+        std::cout << "Self-hosting orbit verified successfully.\n"
+        // test_pipeline()
+        return 0
+    }
+    std::cout << "Self-hosting orbit verification failed.\n"
+    return 1
+}

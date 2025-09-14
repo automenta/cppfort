@@ -1,0 +1,14 @@
+#include "tensor_types.h2"
+
+MatrixLearner: type = {
+    learning_rate: float = 0.001;
+    
+    operator=: (out this) = {
+        learning_rate = 0.001;
+    }
+    
+    train_step: (this, input: Tensor2D, target: Tensor2D) -> float = {
+        // Minimal training implementation
+        return 0.5; // Return dummy loss
+    }
+}

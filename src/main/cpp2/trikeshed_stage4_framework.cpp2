@@ -1,0 +1,217 @@
+// trikeshed_stage4_framework.cpp2
+// Normalized type-alias framework for Stage4 OpenAPI3 + WAM -> MLIR TableGen
+
+#include <string>
+#include <vector>
+#include <functional>
+#include <map>
+#include <any>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+
+template<typename F, typename S>
+using Pai2 = std::pair<F,S>;
+
+template<typename T>
+struct LazyVec {
+    int first;
+    std::function<T(int)> second
+};
+
+template<typename T>
+using Vect0r = LazyVec<T>;
+
+template<typename F, typename S>
+using Vect02 = Vect0r<Pai2<F,S>>;
+
+template<typename T>
+struct Matrix {
+    Vect0r<int> first;
+    std::function<T(Vect0r<int>)> second
+};
+
+using CellMeta = std::function<std::map<std::string,std::any>()>;
+
+struct RowVec {
+    std::function<int()> size;
+    std::function<Pai2<std::any,CellMeta>(int)> get
+};
+
+struct Cursor {
+    std::function<int()> size;
+    std::function<RowVec(int)> get;
+    Vect02<std::string,std::string> colIdx;
+    std::map<std::string,std::any> metadata
+};
+
+template<typename ParseNode>
+using ParserOrbit = Vect0r<ParseNode>;
+
+struct ParseNode {
+    std::string node_type;
+    std::any content;
+    Vect0r<ParseNode> children;
+    CellMeta metadata
+};
+
+template<typename TypeConstraint>
+using TypeOrbit = Matrix<TypeConstraint>;
+
+struct TypeConstraint {
+    std::string constraint_type;
+    std::any left_type;
+    std::any right_type;
+    double confidence;
+    CellMeta metadata
+};
+
+using WAMOrbit = RowVec;
+
+struct WAMInstruction {
+    std::string opcode;
+    Vect0r<std::any> operands;
+    int address;
+    CellMeta metadata
+};
+
+struct OrbitWAMInstruction {
+    std::string opcode;
+    Vect0r<std::any> operands;
+    int address;
+    std::string orbit_context;
+    std::string projection_mode;
+    Pai2<int,int> cursor_position;
+    CellMeta metadata;
+    std::optional<std::string> openapi_operation_id;
+    std::optional<std::string> mlir_annotation
+};
+
+struct OpenAPI3Spec {
+    std::string raw_yaml;
+    std::map<std::string,std::any> components;
+    CellMeta metadata
+};
+
+struct MLIRTableGenSpec {
+    std::string tablegen_text;
+    CellMeta metadata
+};
+
+struct WAMBackendConfig {
+    std::string name;
+    std::map<std::string,std::any> options;
+    CellMeta metadata
+};
+
+using BridgeOrbit = Cursor;
+
+struct BridgeNode {
+    int from_stage;
+    int to_stage;
+    std::function<std::any(std::any)> transform;
+    std::function<bool(std::any)> validation;
+    CellMeta metadata
+};
+
+using SelfHostingOrbit = Pai2<ParserOrbit<ParseNode>, Pai2<TypeOrbit<TypeConstraint>, Pai2<WAMOrbit, BridgeOrbit>>>;
+
+// Helpers: convert OrbitWAMInstruction to MLIR TableGen stub
+inline MLIRTableGenSpec orbit_wam_to_mlir(const OrbitWAMInstruction &o) {
+    MLIRTableGenSpec s;
+    s.tablegen_text = "// mlir tablegen stub for opcode: " + o.opcode + "\n";
+    if (o.mlir_annotation) s.tablegen_text += "// annotation: " + *o.mlir_annotation + "\n";
+    s.metadata = [](){ return std::map<std::string,std::any>{}; };
+    return s
+}
+
+// Helpers: annotate WAMInstruction with OpenAPI mapping hints
+inline void attach_openapi_hint(OrbitWAMInstruction &o, const std::string &operation_id) {
+    o.openapi_operation_id = operation_id
+}
+
+// Minimal Stage4 service orbit type
+struct ServiceOrbit {
+    OpenAPI3Spec api_spec;
+    SelfHostingOrbit compile_orbit;
+    WAMBackendConfig wam_backend
+};
+
+// Quick factory: create a ServiceOrbit skeleton
+inline ServiceOrbit create_service_orbit(const std::string &yaml) {
+    ServiceOrbit s;
+    s.api_spec.raw_yaml = yaml;
+    s.wam_backend.name = "cppfront-wam";
+    s.wam_backend.options = {};
+    s.wam_backend.metadata = [](){ return std::map<std::string,std::any>{}; };
+    s.compile_orbit = SelfHostingOrbit{
+        ParserOrbit<ParseNode>{.first = 0, .second = [](int)->ParseNode{ throw std::out_of_range("empty"); }},
+        Pai2<TypeOrbit<TypeConstraint>, Pai2<WAMOrbit,BridgeOrbit>>{
+            TypeOrbit<TypeConstraint>{.first = Vect0r<int>{.first=0, .second = [](int)->int{return 0;}}, .second = [](Vect0r<int>){ throw std::out_of_range(""); }},
+            Pai2<WAMOrbit,BridgeOrbit>{
+                WAMOrbit{.size = []()->int{return 0;}, .get = [](int)->Pai2<std::any,CellMeta>{ throw std::out_of_range(""); }},
+                BridgeOrbit{.size = []()->int{return 0;}, .get = [](int)->RowVec{ throw std::out_of_range(""); }, .colIdx = Vect02<std::string,std::string>{.first=0, .second = [](int)->Pai2<std::string,std::string>{return {"",""};}}, .metadata = {}}
+            }
+        }
+    };
+    return s
+}
+
+// Analyze self-hosting gaps for Stage4 + OpenAPI3
+inline std::vector<std::string> analyze_stage4_gaps(const ServiceOrbit &svc) {
+    std::vector<std::string> gaps;
+    if (svc.api_spec.raw_yaml.empty()) gaps.push_back("OpenAPI3 spec missing");
+    if (svc.compile_orbit.first.first == 0) gaps.push_back("Parser orbit empty");
+    gaps.push_back("Check WAM instructions for MLIR annotations");
+    gaps.push_back("Validate WAM backend configuration for rule-driven execution");
+    return gaps
+}
+
+// Small utility: produce type-alias scaffolding string
+inline std::string generate_typealias_scaffold() {
+    return "using ParserOrbit = Vect0r<ParseNode>;\nusing TypeOrbit = Matrix<TypeConstraint>;\nusing WAMOrbit = RowVec;\nusing BridgeOrbit = Cursor;\n"
+}
+
+// End of trikeshed_stage4_framework.cpp2
+// Example WAM -> MLIR TableGen mappings and utilities
+inline MLIRTableGenSpec map_orbit_wam_example(const OrbitWAMInstruction &o) {
+    MLIRTableGenSpec s;
+    // Minimal mapping examples
+    if (o.opcode == "call") {
+        s.tablegen_text = "def WAM_Call : TableGenOp<\"wam.call\", [Attr<\"callee\">], [Operand<0>]> {\n  let summary = \"call operation\";\n}\n";
+        s.metadata = [](){ return std::map<std::string,std::any>{ {\"mapped\",\"call\"} }; };
+        return s
+    } else if (o.opcode == "load") {
+        s.tablegen_text = "def WAM_Load : TableGenOp<\"wam.load\", [], [Result<0>]> {\n  let summary = \"load operation\";\n}\n";
+        s.metadata = [](){ return std::map<std::string,std::any>{ {\"mapped\",\"load\"} }; };
+        return s
+    } else if (o.opcode == "store") {
+        s.tablegen_text = "def WAM_Store : TableGenOp<\"wam.store\", [Operand<0>], []> {\n  let summary = \"store operation\";\n}\n";
+        s.metadata = [](){ return std::map<std::string,std::any>{ {\"mapped\",\"store\"} }; };
+        return s
+    } else {
+        s.tablegen_text = "// Unknown opcode: " + o.opcode + "\n";
+        s.metadata = [](){ return std::map<std::string,std::any>{ {\"mapped\",\"unknown\"} }; };
+        return s
+    }
+}
+
+// Generate MLIR TableGen specs from a simple vector of OrbitWAMInstruction
+inline std::vector<MLIRTableGenSpec> generate_mlir_from_instructions(const std::vector<OrbitWAMInstruction> &instrs) {
+    std::vector<MLIRTableGenSpec> out;
+    out.reserve(instrs.size());
+    for (const auto &i : instrs) {
+        out.push_back(map_orbit_wam_example(i))
+    }
+    return out
+}
+
+// Convenience: produce concatenated TableGen text for quick inspection
+inline std::string concat_tablegen_text(const std::vector<MLIRTableGenSpec> &specs) {
+    std::string out;
+    for (const auto &s : specs) {
+        out += s.tablegen_text;
+        out += "\n"
+    }
+    return out
+}

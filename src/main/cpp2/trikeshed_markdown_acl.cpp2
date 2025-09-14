@@ -1,0 +1,456 @@
+// trikeshed_markdown_acl.cpp2
+// Boxed fenced markdown features with ACLs and git integration
+// Implements XACML-style access control and armored cipher encryption
+
+export module trikeshed_markdown_acl
+import std
+import <filesystem>
+import <openssl/evp.h>
+
+//==============================================================================
+// XACML-STYLE ACCESS CONTROL SYSTEM
+//==============================================================================
+
+// XACML Policy Decision Point
+xacl_policy_decision_point: @value type = {
+    policies: std::vector<xacl_policy> = ();
+
+    // Evaluate access request
+    evaluate: (this, request: xacl_access_request) -> xacl_decision = {
+        // Check all policies
+        for policy : policies {
+            decision := policy.evaluate(request);
+            if decision != xacl_decision::not_applicable {
+                return decision
+            }
+        }
+        return xacl_decision::deny
+    }
+
+    // Add policy
+    add_policy: (inout this, policy: xacl_policy) = {
+        policies.push_back(policy)
+    }
+}
+
+// XACML Policy
+xacl_policy: @value type = {
+    target: xacl_target = ();
+    rules: std::vector<xacl_rule> = ();
+    combining_algorithm: xacl_combining_algorithm = xacl_combining_algorithm::deny_overrides;
+
+    evaluate: (this, request: xacl_access_request) -> xacl_decision = {
+        // Check if policy applies to request
+        if !target.matches(request) {
+            return xacl_decision::not_applicable
+        }
+
+        // Evaluate rules
+        decisions: std::vector<xacl_decision> = ();
+        for rule : rules {
+            decisions.push_back(rule.evaluate(request))
+        }
+
+        // Apply combining algorithm
+        return combine_decisions(decisions, combining_algorithm)
+    }
+
+    combine_decisions: (decisions: std::vector<xacl_decision>, algorithm: xacl_combining_algorithm) -> xacl_decision = {
+        switch algorithm {
+            case xacl_combining_algorithm::deny_overrides {
+                for decision : decisions {
+                    if decision == xacl_decision::deny {
+                        return xacl_decision::deny
+                    }
+                }
+                return xacl_decision::permit
+            }
+            case xacl_combining_algorithm::permit_overrides {
+                for decision : decisions {
+                    if decision == xacl_decision::permit {
+                        return xacl_decision::permit
+                    }
+                }
+                return xacl_decision::deny
+            }
+            default {
+                return xacl_decision::deny
+            }
+        }
+    }
+}
+
+//==============================================================================
+// BOXED FENCED MARKDOWN SYSTEM
+//==============================================================================
+
+// Boxed fenced code block with ACLs
+boxed_fenced_block: @value type = {
+    language: std::string = "";
+    code: std::string = "";
+    acl_policies: std::vector<xacl_policy> = ();
+    git_chunk_id: std::string = "";
+    encrypted: bool = false;
+    cipher_key: std::vector<std::byte> = ();
+
+    // Constructor
+    operator=: (out this, lang: std::string, content: std::string) = {
+        language = lang;
+        code = content;
+        git_chunk_id = generate_git_chunk_id()
+    }
+
+    // Add ACL policy
+    add_acl_policy: (inout this, policy: xacl_policy) = {
+        acl_policies.push_back(policy)
+    }
+
+    // Check access
+    check_access: (this, subject: xacl_subject, action: xacl_action, resource: xacl_resource) -> bool = {
+        pdp: xacl_policy_decision_point = ();
+        for policy : acl_policies {
+            pdp.add_policy(policy)
+        }
+
+        request: xacl_access_request = (subject, action, resource);
+        decision := pdp.evaluate(request);
+
+        return decision == xacl_decision::permit
+    }
+
+    // Encrypt content
+    encrypt: (inout this, key: std::vector<std::byte>) -> bool = {
+        if encrypted {
+            return false
+        }
+
+        cipher_key = key;
+        // Use OpenSSL for encryption
+        encrypted_code := encrypt_aes256(code, key);
+        if encrypted_code {
+            code = encrypted_code.value();
+            encrypted = true;
+            return true
+        }
+        return false
+    }
+
+    // Decrypt content
+    decrypt: (inout this, key: std::vector<std::byte>) -> bool = {
+        if !encrypted {
+            return false
+        }
+
+        if key != cipher_key {
+            return false
+        }
+
+        decrypted_code := decrypt_aes256(code, key);
+        if decrypted_code {
+            code = decrypted_code.value();
+            encrypted = false;
+            return true
+        }
+        return false
+    }
+
+    // Generate git chunk ID
+    generate_git_chunk_id: () -> std::string = {
+        // Generate unique ID for git chunk embedding
+        timestamp := std::chrono::system_clock::now().time_since_epoch().count();
+        hash_input := language + code + std::to_string(timestamp);
+        return sha256_hash(hash_input)
+    }
+
+    // Convert to markdown
+    to_markdown: (this) -> std::string = {
+        fence := "```";
+        if encrypted {
+            fence = "```encrypted"
+        }
+
+        result := fence + language + "\n";
+        result += code + "\n";
+        result += fence + "\n";
+
+        // Add ACL metadata
+        if !acl_policies.empty() {
+            result += "\n<!-- ACL Policies:\n";
+            for i, policy : acl_policies {
+                result += "Policy " + std::to_string(i) + ": " + policy.to_string() + "\n"
+            }
+            result += "-->\n"
+        }
+
+        // Add git chunk metadata
+        if !git_chunk_id.empty() {
+            result += "\n<!-- Git Chunk ID: " + git_chunk_id + " -->\n"
+        }
+
+        return result
+    }
+}
+
+//==============================================================================
+// GIT INTEGRATION WITH ARMORED CIPHER
+//==============================================================================
+
+// Git chunk embedder
+git_chunk_embedder: @value type = {
+    repository_path: std::filesystem::path = "";
+    armored_cipher: armored_cipher_handler = ();
+
+    // Constructor
+    operator=: (out this, repo_path: std::filesystem::path) = {
+        repository_path = repo_path
+    }
+
+    // Embed boxed block as git chunk
+    embed_as_chunk: (this, block: boxed_fenced_block) -> std::optional<std::string> = {
+        // Create git object
+        git_object_content := create_git_object(block);
+
+        // Encrypt if needed
+        if block.encrypted {
+            git_object_content = armored_cipher.encrypt(git_object_content, block.cipher_key)
+        }
+
+        // Write to git objects
+        object_hash := write_git_object(git_object_content);
+
+        return object_hash
+    }
+
+    // Extract chunk from git
+    extract_chunk: (this, chunk_id: std::string, key: std::optional<std::vector<std::byte>>) -> std::optional<boxed_fenced_block> = {
+        // Read git object
+        git_object_content := read_git_object(chunk_id);
+
+        if !git_object_content {
+            return std::nullopt
+        }
+
+        // Decrypt if needed
+        content := git_object_content.value();
+        if key {
+            content = armored_cipher.decrypt(content, key.value())
+        }
+
+        // Parse back to boxed block
+        return parse_git_object_to_block(content)
+    }
+
+    // Create git object from block
+    create_git_object: (block: boxed_fenced_block) -> std::string = {
+        // Git object format: type size\0content
+        content := "blob " + std::to_string(block.to_markdown().size()) + "\0";
+        content += block.to_markdown();
+        return content
+    }
+
+    // Write git object
+    write_git_object: (content: std::string) -> std::string = {
+        // Calculate SHA-1 hash
+        hash := sha1_hash(content);
+
+        // Create object path
+        object_path := repository_path / ".git" / "objects" / hash.substr(0, 2) / hash.substr(2);
+
+        // Compress and write
+        compressed := zlib_compress(content);
+        std::filesystem::create_directories(object_path.parent_path());
+        write_file(object_path, compressed);
+
+        return hash
+    }
+
+    // Read git object
+    read_git_object: (hash: std::string) -> std::optional<std::string> = {
+        object_path := repository_path / ".git" / "objects" / hash.substr(0, 2) / hash.substr(2);
+
+        if !std::filesystem::exists(object_path) {
+            return std::nullopt
+        }
+
+        compressed := read_file(object_path);
+        decompressed := zlib_decompress(compressed);
+
+        // Parse git object format
+        null_pos := decompressed.find('\0');
+        if null_pos == std::string::npos {
+            return std::nullopt
+        }
+
+        return decompressed.substr(null_pos + 1)
+    }
+}
+
+//==============================================================================
+// ARMORED CIPHER HANDLER
+//==============================================================================
+
+armored_cipher_handler: @value type = {
+    // Encrypt data with AES-256
+    encrypt: (this, data: std::string, key: std::vector<std::byte>) -> std::string = {
+        // Use OpenSSL EVP for encryption
+        cipher_ctx := EVP_CIPHER_CTX_new();
+        EVP_EncryptInit_ex(cipher_ctx, EVP_aes_256_cbc(), nullptr, key.data(), nullptr);
+
+        output: std::vector<unsigned char> = ();
+        output.resize(data.size() + EVP_MAX_BLOCK_LENGTH);
+
+        out_len: int = 0;
+        EVP_EncryptUpdate(cipher_ctx, output.data(), &out_len,
+                         reinterpret_cast<const unsigned char*>(data.data()), data.size());
+
+        final_len: int = 0;
+        EVP_EncryptFinal_ex(cipher_ctx, output.data() + out_len, &final_len);
+
+        EVP_CIPHER_CTX_free(cipher_ctx);
+
+        // Convert to armored format (base64)
+        return base64_encode(std::string(output.begin(), output.end()))
+    }
+
+    // Decrypt data
+    decrypt: (this, armored_data: std::string, key: std::vector<std::byte>) -> std::string = {
+        // Decode from base64
+        decoded := base64_decode(armored_data);
+
+        // Use OpenSSL EVP for decryption
+        cipher_ctx := EVP_CIPHER_CTX_new();
+        EVP_DecryptInit_ex(cipher_ctx, EVP_aes_256_cbc(), nullptr, key.data(), nullptr);
+
+        output: std::vector<unsigned char> = ();
+        output.resize(decoded.size());
+
+        out_len: int = 0;
+        EVP_DecryptUpdate(cipher_ctx, output.data(), &out_len,
+                         reinterpret_cast<const unsigned char*>(decoded.data()), decoded.size());
+
+        final_len: int = 0;
+        EVP_DecryptFinal_ex(cipher_ctx, output.data() + out_len, &final_len);
+
+        EVP_CIPHER_CTX_free(cipher_ctx);
+
+        return std::string(output.begin(), output.begin() + out_len + final_len)
+    }
+}
+
+//==============================================================================
+// UTILITY FUNCTIONS
+//==============================================================================
+
+// Hash functions
+sha256_hash: (input: std::string) -> std::string = {
+    // Implementation using OpenSSL
+    hash: std::array<unsigned char, SHA256_DIGEST_LENGTH> = ();
+    SHA256(reinterpret_cast<const unsigned char*>(input.data()), input.size(), hash.data());
+
+    result: std::string = "";
+    for byte : hash {
+        result += std::format("{:02x}", byte)
+    }
+    return result
+}
+
+sha1_hash: (input: std::string) -> std::string = {
+    // Implementation using OpenSSL
+    hash: std::array<unsigned char, SHA1_DIGEST_LENGTH> = ();
+    SHA1(reinterpret_cast<const unsigned char*>(input.data()), input.size(), hash.data());
+
+    result: std::string = "";
+    for byte : hash {
+        result += std::format("{:02x}", byte)
+    }
+    return result
+}
+
+// Compression
+zlib_compress: (input: std::string) -> std::string = {
+    // Zlib compression implementation
+    // This would use zlib library
+    return input; // Placeholder
+}
+
+zlib_decompress: (input: std::string) -> std::string = {
+    // Zlib decompression implementation
+    return input; // Placeholder
+}
+
+// Base64 encoding/decoding
+base64_encode: (input: std::string) -> std::string = {
+    // Base64 encoding implementation
+    return input; // Placeholder
+}
+
+base64_decode: (input: std::string) -> std::string = {
+    // Base64 decoding implementation
+    return input; // Placeholder
+}
+
+// File operations
+write_file: (path: std::filesystem::path, content: std::string) -> void = {
+    file: std::ofstream = (path, std::ios::binary);
+    file.write(content.data(), content.size())
+}
+
+read_file: (path: std::filesystem::path) -> std::string = {
+    file: std::ifstream = (path, std::ios::binary | std::ios::ate);
+    size := file.tellg();
+    file.seekg(0);
+    content: std::string = "";
+    content.resize(size);
+    file.read(content.data(), size);
+    return content
+}
+
+//==============================================================================
+// DEMO AND USAGE
+//==============================================================================
+
+trikeshed_markdown_acl_demo: () -> void = {
+    std::cout << "🔒 TrikeShed Markdown ACL Demo\n";
+    std::cout << "==============================\n\n";
+
+    // Create a boxed fenced block
+    std::cout << "📦 Creating boxed fenced block...\n";
+    code_block: boxed_fenced_block = ("cpp2", R"(
+main: () -> int = {
+    std::cout << "Hello from encrypted code!\n";
+    return 0
+}
+)");
+
+    // Add ACL policy
+    std::cout << "🔐 Adding ACL policy...\n";
+    policy: xacl_policy = (); // Would need proper initialization
+    code_block.add_acl_policy(policy);
+
+    // Encrypt the block
+    std::cout << "🔒 Encrypting code block...\n";
+    key: std::vector<std::byte> = {std::byte(0x01), std::byte(0x02)}; // Example key
+    code_block.encrypt(key);
+
+    // Convert to markdown
+    std::cout << "📝 Converting to markdown...\n";
+    markdown := code_block.to_markdown();
+    std::cout << "Markdown output:\n" << markdown << "\n";
+
+    // Git integration demo
+    std::cout << "🔗 Git integration demo...\n";
+    embedder: git_chunk_embedder = (std::filesystem::current_path());
+    chunk_id := embedder.embed_as_chunk(code_block);
+
+    if chunk_id {
+        std::cout << "✅ Embedded as git chunk: " << chunk_id.value() << "\n";
+
+        // Extract the chunk
+        extracted := embedder.extract_chunk(chunk_id.value(), key);
+        if extracted {
+            std::cout << "✅ Successfully extracted chunk!\n"
+        }
+    }
+
+    std::cout << "🎉 TrikeShed Markdown ACL system ready!\n"
+}

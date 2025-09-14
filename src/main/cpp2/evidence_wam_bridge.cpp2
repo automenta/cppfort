@@ -1,0 +1,271 @@
+// evidence_wam_bridge.cpp2 - Chains scanner evidence to WAM input with polyglot orbit generation
+
+#include <string>
+#include <vector>
+#include <optional>
+#include <memory>
+#include "wide_scanner.h2" // Assume header for WideScanner and EvidenceChunk
+#include "stage2_backend_integration.h2" // For WAMInstruction, etc.
+#include "xai_42_anchor_evidence_system.cpp2" // Enhanced anchor system
+
+// Forward declare TypeEvidence, etc. (assume defined in headers)
+struct TypeEvidence { /* as above */ };
+struct EvidenceChunk { /* as above */ };
+struct WAMInstruction { /* as above */ };
+
+// Enhanced Bridge class with xAI 4.2 Anchor Integration
+struct CoroutineContext {
+    std::pair<std::string, std::string> keys;  // Combined keys from evidence
+    double confidence = 0.0;
+    std::vector<std::string> transitions;  // Target orbits for fan-out
+    std::string source_orbit;
+    std::vector<AnchorTuple> anchor_evidence; // xAI 4.2 anchor tuples
+    double anchor_boost = 0.0; // Confidence boost from anchor analysis
+    CoroutineContext(const std::string& k1, const std::string& k2, const std::string& src) 
+        : keys(k1, k2), source_orbit(src) {}
+};
+class EvidenceWAMBridge {
+public:
+    EvidenceWAMBridge() = default;
+
+    // Enhanced Chain: Tiled Anchor Scan -> Evidence -> WAM (Instantaneous)
+    std::vector<WAMInstruction> process_with_tiled_anchors(const std::string& source, const std::vector<std::string>& hints = {}) {
+        // Step 1: Use XAI Wide Scanner with tiled processing for instantaneous results
+        XAIWideScanner xai_scanner;
+        auto anchor_tuples = xai_scanner.scan_with_tiled_anchors(source);
+        
+        // Step 2: Extract enhanced evidence from anchor tuples
+        std::vector<std::shared_ptr<TypeEvidence>> enhanced_evidence;
+        for (const auto& tuple : anchor_tuples) {
+            // Convert anchor evidence to TypeEvidence format
+            for (size_t i = 0; i < 5; ++i) {
+                const auto& anchor = tuple.anchors[i];
+                if (anchor.confidence > 0.5) {
+                    std::string type_name = anchor_type_to_string(static_cast<AnchorType>(i));
+                    enhanced_evidence.push_back(
+                        std::make_shared<TypeEvidence>(type_name, anchor.confidence, "anchor_analysis")
+                    );
+                }
+            }
+        }
+        
+        // Step 3: Create enhanced evidence chunk
+        EnhancedEvidenceChunk enhanced_chunk;
+        enhanced_chunk.base_chunk.evidence_vector = enhanced_evidence;
+        enhanced_chunk.anchor_tuples = anchor_tuples;
+        
+        // Step 4: Generate WAM instructions with anchor boost
+        std::vector<WAMInstruction> wam_insts;
+        for (const auto& tuple : anchor_tuples) {
+            if (tuple.composite_confidence > 0.9) { // High-quality anchors only
+                WAMInstruction anchor_inst{
+                    WAMInstructionType::ORBIT_PATTERN_MATCH, 
+                    0, 0, 
+                    "xai_anchor_orbit", 
+                    "anchor_based", 
+                    compute_anchor_mask(tuple)
+                };
+                anchor_inst.evidence = enhanced_evidence;
+                wam_insts.push_back(anchor_inst);
+            }
+        }
+        
+        // Step 5: Add confix-optimized instructions
+        auto confix_instructions = generate_confix_wam_instructions(source, enhanced_evidence);
+        wam_insts.insert(wam_insts.end(), confix_instructions.begin(), confix_instructions.end());
+        
+        return wam_insts;
+    }
+    
+    // Original Chain: Scan -> Evidence -> WAM
+    std::vector<WAMInstruction> process_with_bridge(const std::string& source, const std::vector<std::string>& hints = {}) {
+        // Step 1: Scan with evidence
+        WideScanner scanner;
+        auto ev_chunk = scanner.scan_text(source); // Assume updated to return EvidenceChunk
+
+        // Step 2: Generate polyglot orbits from evidence (lang hints as nodes)
+        auto orbits = generate_polyglot_orbits(ev_chunk, hints);
+
+        // Step 3: Bundle effects for low-bias (from test_orbit_wam_composition)
+        auto bundled_effects = bundle_low_bias_effects(ev_chunk.evidence_vector, orbits);
+
+        // Step 4: Project to WAM instructions
+        std::vector&lt;WAMInstruction&gt; wam_insts;
+        for (const auto&amp; orbit : orbits) {
+            WAMInstruction inst{WAMInstructionType::ORBIT_PATTERN_MATCH, 0, 0, orbit.name, &quot;polyglot&quot;, 0};
+            inst.evidence = ev_chunk.evidence_vector; // Attach
+            // Dynamic mask from evidence (as in backend)
+            uint64_t mask = compute_derived_mask(ev_chunk.evidence_vector);
+            inst.orbit_mask = mask;
+            wam_insts.push_back(inst);
+        }
+
+        // Add bundled effects as additional instructions
+        for (const auto&amp; effect : bundled_effects) {
+            WAMInstruction eff_inst{WAMInstructionType::WAM_EXECUTION, effect.priority, 0, effect.name, &quot;bundled&quot;, 0};
+            eff_inst.evidence = std::nullopt; // Low-bias: no evidence tie
+            wam_insts.push_back(eff_inst);
+        }
+
+        return wam_insts;
+    }
+
+private:
+    // Generate polyglot orbits: evidence as graph nodes with lang hints
+    std::vector&lt;OrbitDescriptor&gt; generate_polyglot_orbits(const EvidenceChunk&amp; chunk, const std::vector&lt;std::string&gt;&amp; hints) {
+        std::vector&lt;OrbitDescriptor&gt; orbits;
+        for (const auto&amp; ev : chunk.evidence_vector) {
+            OrbitDescriptor orb{&quot;poly_orbit_&quot; + ev-&gt;type, 0, ev-&gt;confidence, &quot;Evidence-based orbit&quot;, ev-&gt;type, &quot;polyglot&quot;};
+            // Lang hints: if hints contain 'kotlin', add metaclass
+            bool is_kotlin = std::find(hints.begin(), hints.end(), &quot;kotlin&quot;) != hints.end();
+            if (is_kotlin) orb.metaclass += &quot;_kotlin&quot;;
+            orbits.push_back(orb);
+        }
+        // Combine keys into CoroutineContext for transitions
+        bool is_kotlin = std::find(hints.begin(), hints.end(), "kotlin") != hints.end();
+        for (size_t i = 0; i < chunk.evidence_vector.size(); ++i) {
+            for (size_t j = i + 1; j < chunk.evidence_vector.size(); ++j) {
+                const auto& ev1 = chunk.evidence_vector[i];
+                const auto& ev2 = chunk.evidence_vector[j];
+                std::string combined_key = ev1->type + "_" + ev2->type;
+                double avg_conf = (ev1->confidence + ev2->confidence) / 2.0;
+                CoroutineContext ctx(ev1->type, ev2->type, "base_orbit");
+                ctx.confidence = avg_conf;
+                // Fan-out: Add 2 potential transitions (e.g., direct combine, alternative)
+                ctx.transitions = {combined_key, "alt_" + combined_key};
+                // Simple transition rules based on confidence
+                uint64_t mask1 = compute_derived_mask({ev1});
+                uint64_t mask2 = compute_derived_mask({ev2});
+                uint64_t common_mask = mask1 & mask2;  // Pool common bits
+                if (avg_conf > 0.8) {
+                    ctx.transitions.push_back("failfast_orbit");
+                    // Add fan-out for failfast
+                    OrbitDescriptor failfast{"failfast_orbit", common_mask, avg_conf, "Failfast transition", "high_conf", "polyglot"};
+                    if (is_kotlin) failfast.metaclass += "_kotlin";
+                    orbits.push_back(failfast);
+                } else {
+                    // Longest speculative chain
+                    std::string chain = "speculative_chain_" + std::to_string(i) + "_" + std::to_string(j);
+                    ctx.transitions.push_back(chain);
+                    // Extend transitions for speculative
+                    ctx.transitions.push_back("extended_" + chain);
+                    OrbitDescriptor spec{"speculative_orbit_" + chain, common_mask, avg_conf * 0.8, "Speculative chain orbit", "low_conf", "polyglot"};
+                    if (is_kotlin) spec.metaclass += "_kotlin";
+                    orbits.push_back(spec);
+                }
+
+                // Create fan-out orbits for each transition
+                for (const auto& trans : ctx.transitions) {
+                    OrbitDescriptor fan_out{"trans_orbit_" + trans, 0, avg_conf * 0.95, "Fan-out transition orbit", combined_key, "polyglot"};
+                    if (is_kotlin) fan_out.metaclass += "_kotlin";
+                    orbits.push_back(fan_out);
+                }
+            }
+        }
+        // Add graph edges proxy (for concept_tree integration)
+        add_evidence_edges_proxy(chunk.candidates); // Calls external
+        return orbits;
+    }
+
+    // Bundle low-bias effects: average conf < 0.7 -> bundle with variance weight
+    struct BundledEffect {
+        std::string name;
+        uint16_t priority;
+    };
+    std::vector&lt;BundledEffect&gt; bundle_low_bias_effects(const std::vector&lt;std::shared_ptr&lt;TypeEvidence&gt;&gt;&amp; evidence, const std::vector&lt;OrbitDescriptor&gt;&amp; orbits) {
+        std::vector&lt;BundledEffect&gt; bundles;
+        double low_bias_threshold = 0.7;
+        for (size_t i = 0; i &lt; evidence.size(); ++i) {
+            if (evidence[i]-&gt;confidence &lt; low_bias_threshold) {
+                double var_weight = 1.0 / (1.0 + (evidence[i]-&gt;confidence * i)); // Simple low-bias weight
+                uint16_t prio = static_cast&lt;uint16_t&gt;(var_weight * 100);
+                bundles.push_back({&quot;low_bias_effect_&quot; + std::to_string(i), prio});
+            }
+        }
+        return bundles;
+    }
+
+    uint64_t compute_derived_mask(const std::vector<std::shared_ptr<TypeEvidence>>& evidence) {
+        // As in backend
+        uint64_t mask = 0;
+        size_t pos = 0;
+        for (const auto& ev : evidence) {
+            mask |= static_cast<uint64_t>((1ULL << pos) * ev->confidence);
+            ++pos;
+            if (pos > 63) break;
+        }
+        return mask;
+    }
+    
+    // Helper methods for enhanced anchor processing
+    std::string anchor_type_to_string(AnchorType type) {
+        switch (type) {
+            case AnchorType::COUNT_DELIMITERS: return "count_delimiters";
+            case AnchorType::INDENTATION: return "indentation";
+            case AnchorType::NUMBER_DUCK_TYPE: return "number_duck_type";
+            case AnchorType::LEGAL_CLASSES: return "legal_classes";
+            case AnchorType::CASCADING_RANGES: return "cascading_ranges";
+            default: return "unknown_anchor";
+        }
+    }
+    
+    uint64_t compute_anchor_mask(const AnchorTuple& tuple) {
+        // Compute orbit mask based on anchor composite confidence
+        uint64_t mask = 0;
+        double conf = tuple.composite_confidence;
+        
+        // Use anchor type positions for mask generation
+        for (size_t i = 0; i < 5; ++i) {
+            if (tuple.anchors[i].confidence > 0.1) {
+                uint64_t anchor_bit = static_cast<uint64_t>(conf * (1ULL << (i * 12)));
+                mask |= anchor_bit;
+            }
+        }
+        
+        return mask;
+    }
+    
+    std::vector<WAMInstruction> generate_confix_wam_instructions(
+        const std::string& source, 
+        const std::vector<std::shared_ptr<TypeEvidence>>& evidence) {
+        
+        std::vector<WAMInstruction> confix_insts;
+        
+        // Use TypeEvidenceHeuristic to find confix blocks
+        TypeEvidenceHeuristic heuristic;
+        auto confix_evidence = heuristic.collect_evidence_with_confix(source);
+        
+        for (const auto& ev : confix_evidence) {
+            if (ev->source == "confix_analysis" && ev->confidence > 0.8) {
+                WAMInstruction confix_inst{
+                    WAMInstructionType::ORBIT_PATTERN_MATCH,
+                    0, 0,
+                    "confix_" + ev->type_str,
+                    "confix_optimized",
+                    static_cast<uint64_t>(ev->confidence * 0xFFFF)
+                };
+                confix_inst.evidence = evidence;
+                confix_insts.push_back(confix_inst);
+            }
+        }
+        
+        return confix_insts;
+    }
+
+    // Proxy for concept_tree: add evidence edges (unbiased BFS placeholder)
+    void add_evidence_edges_proxy(const std::vector&lt;std::shared_ptr&lt;OrbitCandidate&gt;&gt;&amp; candidates) {
+        // Call to concept_tree add_edge (assume function exists or static)
+        // For now, log
+        std::cout &lt;&lt; &quot;Adding &quot; &lt;&lt; candidates.size() &lt;&lt; &quot; evidence edges to concept tree\n&quot;;
+        // In full, integrate with concept_tree::add_evidence_edge(candidate-&gt;name, weight = quality_score)
+    }
+};
+
+// Demo/main
+int main() {
+    EvidenceWAMBridge bridge;
+    std::string sample = &quot;int x = 42; double y = 3.14;&quot;;
+    auto wam = bridge.process_with_bridge(sample, {&quot;polyglot&quot;, &quot;kotlin&quot;});
+    std::cout &lt;&lt; &quot;Generated &quot; &lt;&lt; wam.size() &lt;&lt; &quot; WAM instructions from evidence bridge\n&quot;;
+    return 0;
+}

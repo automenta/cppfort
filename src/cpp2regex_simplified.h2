@@ -1,0 +1,482 @@
+//===- cpp2regex_simplified.h2 - Simplified Regex using Stage0 Metafunctions -===//
+//
+// Enhanced regex implementation using stage0 metafunctions to reduce complexity
+// Leverages @regex, @union, @flag_enum, and other stage0 patterns
+//
+//===----------------------------------------------------------------------===//
+
+//-----------------------------------------------------------------------
+// Core Regex Types using Stage0 Metafunctions
+//-----------------------------------------------------------------------
+
+// Regex pattern definitions using @regex metafunction
+cpp2_regex_patterns: @regex type = {
+    // Basic patterns
+    identifier_pattern    := R"([a-zA-Z_][a-zA-Z0-9_]*)";
+    number_pattern        := R"(\d+(\.\d+)?)";
+    string_pattern        := R"("([^"\\]|\\.)*")";
+    comment_pattern       := R"(//.*|/\*[\s\S]*?\*/)";
+
+    // Complex patterns
+    function_pattern      := R"(function\s+[a-zA-Z_][a-zA-Z0-9_]*\s*\([^)]*\)\s*(->\s*[^{]+)?\s*\{[^}]*\})";
+    class_pattern         := R"(@?[a-zA-Z_][a-zA-Z0-9_]*\s*:\s*@?[a-zA-Z_][a-zA-Z0-9_]*\s+type\s*=\s*\{[^}]*\})";
+    metaclass_pattern     := R"(@[a-zA-Z_][a-zA-Z0-9_]*\s+[a-zA-Z_][a-zA-Z0-9_]*\s*:\s*[a-zA-Z_][a-zA-Z0-9_]*\s+type\s*=\s*\{[^}]*\})";
+
+    // Whitespace and formatting
+    whitespace_pattern    := R"(\s+)";
+    indentation_pattern   := R"(^[ \t]+)";
+    empty_line_pattern    := R"(^\s*$)";
+}
+
+// Match result using @union pattern from stage0
+regex_match_result: @union type = {
+    successful_match: match_data;
+    failed_match: error_info;
+    no_match: empty_result;
+}
+
+// Match data structure
+match_data: @value type = {
+    matched_text: std::string;
+    start_position: size_t;
+    end_position: size_t;
+    groups: std::vector<std::string>;
+    confidence: double;
+}
+
+// Error information
+error_info: @value type = {
+    error_message: std::string;
+    error_position: size_t;
+    error_code: regex_error_code;
+}
+
+// Empty result
+empty_result: @value type = {
+    reason: std::string = "no match found";
+}
+
+// Error codes using @flag_enum from stage0
+regex_error_code: @flag_enum<u8> type = {
+    invalid_pattern;
+    unmatched_groups;
+    backreference_error;
+    quantifier_error;
+    character_class_error;
+    recursion_limit_exceeded;
+    timeout_exceeded;
+}
+
+//-----------------------------------------------------------------------
+// Simplified Regex Engine using Stage0 Patterns
+//-----------------------------------------------------------------------
+
+// Main regex engine using @value pattern
+cpp2_regex_engine: @value type = {
+    patterns: cpp2_regex_patterns = ();
+
+    // Match text against pattern
+    match: (text: std::string_view, pattern_name: std::string) -> regex_match_result = {
+        // Use pattern matching with inspect from stage0
+        result := inspect pattern_name {
+            "identifier"    => match_identifier(text);
+            "number"        => match_number(text);
+            "string"        => match_string(text);
+            "function"      => match_function(text);
+            "class"         => match_class(text);
+            "metaclass"     => match_metaclass(text);
+            "whitespace"    => match_whitespace(text);
+            _               => regex_match_result{empty_result{"unknown pattern"}};
+        };
+        return result;
+    }
+
+    // Search for pattern in text
+    search: (text: std::string_view, pattern_name: std::string, start_pos: size_t = 0) -> regex_match_result = {
+        // Search implementation using stage0 patterns
+        for i: size_t = start_pos; i < text.size(); i++ {
+            substring := text.substr(i);
+            result := match(substring, pattern_name);
+
+            if result.is_successful_match() {
+                // Adjust positions for original text
+                match := result.as_successful_match();
+                adjusted_match := match_data{
+                    matched_text: match.matched_text,
+                    start_position: i + match.start_position,
+                    end_position: i + match.end_position,
+                    groups: match.groups,
+                    confidence: match.confidence
+                };
+                return regex_match_result{adjusted_match};
+            }
+        }
+
+        return regex_match_result{empty_result{"pattern not found"}};
+    }
+
+    // Replace matches using stage0 patterns
+    replace: (text: std::string, pattern_name: std::string, replacement: std::string) -> std::string = {
+        result := text;
+        pos: size_t = 0;
+
+        while true {
+            match_result := search(result, pattern_name, pos);
+            if !match_result.is_successful_match() {
+                break;
+            }
+
+            match := match_result.as_successful_match();
+            // Replace the matched text
+            result = result.substr(0, match.start_position) +
+                    replacement +
+                    result.substr(match.end_position);
+
+            pos = match.start_position + replacement.size();
+        }
+
+        return result;
+    }
+
+    // Validate pattern syntax
+    validate_pattern: (pattern: std::string) -> bool = {
+        // Basic validation using stage0 safety patterns
+        if pattern.empty() {
+            return false;
+        }
+
+        // Check for balanced parentheses
+        paren_count: int = 0;
+        bracket_count: int = 0;
+        brace_count: int = 0;
+
+        for c: char in pattern {
+            inspect c {
+                '(' => paren_count++;
+                ')' => paren_count--;
+                '[' => bracket_count++;
+                ']' => bracket_count--;
+                '{' => brace_count++;
+                '}' => brace_count--;
+                _   => ; // Continue
+            };
+
+            // Early exit on negative counts (unbalanced)
+            if unchecked_cmp_less(paren_count, 0) ||
+               unchecked_cmp_less(bracket_count, 0) ||
+               unchecked_cmp_less(brace_count, 0) {
+                return false;
+            }
+        }
+
+        // Final balance check
+        return paren_count == 0 && bracket_count == 0 && brace_count == 0;
+    }
+}
+
+//-----------------------------------------------------------------------
+// Pattern Matching Functions using Stage0 Safety Features
+//-----------------------------------------------------------------------
+
+// Use unchecked_* functions for performance-critical sections
+match_identifier: (text: std::string_view) -> regex_match_result = {
+    if text.empty() {
+        return regex_match_result{empty_result{"empty text"}};
+    }
+
+    // Use unchecked operations for performance
+    first_char := unchecked_subscript(text, 0);
+    if !is_valid_identifier_start(first_char) {
+        return regex_match_result{empty_result{"invalid start character"}};
+    }
+
+    // Find identifier length
+    length: size_t = 1;
+    while length < text.size() {
+        c := unchecked_subscript(text, length);
+        if !is_valid_identifier_char(c) {
+            break;
+        }
+        length++;
+    }
+
+    match := match_data{
+        matched_text: std::string(text.substr(0, length)),
+        start_position: 0,
+        end_position: length,
+        groups: std::vector<std::string>(),
+        confidence: 1.0
+    };
+
+    return regex_match_result{match};
+}
+
+match_number: (text: std::string_view) -> regex_match_result = {
+    if text.empty() {
+        return regex_match_result{empty_result{"empty text"}};
+    }
+
+    // Simple number matching (digits with optional decimal)
+    length: size_t = 0;
+    has_decimal: bool = false;
+
+    while length < text.size() {
+        c := unchecked_subscript(text, length);
+        if is_digit(c) {
+            length++;
+        } else if c == '.' && !has_decimal {
+            has_decimal = true;
+            length++;
+        } else {
+            break;
+        }
+    }
+
+    if length == 0 {
+        return regex_match_result{empty_result{"no digits found"}};
+    }
+
+    match := match_data{
+        matched_text: std::string(text.substr(0, length)),
+        start_position: 0,
+        end_position: length,
+        groups: std::vector<std::string>(),
+        confidence: 1.0
+    };
+
+    return regex_match_result{match};
+}
+
+match_string: (text: std::string_view) -> regex_match_result = {
+    if text.size() < 2 || unchecked_subscript(text, 0) != '"' {
+        return regex_match_result{empty_result{"not a string"}};
+    }
+
+    // Find closing quote
+    length: size_t = 1; // Skip opening quote
+    while length < text.size() {
+        c := unchecked_subscript(text, length);
+        if c == '"' {
+            length++; // Include closing quote
+            break;
+        } else if c == '\\' && length + 1 < text.size() {
+            // Skip escaped character
+            length += 2;
+        } else {
+            length++;
+        }
+    }
+
+    if length >= text.size() || unchecked_subscript(text, length - 1) != '"' {
+        return regex_match_result{error_info{"unterminated string", length, regex_error_code::unmatched_groups}};
+    }
+
+    match := match_data{
+        matched_text: std::string(text.substr(0, length)),
+        start_position: 0,
+        end_position: length,
+        groups: std::vector<std::string>(),
+        confidence: 1.0
+    };
+
+    return regex_match_result{match};
+}
+
+match_function: (text: std::string_view) -> regex_match_result = {
+    // Simplified function matching
+    if text.size() < 12 || !text.starts_with("function") { // "function" + space + name
+        return regex_match_result{empty_result{"not a function"}};
+    }
+
+    // Find function body boundaries
+    paren_depth: int = 0;
+    brace_depth: int = 0;
+    in_function: bool = false;
+    length: size_t = 0;
+
+    while length < text.size() {
+        c := unchecked_subscript(text, length);
+
+        if c == '(' {
+            paren_depth++;
+            in_function = true;
+        } else if c == ')' {
+            paren_depth--;
+        } else if c == '{' {
+            brace_depth++;
+        } else if c == '}' {
+            brace_depth--;
+            if brace_depth == 0 && in_function {
+                length++; // Include closing brace
+                break;
+            }
+        }
+
+        length++;
+    }
+
+    if brace_depth != 0 {
+        return regex_match_result{error_info{"unmatched braces", length, regex_error_code::unmatched_groups}};
+    }
+
+    match := match_data{
+        matched_text: std::string(text.substr(0, length)),
+        start_position: 0,
+        end_position: length,
+        groups: std::vector<std::string>(),
+        confidence: 0.9
+    };
+
+    return regex_match_result{match};
+}
+
+match_class: (text: std::string_view) -> regex_match_result = {
+    // Simplified class matching
+    if text.size() < 8 || !text.contains("type = {") { // minimum "x: type = {}"
+        return regex_match_result{empty_result{"not a class"}};
+    }
+
+    // Find class body boundaries
+    brace_depth: int = 0;
+    length: size_t = 0;
+
+    while length < text.size() {
+        c := unchecked_subscript(text, length);
+
+        if c == '{' {
+            brace_depth++;
+        } else if c == '}' {
+            brace_depth--;
+            if brace_depth == 0 {
+                length++; // Include closing brace
+                break;
+            }
+        }
+
+        length++;
+    }
+
+    if brace_depth != 0 {
+        return regex_match_result{error_info{"unmatched braces", length, regex_error_code::unmatched_groups}};
+    }
+
+    match := match_data{
+        matched_text: std::string(text.substr(0, length)),
+        start_position: 0,
+        end_position: length,
+        groups: std::vector<std::string>(),
+        confidence: 0.8
+    };
+
+    return regex_match_result{match};
+}
+
+match_metaclass: (text: std::string_view) -> regex_match_result = {
+    // Metaclass matching (starts with @)
+    if text.size() < 9 || !text.starts_with("@") { // minimum "@x x: type = {}"
+        return regex_match_result{empty_result{"not a metaclass"}};
+    }
+
+    return match_class(text); // Same structure as class
+}
+
+match_whitespace: (text: std::string_view) -> regex_match_result = {
+    if text.empty() {
+        return regex_match_result{empty_result{"empty text"}};
+    }
+
+    // Find whitespace sequence
+    length: size_t = 0;
+    while length < text.size() {
+        c := unchecked_subscript(text, length);
+        if !is_whitespace(c) {
+            break;
+        }
+        length++;
+    }
+
+    if length == 0 {
+        return regex_match_result{empty_result{"no whitespace"}};
+    }
+
+    match := match_data{
+        matched_text: std::string(text.substr(0, length)),
+        start_position: 0,
+        end_position: length,
+        groups: std::vector<std::string>(),
+        confidence: 1.0
+    };
+
+    return regex_match_result{match};
+}
+
+//-----------------------------------------------------------------------
+// Helper Functions using Stage0 Safety Features
+//-----------------------------------------------------------------------
+
+is_valid_identifier_start: (c: char) -> bool = {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+is_valid_identifier_char: (c: char) -> bool = {
+    return is_valid_identifier_start(c) || is_digit(c);
+}
+
+is_digit: (c: char) -> bool = {
+    return c >= '0' && c <= '9';
+}
+
+is_whitespace: (c: char) -> bool = {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+//-----------------------------------------------------------------------
+// High-Level Interface using Stage0 Patterns
+//-----------------------------------------------------------------------
+
+// Main regex interface
+cpp2_regex: @value type = {
+    engine: cpp2_regex_engine = ();
+
+    // Convenience methods
+    match: (text: std::string_view, pattern: std::string) -> regex_match_result = {
+        return engine.match(text, pattern);
+    }
+
+    search: (text: std::string_view, pattern: std::string) -> regex_match_result = {
+        return engine.search(text, pattern);
+    }
+
+    replace: (text: std::string, pattern: std::string, replacement: std::string) -> std::string = {
+        return engine.replace(text, pattern, replacement);
+    }
+
+    validate: (pattern: std::string) -> bool = {
+        return engine.validate_pattern(pattern);
+    }
+}
+
+//-----------------------------------------------------------------------
+// Example Usage and Testing
+//-----------------------------------------------------------------------
+
+main: () -> int = {
+    regex := cpp2_regex();
+
+    // Test identifier matching
+    test_text := "my_variable";
+    result := regex.match(test_text, "identifier");
+
+    if result.is_successful_match() {
+        match := result.as_successful_match();
+        std::cout << "Matched: " << match.matched_text << "\n";
+    } else {
+        std::cout << "No match found\n";
+    }
+
+    // Test pattern validation
+    valid_pattern := regex.validate("[a-z]+");
+    std::cout << "Pattern valid: " << (valid_pattern ? "yes" : "no") << "\n";
+
+    return 0;
+}

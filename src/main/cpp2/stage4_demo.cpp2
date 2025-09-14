@@ -1,0 +1,161 @@
+// Stage4 Demonstration - Dense Pairwise Abstractions with Visual Flow
+// 🔥❄️ Hot/Cold Mismatch Detection + 📚 Taxonomical Typealias Encyclopedia
+// 🚀 Reimplementing stage1-3 features in TrikeShed with enhanced ergonomics
+
+import std;
+import stage4_trikeshed_integration;
+
+main: () -> int = {
+    std::cout << "🎭 Stage4 TrikeShed Integration Demo\n";
+    std::cout << "====================================\n\n";
+
+    // 🌟 Initialize Stage4 Integrated System
+    system: stage4::Stage4IntegratedSystem = ();
+
+    // 📊 Demonstrate feature reimplementation
+    std::cout << "🔄 Reimplementing Stage1-3 Features:\n";
+    reimplementation_report := system.reimplement_stage_features();
+    std::cout << reimplementation_report << "\n";
+
+    // 🔥❄️ Demonstrate thermal analysis
+    std::cout << "🔥❄️ Thermal Pattern Analysis:\n";
+    thermal_mismatches := system.analyze_thermal_patterns();
+    for mismatch : thermal_mismatches {
+        std::cout << mismatch << "\n"
+    }
+    if thermal_mismatches.empty() {
+        std::cout << "✅ No thermal mismatches detected in current analysis\n"
+    }
+    std::cout << "\n";
+
+    // 📚 Demonstrate taxonomical encyclopedia
+    std::cout << "📚 Typealias Taxonomy Encyclopedia:\n";
+    taxonomy_report := system.generate_taxonomy_report();
+    std::cout << taxonomy_report << "\n";
+
+    // 🔍 Demonstrate hot/cold rule scanner
+    std::cout << "🔍 Hot/Cold Rule Scanner Analysis:\n";
+    sample_code := R"(
+        // Hot path - frequently executed
+        hot_function: () -> void = {
+            for i in 0..1000 do (i) {
+                process_hot_data(i);  // 🔥 HOT
+            }
+        }
+
+        // Cold path - rarely executed
+        cold_function: () -> void = {
+            lazy_load_cold_data();  // ❄️ COLD
+            process_rare_case()
+        }
+
+        // Mixed usage - potential mismatch
+        mixed_function: () -> void = {
+            hot_loop: for i in 0..100 do (i) {
+                cold_data := load_cold_structure();  // 🔥 + ❄️ = MISMATCH!
+                process_hot_with_cold(i, cold_data)
+            }
+        }
+    )";
+
+    scanner: stage4::HotColdRuleScanner = ();
+    thermal_analysis := scanner.scan_for_thermal_mismatches(sample_code);
+
+    std::cout << "Thermal Analysis Results:\n";
+    for result : thermal_analysis {
+        std::cout << "  " << result << "\n"
+    }
+    std::cout << "\n";
+
+    // 🎯 Demonstrate TrikeShed cursor operations with visual flow
+    std::cout << "🎯 TrikeShed Cursor Operations Demo:\n";
+
+    // Create sample data using TrikeShed abstractions
+    sample_data: trikeshed::Vect0r<int> = trikeshed::_v(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+
+    std::cout << "Original data: ";
+    for i in 0..sample_data.first do (i) {
+        std::cout << sample_data.second(i);
+        if i < sample_data.first - 1 { std::cout << ", "; }
+    }
+    std::cout << "\n";
+
+    // Apply functional transformations with visual operators
+    doubled: trikeshed::Vect0r<int> = sample_data | [](x: int) -> int { return x * 2; };  // α mapping
+    std::cout << "Doubled (α): ";
+    for i in 0..doubled.first do (i) {
+        std::cout << doubled.second(i);
+        if i < doubled.first - 1 { std::cout << ", "; }
+    }
+    std::cout << "\n";
+
+    // Filter even numbers (γ operation)
+    evens: trikeshed::Vect0r<int> = doubled | [](x: int) -> bool { return x % 2 == 0; } | [](x: int) -> int { return x; };
+    std::cout << "Evens (γ): ";
+    for i in 0..evens.first do (i) {
+        std::cout << evens.second(i);
+        if i < evens.first - 1 { std::cout << ", "; }
+    }
+    std::cout << "\n\n";
+
+    // 🚀 Demonstrate advanced TrikeShed features
+    std::cout << "🚀 Advanced TrikeShed Features:\n";
+
+    // Create cursor from data
+    cursor_data: vector<trikeshed::RowVec> = ();
+    for i in 0..3 do (i) {
+        row: trikeshed::RowVec = trikeshed::RowVec{
+            .size = () -> int { return 2; },
+            .get = [i](row_idx: int) -> trikeshed::Pai2<std::any, trikeshed::CellMeta> {
+                if row_idx == 0 {
+                    return trikeshed::Pai2<std::any, trikeshed::CellMeta>::create(
+                        std::any(i),
+                        []() -> trikeshed::CellMeta { return trikeshed::CellMeta{}; }
+                    )
+                } else {
+                    return trikeshed::Pai2<std::any, trikeshed::CellMeta>::create(
+                        std::any(i * 10),
+                        []() -> trikeshed::CellMeta { return trikeshed::CellMeta{}; }
+                    )
+                }
+            }
+        };
+        cursor_data.push_back(row)
+    }
+
+    sample_cursor: trikeshed::Cursor = trikeshed::Cursor{
+        .size = () -> int { return cursor_data.size(); },
+        .get = [cursor_data](row_idx: int) -> trikeshed::RowVec { return cursor_data[row_idx]; },
+        .colIdx = trikeshed::Vect02<trikeshed::TypeMemento, string>{},
+        .scalars = trikeshed::Vect0r<trikeshed::Scalar>{},
+        .writeISAM = [](const trikeshed::Cursor&, const string&) -> bool { return false; }
+    };
+
+    std::cout << "Cursor size: " << sample_cursor.size() << " rows\n";
+    std::cout << "Sample cursor data:\n";
+    for row in 0..sample_cursor.size() do (row) {
+        std::cout << "  Row " << row << ": ";
+        row_vec := sample_cursor.get(row);
+        for col in 0..row_vec.size() do (col) {
+            cell := row_vec.get(col);
+            try {
+                value := std::any_cast<int>(cell.first);
+                std::cout << value
+            } catch (const std::bad_any_cast&) {
+                std::cout << "?"
+            }
+            if col < row_vec.size() - 1 { std::cout << ", "; }
+        }
+        std::cout << "\n"
+    }
+
+    std::cout << "\n🎉 Stage4 Demo Complete!\n";
+    std::cout << "Features demonstrated:\n";
+    std::cout << "  ✅ Stage1-3 feature reimplementation\n";
+    std::cout << "  ✅ Hot/Cold mismatch detection\n";
+    std::cout << "  ✅ Taxonomical typealias encyclopedia\n";
+    std::cout << "  ✅ TrikeShed cursor operations\n";
+    std::cout << "  ✅ Visual flow with Unicode symbols\n";
+
+    return 0
+};

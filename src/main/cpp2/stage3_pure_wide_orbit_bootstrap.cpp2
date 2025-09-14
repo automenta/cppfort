@@ -1,0 +1,212 @@
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <vector>
+#include <iomanip>
+#include <cctype>
+#include <cstdint>
+#include <algorithm>
+#include <cmath>
+
+// ===== NORMALIZED ORBIT BOOTSTRAP SYSTEM =====
+
+// JSON value types with enhanced error handling
+enum class OrbitType {
+    None = 0,
+    OpenBrace = 1, 
+    CloseBrace = 2,  
+    OpenBracket = 3, 
+    CloseBracket = 4,  
+    Quote = 5,  
+    NumberStart = 6, 
+    NumberEnd = 7,  
+    StringStart = 8,
+    StringEnd = 9,
+    Colon = 10,
+    Comma = 11,
+    Unknown = 12
+};
+
+struct OrbitMatch {
+    size_t position = 0;
+    OrbitType type = OrbitType::None;
+    double confidence = 0.0;  // 0-1 score (e.g., balanced=1.0)
+    std::string snippet = "";  // Matched text
+    std::string context = "";  // Surrounding context for debugging
+    size_t line_number = 0;    // Line number for error reporting
+    size_t column_number = 0;  // Column number for error reporting
+    
+    // Constructor for easy initialization
+    OrbitMatch(size_t pos, OrbitType t, double conf, std::string_view snip, 
+               const std::string& ctx, size_t line, size_t col)
+        : position(pos), type(t), confidence(conf), snippet(snip), 
+          context(ctx), line_number(line), column_number(col) {}
+};
+
+// Bitmask for orbit flags (64-bit for chunk width).
+using OrbitMask = uint64_t;
+
+// Enhanced core scanner: Process input in 64-char chunks with improved error handling
+auto scan_orbits(std::string input) -> std::vector<OrbitMatch> {
+        std::vector<OrbitMatch> matches;
+        size_t chunk_size = 64;
+        int depth = 0;  // For balance check
+        size_t line_number = 1;
+        size_t column_number = 1;
+
+        for (size_t i = 0; i < input.size(); i += chunk_size) {
+            size_t end = std::min(i + chunk_size, input.size());
+            std::string chunk = input.substr(i, end - i);  // Use string instead of string_view
+
+            // Simple bitmask: Set bits for delimiters (bit 0='{', 1='}', etc.).
+            OrbitMask mask = 0;
+            for (size_t j = 0; j < chunk.size(); ++j) {
+                char ch = chunk[j];
+                size_t pos = i + j;
+
+                // Update line/column tracking
+                if (ch == '\n') {
+                    ++line_number;
+                    column_number = 1;
+                } else {
+                    ++column_number;
+                }
+
+                // Generate context (10 chars before and after)
+                size_t context_start = (pos >= 10) ? pos - 10 : 0;
+                size_t context_end = std::min(pos + 10, input.size());
+                std::string context = input.substr(context_start, context_end - context_start);
+
+                if (ch == '{') {
+                    mask |= (1ULL << 0);
+                    matches.emplace_back(pos, OrbitType::OpenBrace, 1.0, "{", context, line_number, column_number);
+                    ++depth;
+                } else if (ch == '}') {
+                    mask |= (1ULL << 1);
+                    matches.emplace_back(pos, OrbitType::CloseBrace, 1.0, "}", context, line_number, column_number);
+                    --depth;
+                } else if (ch == '[') {
+                    mask |= (1ULL << 2);
+                    matches.emplace_back(pos, OrbitType::OpenBracket, 1.0, "[", context, line_number, column_number);
+                    ++depth;
+                } else if (ch == ']') {
+                    mask |= (1ULL << 3);
+                    matches.emplace_back(pos, OrbitType::CloseBracket, 1.0, "]", context, line_number, column_number);
+                    --depth;
+                } else if (ch == '"') {
+                    mask |= (1ULL << 4);
+                    matches.emplace_back(pos, OrbitType::Quote, 1.0, "\"", context, line_number, column_number);
+                } else if (ch == ':') {
+                    matches.emplace_back(pos, OrbitType::Colon, 1.0, ":", context, line_number, column_number);
+                } else if (ch == ',') {
+                    matches.emplace_back(pos, OrbitType::Comma, 1.0, ",", context, line_number, column_number);
+                } else if (std::isdigit(static_cast<unsigned char>(ch)) || ch == '.' || ch == '-' || ch == '+' || ch == 'e' || ch == 'E') {
+                    // Enhanced number detection with better heuristics
+                    bool is_start = (j == 0 || !std::isdigit(static_cast<unsigned char>(chunk[j-1])) && chunk[j-1] != '.');
+                    bool is_end = (j == chunk.size()-1 || !std::isdigit(static_cast<unsigned char>(chunk[j+1])) && chunk[j+1] != '.');
+                    
+                    if (is_start) {
+                        matches.emplace_back(pos, OrbitType::NumberStart, 1.0, chunk.substr(j, 1), context, line_number, column_number);
+                    }
+                    if (is_end) {
+                        matches.emplace_back(pos, OrbitType::NumberEnd, 1.0, chunk.substr(j, 1), context, line_number, column_number);
+                    }
+                }
+            }
+
+            // Enhanced confidence calculation with better balance checking
+            bool balanced = (depth >= 0);
+            double conf = balanced ? 1.0 : std::max(0.1, 1.0 - (static_cast<double>(std::abs(depth)) / 100.0));
+            
+            // Update confidence for all matches
+            for (auto& m : matches) {
+                m.confidence = conf;
+            }
+        }
+
+        // Final balance check and validation
+        if (depth != 0) {
+            // Add error match for unbalanced input
+            matches.emplace_back(input.size(), OrbitType::Unknown, 0.1, "UNBALANCED", 
+                               "Input has " + std::to_string(depth) + " unmatched delimiters", 
+                               line_number, column_number);
+            
+            // Penalize all matches for imbalance
+            for (auto& m : matches) {
+                m.confidence *= 0.5;
+            }
+        }
+
+        return matches;
+    }
+
+    // Enhanced demo with CouchDB-like JSON and improved error reporting
+    auto demo_scan() -> int {
+        std::string sample_json = R"({"db":"oroboros_db","docs":[{"id":"doc1","rev":"1-stub","fields":{"name":"test","age":42}}],"effect":"Permit"})";
+
+        std::cout << "=== NORMALIZED BOOTSTRAP WIDE ORBIT SCAN ===" << std::endl;
+        std::cout << "Input: " << sample_json << std::endl << std::endl;
+
+        auto orbits = scan_orbits(sample_json);
+
+        std::cout << "Detected Orbits (" << orbits.size() << " matches):" << std::endl;
+        for (const auto& m : orbits) {
+            std::string type_str;
+            switch (m.type) {
+                case OrbitType::OpenBrace: type_str = "{"; break;
+                case OrbitType::CloseBrace: type_str = "}"; break;
+                case OrbitType::OpenBracket: type_str = "["; break;
+                case OrbitType::CloseBracket: type_str = "]"; break;
+                case OrbitType::Quote: type_str = "\""; break;
+                case OrbitType::NumberStart: type_str = "NumStart"; break;
+                case OrbitType::NumberEnd: type_str = "NumEnd"; break;
+                case OrbitType::Colon: type_str = ":"; break;
+                case OrbitType::Comma: type_str = ","; break;
+                case OrbitType::Unknown: type_str = "ERROR"; break;
+                default: type_str = "?"; break;
+            }
+            
+            std::cout << "Pos " << m.position << " (L" << m.line_number << ":" << m.column_number << "): " 
+                      << type_str << " (conf: " << std::fixed << std::setprecision(2) << m.confidence 
+                      << ", snippet: '" << m.snippet << "')";
+            
+            if (!m.context.empty() && m.type == OrbitType::Unknown) {
+                std::cout << " - " << m.context;
+            }
+            std::cout << std::endl;
+        }
+
+        // Enhanced validation with detailed reporting
+        size_t open_braces = 0, close_braces = 0, open_brackets = 0, close_brackets = 0;
+        bool has_errors = false;
+        
+        for (const auto& m : orbits) {
+            switch (m.type) {
+                case OrbitType::OpenBrace: ++open_braces; break;
+                case OrbitType::CloseBrace: ++close_braces; break;
+                case OrbitType::OpenBracket: ++open_brackets; break;
+                case OrbitType::CloseBracket: ++close_brackets; break;
+                case OrbitType::Unknown: has_errors = true; break;
+                default: break;
+            }
+        }
+        
+        bool braces_balanced = open_braces == close_braces;
+        bool brackets_balanced = open_brackets == close_brackets;
+        bool valid = braces_balanced && brackets_balanced && !has_errors;
+        
+        std::cout << std::endl << "=== VALIDATION RESULTS ===" << std::endl;
+        std::cout << "Braces: " << open_braces << " open, " << close_braces << " close - " 
+                  << (braces_balanced ? "BALANCED" : "UNBALANCED") << std::endl;
+        std::cout << "Brackets: " << open_brackets << " open, " << close_brackets << " close - " 
+                  << (brackets_balanced ? "BALANCED" : "UNBALANCED") << std::endl;
+        std::cout << "Errors: " << (has_errors ? "DETECTED" : "NONE") << std::endl;
+        std::cout << "Overall: " << (valid ? "VALID JSON" : "INVALID JSON") << std::endl;
+
+        return valid ? 0 : 1;
+    }
+
+int main() {
+    return demo_scan();
+}
+

@@ -1,0 +1,210 @@
+// Simplified Stage4 Wakeup Demo - Environment Variables and Append-Only Defaults
+// This demonstrates the core functionality without complex metaclass dependencies
+
+#include <iostream>
+#include <string>
+#include <vector>
+#include <map>
+#include <optional>
+#include <sstream>
+#include <cstdlib>  // for getenv
+
+using namespace std;
+
+// ============================================================================
+// STAGE4 CONFIGURATION WITH ENVIRONMENT VARIABLES
+// ============================================================================
+
+// Stage4 configuration structure
+struct stage4_config {
+    string env_docs_url = "";
+    bool append_only_mode = true;
+    uint8_t default_bit_width = 64;
+    int optimization_hints = 5;  // Default: BranchlessOps | Vectorizable
+
+    // Initialize from environment variables
+    void initialize_from_environment() {
+        // Read environment documentation URL
+        if (auto docs_env = getenv("STAGE4_ENV_DOCS_URL"); docs_env != nullptr) {
+            env_docs_url = string(docs_env);
+            cout << "📚 Environment docs URL: " << env_docs_url << "\n"
+        } else {
+            env_docs_url = "https://github.com/ororoboros-couchduck/docs/env-setup.md";
+            cout << "📚 Using default docs URL: " << env_docs_url << "\n"
+        }
+
+        // Read append-only mode setting
+        if (auto append_env = getenv("STAGE4_APPEND_ONLY"); append_env != nullptr) {
+            append_only_mode = string(append_env) == "true"
+        }
+        cout << "🔒 Append-only mode: " << (append_only_mode ? "enabled" : "disabled") << "\n";
+
+        // Read default bit width
+        if (auto bitwidth_env = getenv("STAGE4_DEFAULT_BIT_WIDTH"); bitwidth_env != nullptr) {
+            int bw = atoi(bitwidth_env);
+            if (bw == 64 || bw == 128) {
+                default_bit_width = (uint8_t)bw
+            }
+        }
+        cout << "⚙️  Default bit width: " << (int)default_bit_width << "\n";
+
+        // Read optimization hints
+        if (auto hints_env = getenv("STAGE4_OPTIMIZATION_HINTS"); hints_env != nullptr) {
+            optimization_hints = atoi(hints_env)
+        }
+        cout << "🚀 Optimization hints configured\n"
+    }
+
+    // Get documentation for environment setup
+    string get_env_setup_docs() {
+        stringstream docs;
+        docs << "Environment Variables for Stage4:\n";
+        docs << "  STAGE4_ENV_DOCS_URL    - URL to environment setup documentation\n";
+        docs << "  STAGE4_APPEND_ONLY     - Enable append-only operations (true/false)\n";
+        docs << "  STAGE4_DEFAULT_BIT_WIDTH - Default bit width (64 or 128)\n";
+        docs << "  STAGE4_OPTIMIZATION_HINTS - Optimization hints bitmask\n";
+        docs << "\nDocumentation: " << env_docs_url;
+        return docs.str()
+    }
+};
+
+// Global Stage4 configuration instance
+stage4_config global_config = {};
+
+// ============================================================================
+// SIMPLIFIED ORBIT DESCRIPTOR FOR APPEND-ONLY OPERATIONS
+// ============================================================================
+
+// Simplified orbit descriptor for append-only operations
+struct orbit_descriptor {
+    uint32_t orbit_id;
+    string operation;
+    string method;
+    string path_pattern;
+    double confidence;
+    vector<string> schema_refs;
+    map<string, string> parameters;
+    uint8_t bit_width;
+    int optimization_hints;
+
+    // Default constructor
+    orbit_descriptor() : orbit_id(0), confidence(0.0), bit_width(64), optimization_hints(0) {}
+
+    // Constructor
+    orbit_descriptor(uint32_t id, string op, string meth, string path, double conf)
+        : orbit_id(id), operation(op), method(meth), path_pattern(path), confidence(conf),
+          bit_width(global_config.default_bit_width), optimization_hints(global_config.optimization_hints) {}
+
+    // Get optimization hints as string (const method)
+    string get_optimization_hints() const {
+        stringstream hints;
+        if (optimization_hints & 1) hints << "BranchlessOps ";
+        if (optimization_hints & 2) hints << "Vectorizable ";
+        if (optimization_hints & 4) hints << "SIMD-aligned ";
+        if (optimization_hints & 8) hints << "CacheLinePacked ";
+        return hints.str()
+    }
+};
+
+// ============================================================================
+// DEFAULT ORBIT DESCRIPTORS FOR APPEND-ONLY OPERATIONS
+// ============================================================================
+
+// Create default orbit descriptors for append-only CouchDB operations
+void create_default_append_only_orbits(map<uint32_t, orbit_descriptor>& descriptors) {
+    cout << "🌀 Creating default append-only orbit descriptors...\n";
+
+    // Default orbit 1: Server info (read-only)
+    orbit_descriptor server_info_orbit(1, "SERVER_INFO", "GET", "/", 1.0);
+    server_info_orbit.schema_refs = {"ServerInfo"};
+    descriptors[1] = server_info_orbit;
+    cout << "✅ Created server info orbit (ID: 1)\n";
+
+    // Default orbit 2: Database creation (append-only)
+    orbit_descriptor db_create_orbit(2, "PUT", "PUT", "/{db}", 0.9);
+    db_create_orbit.schema_refs = {"DatabaseCreate"};
+    descriptors[2] = db_create_orbit;
+    cout << "✅ Created database creation orbit (ID: 2)\n";
+
+    // Default orbit 3: Document insertion (append-only)
+    orbit_descriptor doc_insert_orbit(3, "PUT", "PUT", "/{db}/{docid}", 0.9);
+    doc_insert_orbit.schema_refs = {"DocumentInsert"};
+    descriptors[3] = doc_insert_orbit;
+    cout << "✅ Created document insert orbit (ID: 3)\n";
+
+    // Default orbit 4: Bulk document operations (append-only)
+    orbit_descriptor bulk_docs_orbit(4, "POST", "POST", "/{db}/_bulk_docs", 0.8);
+    bulk_docs_orbit.schema_refs = {"BulkDocs"};
+    descriptors[4] = bulk_docs_orbit;
+    cout << "✅ Created bulk docs orbit (ID: 4)\n";
+
+    cout << "🎯 Default append-only orbits initialized with " <<
+              (int)global_config.default_bit_width << "-bit registers\n"
+}
+
+// ============================================================================
+// STAGE4 WAKEUP INITIALIZATION
+// ============================================================================
+
+// Initialize Stage4 system with environment variables and defaults
+map<uint32_t, orbit_descriptor> stage4_wakeup_initialization() {
+    cout << "🌅 Stage4 waking up...\n";
+    cout << "=====================================\n";
+
+    // Initialize configuration from environment
+    global_config.initialize_from_environment();
+
+    // Create registry and populate with defaults
+    map<uint32_t, orbit_descriptor> descriptors = {};
+
+    // Create default append-only orbit descriptors
+    create_default_append_only_orbits(descriptors);
+
+    cout << "📖 Environment setup documentation:\n";
+    cout << global_config.get_env_setup_docs() << "\n\n";
+
+    cout << "✅ Stage4 initialization complete!\n";
+    cout << "   Ready for append-only operations\n";
+    cout << "   " << descriptors.size() << " default orbits configured\n\n";
+
+    return descriptors
+}
+
+// ============================================================================
+// DEMONSTRATION AND TESTING
+// ============================================================================
+
+int main() {
+    cout << "🌀 Stage4 Wakeup Demo - Append-Only Defaults & Environment Variables\n";
+    cout << "=================================================================\n\n";
+
+    // Stage4 wakeup initialization with environment variables and defaults
+    auto descriptors = stage4_wakeup_initialization();
+
+    cout << "🧪 Testing Stage4 Environment Configuration:\n\n";
+
+    // Test 1: Display configuration
+    cout << "1. Current Stage4 Configuration:\n";
+    cout << "   Append-only mode: " << (global_config.append_only_mode ? "enabled" : "disabled") << "\n";
+    cout << "   Default bit width: " << (int)global_config.default_bit_width << "\n";
+    cout << "   Optimization hints: " << global_config.optimization_hints << "\n";
+    cout << "   Environment docs: " << global_config.env_docs_url << "\n\n";
+
+    // Test 2: Display orbit descriptors
+    cout << "2. Configured Orbit Descriptors:\n";
+    for (const auto& desc_pair : descriptors) {
+        const auto& orbit = desc_pair.second;
+        cout << "   Orbit ID " << orbit.orbit_id << ": " << orbit.path_pattern << "\n";
+        cout << "     Method: " << orbit.method << ", Confidence: " << orbit.confidence << "\n";
+        cout << "     Bit width: " << (int)orbit.bit_width << "\n";
+        cout << "     Optimization hints: " << orbit.get_optimization_hints() << "\n"
+    }
+    cout << "\n";
+
+    cout << "🎉 Stage4 Wakeup Demo Complete!\n";
+    cout << "   ✅ Environment variables processed\n";
+    cout << "   ✅ Default append-only orbits created\n";
+    cout << "   ✅ Configuration applied to all orbits\n";
+
+    return 0
+}

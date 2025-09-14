@@ -1,0 +1,1460 @@
+#include <cstring>
+#include <sstream>
+#include <iomanip>
+#include <any>
+#include <optional>
+
+// BEGIN HEADER-ONLY SHA256 IMPLEMENTATION (minimal, public domain)
+// Source: https://github.com/B-Con/crypto-algorithms (public domain)
+typedef unsigned char uint8;
+typedef unsigned int uint32;
+typedef unsigned long long uint64;
+
+struct SHA256_CTX {
+    uint8 data[64];
+    uint32 datalen;
+    uint64 bitlen;
+    uint32 state[8];
+};
+
+#define SHA256_BLOCK_SIZE 32
+#define SHA256_DIGEST_LENGTH 32
+
+void sha256_transform(SHA256_CTX *ctx, const uint8 data[]);
+void sha256_init(SHA256_CTX *ctx);
+void sha256_update(SHA256_CTX *ctx, const uint8 data[], size_t len);
+void sha256_final(SHA256_CTX *ctx, uint8 hash[]);
+
+uint32 k[64] = {
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+};
+
+#define ROTLEFT(a,b) (((a) << (b)) | ((a) >> (32-(b))))
+#define ROTRIGHT(a,b) (((a) >> (b)) | ((a) << (32-(b))))
+#define CH(x,y,z) (((x) & (y)) ^ (~(x) & (z)))
+#define MAJ(x,y,z) (((x) & (y)) ^ ((x) & (z)) ^ ((y) & (z)))
+#define EP0(x) (ROTRIGHT(x,2) ^ ROTRIGHT(x,13) ^ ROTRIGHT(x,22))
+#define EP1(x) (ROTRIGHT(x,6) ^ ROTRIGHT(x,11) ^ ROTRIGHT(x,25))
+#define SIG0(x) (ROTRIGHT(x,7) ^ ROTRIGHT(x,18) ^ ((x) >> 3))
+#define SIG1(x) (ROTRIGHT(x,17) ^ ROTRIGHT(x,19) ^ ((x) >> 10))
+
+void sha256_transform(SHA256_CTX *ctx, const uint8 data[])
+{
+    uint32 a,b,c,d,e,f,g,h,i,j,t1,t2,m[64];
+    for (i=0,j=0; i < 16; ++i, j += 4)
+        m[i] = (data[j] << 24) | (data[j+1] << 16) | (data[j+2] << 8) | (data[j+3]);
+    for ( ; i < 64; ++i)
+        m[i] = SIG1(m[i-2]) + m[i-7] + SIG0(m[i-15]) + m[i-16];
+    a = ctx->state[0]; b = ctx->state[1]; c = ctx->state[2]; d = ctx->state[3];
+    e = ctx->state[4]; f = ctx->state[5]; g = ctx->state[6]; h = ctx->state[7];
+    for (i = 0; i < 64; ++i) {
+        t1 = h + EP1(e) + CH(e,f,g) + k[i] + m[i];
+        t2 = EP0(a) + MAJ(a,b,c);
+        h = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+    }
+    ctx->state[0] += a; ctx->state[1] += b; ctx->state[2] += c; ctx->state[3] += d;
+    ctx->state[4] += e; ctx->state[5] += f; ctx->state[6] += g; ctx->state[7] += h;
+}
+
+void sha256_init(SHA256_CTX *ctx)
+{
+    ctx->datalen = 0;
+    ctx->bitlen = 0;
+    ctx->state[0] = 0x6a09e667;
+    ctx->state[1] = 0xbb67ae85;
+    ctx->state[2] = 0x3c6ef372;
+    ctx->state[3] = 0xa54ff53a;
+    ctx->state[4] = 0x510e527f;
+    ctx->state[5] = 0x9b05688c;
+    ctx->state[6] = 0x1f83d9ab;
+    ctx->state[7] = 0x5be0cd19;
+}
+
+void sha256_update(SHA256_CTX *ctx, const uint8 data[], size_t len)
+{
+    for (size_t i = 0; i < len; ++i) {
+        ctx->data[ctx->datalen] = data[i];
+        ctx->datalen++;
+        if (ctx->datalen == 64) {
+            sha256_transform(ctx, ctx->data);
+            ctx->bitlen += 512;
+            ctx->datalen = 0;
+        }
+    }
+}
+
+void sha256_final(SHA256_CTX *ctx, uint8 hash[])
+{
+    uint32 i = ctx->datalen;
+    // Pad whatever data is left in the buffer.
+    if (ctx->datalen < 56) {
+        ctx->data[i++] = 0x80;
+        while (i < 56)
+            ctx->data[i++] = 0x00;
+    } else {
+        ctx->data[i++] = 0x80;
+        while (i < 64)
+            ctx->data[i++] = 0x00;
+        sha256_transform(ctx, ctx->data);
+        memset(ctx->data, 0, 56);
+    }
+    ctx->bitlen += ctx->datalen * 8;
+    ctx->data[63] = ctx->bitlen;
+    ctx->data[62] = ctx->bitlen >> 8;
+    ctx->data[61] = ctx->bitlen >> 16;
+    ctx->data[60] = ctx->bitlen >> 24;
+    ctx->data[59] = ctx->bitlen >> 32;
+    ctx->data[58] = ctx->bitlen >> 40;
+    ctx->data[57] = ctx->bitlen >> 48;
+    ctx->data[56] = ctx->bitlen >> 56;
+    sha256_transform(ctx, ctx->data);
+    for (i = 0; i < 4; ++i) {
+        hash[i]      = (ctx->state[0] >> (24 - i * 8)) & 0x000000ff;
+        hash[i + 4]  = (ctx->state[1] >> (24 - i * 8)) & 0x000000ff;
+        hash[i + 8]  = (ctx->state[2] >> (24 - i * 8)) & 0x000000ff;
+        hash[i + 12] = (ctx->state[3] >> (24 - i * 8)) & 0x000000ff;
+        hash[i + 16] = (ctx->state[4] >> (24 - i * 8)) & 0x000000ff;
+        hash[i + 20] = (ctx->state[5] >> (24 - i * 8)) & 0x000000ff;
+        hash[i + 24] = (ctx->state[6] >> (24 - i * 8)) & 0x000000ff;
+        hash[i + 28] = (ctx->state[7] >> (24 - i * 8)) & 0x000000ff;
+    }
+}
+// END HEADER-ONLY SHA256 IMPLEMENTATION
+
+// Compute SHA256 hash of a string, return as hex string
+std::string sha256_hex(const std::string& input) {
+    uint8 hash[SHA256_BLOCK_SIZE];
+    SHA256_CTX ctx;
+    sha256_init(&ctx);
+    sha256_update(&ctx, (const uint8*)input.c_str(), input.size());
+    sha256_final(&ctx, hash);
+    std::ostringstream oss;
+    for (int i = 0; i < SHA256_BLOCK_SIZE; ++i) {
+        oss << std::hex << std::setw(2) << std::setfill('0') << (int)hash[i];
+    }
+    return oss.str();
+}
+// ===== MARKDOWN CODE BLOCK EXTRACTION =====
+
+#include <regex>
+#include <sstream>
+#include <vector>
+#include <string>
+
+// Extract all markdown code blocks of the form ```c ... ``` from the source
+std::vector<std::string> extract_c_code_blocks(const std::string& source) {
+    std::vector<std::string> blocks;
+    std::regex block_re("```c\\s*\\n([\s\S]*?)```", std::regex::ECMAScript);
+    auto begin = std::sregex_iterator(source.begin(), source.end(), block_re);
+    auto end = std::sregex_iterator();
+    for (auto it = begin; it != end; ++it) {
+        blocks.push_back((*it)[1].str());
+    }
+    return blocks;
+}
+// parser_orbit.cpp2
+// Template parsing orbit for cppfront self-hosting
+// Enables parsing of advanced C++ constructs and metaclasses
+
+#include "trikeshed_orbits.cpp2"
+#include <queue>
+
+// ===== PARSER STATE DEFINITIONS =====
+
+// Token types for C++ parsing
+TokenType: type = enum class {
+    IDENTIFIER, KEYWORD, OPERATOR, LITERAL, PUNCTUATION, WHITESPACE, COMMENT
+};  // Add ; after enum
+
+// Enhanced parse node with heuristic metadata
+TemplateParseNode: type = struct {
+    node_type: std::string;
+    token_type: TokenType;
+    content: std::string;
+    position: int;
+    children: Vect0r<TemplateParseNode>;
+    template_params: Vect0r<std::string>;
+    constraints: Vect0r<std::string>;
+    metadata: CellMeta;
+    // For CAS_IMPORT/code block nodes
+    cas_sha256: std::string;
+    code_block: std::string;
+    // New for heuristics
+    heuristic_score: double = 0.0;
+    orbit_estimate: std::optional<int> = std::nullopt;
+};  // Ensure ; after struct
+
+// Heuristic tile: 2D bitmap (8x8) for local confix pattern matching
+HeuristicTile: type = struct {
+    bitmap: uint64_t[8];  // 8x8 bit grid, 64-bit words
+    confix_type: char = 0;
+    score: double = 0.0;
+
+    // Initialize tile with pattern
+    init_tile: (self: inout HeuristicTile, open: char, close: char) -> void = {
+        self.confix_type = open;
+        // Set diagonal pattern for balanced confix (open -> close)
+        for (i: int = 0; i < 8; ++i) {
+            self.bitmap[i] = (1ULL << i);  // Simple diagonal for estimation
+        }
+        self.score = 1.0;
+    };
+
+    // Match token against tile
+    match_token: (self: HeuristicTile, token_pos: int, token_char: char) -> bool = {
+        row: int = token_pos / 8;
+        col: int = token_pos % 8;
+        if (row >= 0 && row < 8 && col >= 0 && col < 8) {
+            bit: uint64_t = (1ULL << col);
+            return (self.bitmap[row] & bit) != 0;
+        }
+        return false;
+    };
+};  // ; after struct
+
+// Orbit grid: Spatial index for tokens (1D grid with buckets)
+OrbitGrid: type = struct {
+    buckets: std::vector<std::vector<int>>;  // Positions of confix tokens
+    grid_size: int = 0;
+    tile_cache: std::vector<HeuristicTile> = {};
+
+    // Constructor
+    init_grid: (self: inout OrbitGrid, grid_size: int = 1024) -> void = {
+        self.grid_size = grid_size;
+        self.buckets.resize(grid_size / 16);  // Bucket every 16 tokens
+        // Initialize tile cache
+        ht_open: HeuristicTile = {};
+        ht_open.init_tile('{', '}');
+        self.tile_cache.push_back(ht_open);
+        ht_paren: HeuristicTile = {};
+        ht_paren.init_tile('(', ')');
+        self.tile_cache.push_back(ht_paren);
+        ht_brack: HeuristicTile = {};
+        ht_brack.init_tile('[', ']');
+        self.tile_cache.push_back(ht_brack);
+    };
+
+    // Insert token position if confix
+    insert_pos: (self: inout OrbitGrid, pos: int, token_type: TokenType, ch: char) -> void = {
+        if (token_type == CONFIX_OPEN || token_type == CONFIX_CLOSE) {
+            bucket_idx: int = (pos / 16) % self.buckets.size();
+            if (bucket_idx >= 0 && bucket_idx < self.buckets.size()) {
+                self.buckets[bucket_idx].push_back(pos);
+            }
+        }
+    };
+
+    // Heuristic search for orbit around confix at pos
+    estimate_orbit_size: (self: OrbitGrid, start_pos: int, confix_open: char) -> std::optional<int> = {
+        // Find matching close using grid search
+        bucket_start: int = start_pos / 16 % self.buckets.size();
+        search_radius: int = 64;  // Limit search
+
+        for (offset: int = 1; offset < search_radius; ++offset) {  // Start from 1 to avoid self
+            check_pos: int = start_pos + offset;
+            if (check_pos >= self.grid_size) break;
+
+            bucket_idx: int = check_pos / 16 % self.buckets.size();
+            if (bucket_idx >= 0 && bucket_idx < self.buckets.size()) {
+                for (bucket_pos: int in self.buckets[bucket_idx]) {
+                    if (bucket_pos == check_pos) {
+                        // Simulate balance check with tile
+                        if (self.tile_cache.size() > 0) {
+                            tile: HeuristicTile = self.tile_cache[0];  // Assume {} for now
+                            if (tile.match_token(offset, confix_open)) {
+                                return check_pos;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return std::nullopt;
+    };
+};  // ; after struct
+
+// Update classify_token to handle confix (extend existing function)
+classify_token: (token: std::string) -> TokenType = {
+    // Template keywords
+    if (token == "template") return TokenType{.TEMPLATE};
+    if (token == "typename") return TokenType{.TYPENAME};
+    if (token == "class") return TokenType{.CLASS};
+    if (token == "struct") return TokenType{.STRUCT};
+    if (token == "concept") return TokenType{.CONCEPT};
+    if (token == "requires") return TokenType{.REQUIRES};
+
+    // CAS import: @import <sha256:...>
+    if (token.rfind("@import", 0) == 0) return TokenType{.CAS_IMPORT};
+
+    // Metaclass indicators (starting with @)
+    if (token.length() > 0 && token[0] == '@') return TokenType{.METACLASS};
+
+    // Operators
+    if (std::string("::-><<>><=>===!=||&&+-*/%=<>&|^!~").find(token) != std::string::npos) {
+        return TokenType{.OPERATOR};
+    }
+
+    // Punctuation
+    if (std::string("{}();,<>[]").find(token) != std::string::npos) {
+        return TokenType{.PUNCTUATION};
+    }
+
+    // Literals (simple check)
+    if (!token.empty() && (std::isdigit(token[0]) || token[0] == '"' || token[0] == '\'')) {
+        return TokenType{.LITERAL};
+    }
+
+    // Confix open/close
+    if (token.length() == 1) {
+        char ch: char = token[0];
+        if (ch == '{' || ch == '(' || ch == '[') return CONFIX_OPEN;
+        if (ch == '}' || ch == ')' || ch == ']') return CONFIX_CLOSE;
+    }
+
+    // Default to identifier
+    if (!token.empty() && (std::isalpha(token[0]) || token[0] == '_')) {
+        return TokenType{.IDENTIFIER};
+    }
+
+    return TokenType{.UNKNOWN};
+};  // Added ; after function
+
+// ===== TEMPLATE PARSING ORBIT =====
+
+// Create enhanced parser orbit for templates
+create_template_parser_orbit: (source: std::string) -> ParserOrbit<TemplateParseNode> = {
+    // ...existing tokenization...
+    tokens: Vect0r<std::string> = tokenize_cpp(source);
+    grid: OrbitGrid = {};
+    grid.init_grid();
+
+    // Build grid while classifying tokens
+    for (i: int = 0; i < tokens.first; ++i) {
+        token: std::string = tokens.second(i);
+        ttype: TokenType = classify_token(token);
+        if (ttype == CONFIX_OPEN || ttype == CONFIX_CLOSE) {
+            ch: char = token.length() > 0 ? token[0] : 0;
+            grid.insert_pos(i, ttype, ch);
+        }
+    }
+
+    return ParserOrbit<TemplateParseNode>{
+        .first = tokens.first,
+        .second = [tokens, grid](int i) -> TemplateParseNode {
+            // ...existing node creation...
+            token: std::string = tokens.second(i);
+            token_type: TokenType = classify_token(token);
+
+            node: TemplateParseNode = {
+                // ...existing init...
+            };
+
+            // Add heuristic estimate if confix open
+            if (token_type == CONFIX_OPEN && token.length() > 0) {
+                estimate: std::optional<int> = grid.estimate_orbit_size(i, token[0]);
+                if (estimate.has_value()) {
+                    node.orbit_estimate = estimate.value();
+                    node.heuristic_score = 0.8;  // Default score
+                }
+            }
+
+            return node;
+        }
+    };
+};
+
+// ===== TOKENIZATION FUNCTIONS =====
+
+tokenize_cpp: (source: std::string) -> Vect0r<std::string> = {
+    // Simple tokenizer for C++ constructs
+    tokens: std::vector<std::string> = {};
+    
+    // Simple tokenization by whitespace and special characters
+    current_token: std::string = "";
+    
+    for (i: size_t = 0; i < source.length(); ++i) {
+        char c = source[i];
+        
+        if (std::isspace(c)) {
+            if (!current_token.empty()) {
+                tokens.push_back(current_token);
+                current_token = ""
+            }
+        } else if (std::string("{}();,<>[]").find(c) != std::string::npos) {
+            if (!current_token.empty()) {
+                tokens.push_back(current_token);
+                current_token = ""
+            }
+            tokens.push_back(std::string(1, c))
+        } else {
+            current_token += c
+        }
+    }
+    
+    if (!current_token.empty()) {
+        tokens.push_back(current_token)
+    }
+    
+    return Vect0r<std::string>{
+        .first = (int)tokens.size(),
+        .second = [tokens](int i) -> std::string {
+            if (i >= 0 && i < (int)tokens.size()) {
+                return tokens[i]
+            }
+            throw std::out_of_range("Token index out of range")
+        }
+    }
+};
+
+classify_token: (token: std::string) -> TokenType = {
+    // Template keywords
+    if (token == "template") return TokenType{.TEMPLATE};
+    if (token == "typename") return TokenType{.TYPENAME};
+    if (token == "class") return TokenType{.CLASS};
+    if (token == "struct") return TokenType{.STRUCT};
+    if (token == "concept") return TokenType{.CONCEPT};
+    if (token == "requires") return TokenType{.REQUIRES};
+
+    // CAS import: @import <sha256:...>
+    if (token.rfind("@import", 0) == 0) return TokenType{.CAS_IMPORT};
+
+    // Metaclass indicators (starting with @)
+    if (token.length() > 0 && token[0] == '@') return TokenType{.METACLASS};
+
+    // Operators
+    if (std::string("::-><<>><=>===!=||&&+-*/%=<>&|^!~").find(token) != std::string::npos) {
+        return TokenType{.OPERATOR};
+    }
+
+    // Punctuation
+    if (std::string("{}();,<>[]").find(token) != std::string::npos) {
+        return TokenType{.PUNCTUATION};
+    }
+
+    // Literals (simple check)
+    if (!token.empty() && (std::isdigit(token[0]) || token[0] == '"' || token[0] == '\'')) {
+        return TokenType{.LITERAL};
+    }
+
+    // Confix open/close
+    if (token.length() == 1) {
+        char ch: char = token[0];
+        if (ch == '{' || ch == '(' || ch == '[') return CONFIX_OPEN;
+        if (ch == '}' || ch == ')' || ch == ']') return CONFIX_CLOSE;
+    }
+
+    // Default to identifier
+    if (!token.empty() && (std::isalpha(token[0]) || token[0] == '_')) {
+        return TokenType{.IDENTIFIER};
+    }
+
+    return TokenType{.UNKNOWN};
+};  // Added ; after function
+// ===== CAS IMPORT PARSING =====
+
+// Parse CAS imports: @import <sha256:...>
+parse_cas_imports: (orbit: ParserOrbit<TemplateParseNode>) -> Vect0r<TemplateParseNode> = {
+    cas_imports: std::vector<TemplateParseNode> = {};
+    for (i: int = 0; i < orbit.first - 2; ++i) {
+        node: TemplateParseNode = orbit.second(i);
+        if (node.token_type.CAS_IMPORT) {
+            // Expect <sha256:...> as next token
+            next_node: TemplateParseNode = orbit.second(i + 1);
+            sha256_val: std::string = "";
+            if (next_node.content.rfind("<sha256:", 0) == 0 && next_node.content.back() == '>') {
+                sha256_val = next_node.content.substr(8, next_node.content.length() - 9); // between <sha256: and >
+            }
+            cas_node: TemplateParseNode = TemplateParseNode{
+                .node_type = "cas_import",
+                .token_type = TokenType{.CAS_IMPORT},
+                .content = node.content + " " + next_node.content,
+                .position = i,
+                .children = empty_template_vect(),
+                .template_params = empty_string_vect(),
+                .constraints = empty_string_vect(),
+                .metadata = [i, sha256_val]() -> std::map<std::string, std::any> {
+                    result: std::map<std::string, std::any> = {};
+                    result["sha256"] = std::any(sha256_val);
+                    result["position"] = std::any(i);
+                    return result;
+                },
+                .cas_sha256 = sha256_val
+            };
+            cas_imports.push_back(cas_node);
+        }
+    }
+    return Vect0r<TemplateParseNode>{
+        .first = (int)cas_imports.size(),
+        .second = [cas_imports](int idx) -> TemplateParseNode {
+            if (idx >= 0 && idx < (int)cas_imports.size()) {
+                return cas_imports[idx];
+            }
+            throw std::out_of_range("CAS import index out of range");
+        }
+    };
+};
+
+token_type_to_string: (type: TokenType) -> std::string = {
+    // Simple conversion - extend as needed
+    return "token";  // Placeholder
+};
+
+// ===== TEMPLATE PARSING FUNCTIONS =====
+
+// Parse template declaration
+parse_template_declaration: (orbit: ParserOrbit<TemplateParseNode>) -> TemplateParseNode = {
+    // Find template keyword
+    for (i: int = 0; i < orbit.first; ++i) {
+        node: TemplateParseNode = orbit.second(i);
+        if (node.token_type.TEMPLATE) {
+            return parse_template_from_position(orbit, i)
+        }
+    }
+    
+    // Return empty template node if no template found
+    return TemplateParseNode{
+        .node_type = "empty_template",
+        .token_type = TokenType{.UNKNOWN},
+        .content = "",
+        .position = -1,
+        .children = empty_template_vect(),
+        .template_params = empty_string_vect(),
+        .constraints = empty_string_vect(),
+        .metadata = []() -> std::map<std::string, std::any> { return {}; }
+    }
+};
+
+parse_template_from_position: (orbit: ParserOrbit<TemplateParseNode>, start: int) -> TemplateParseNode = {
+    // Parse template parameters
+    params: Vect0r<std::string> = extract_template_params(orbit, start);
+    
+    // Parse template body (simplified)
+    children: Vect0r<TemplateParseNode> = parse_template_body(orbit, start);
+    
+    return TemplateParseNode{
+        .node_type = "template_declaration",
+        .token_type = TokenType{.TEMPLATE},
+        .content = "template",
+        .position = start,
+        .children = children,
+        .template_params = params,
+        .constraints = empty_string_vect(),
+        .metadata = [start]() -> std::map<std::string, std::any> {
+            result: std::map<std::string, std::any> = {};
+            result["start_position"] = std::any(start);
+            return result
+        }
+    }
+};
+
+extract_template_params: (orbit: ParserOrbit<TemplateParseNode>, start: int) -> Vect0r<std::string> = {
+    params: std::vector<std::string> = {};
+    
+    // Look for < after template keyword
+    i: int = start + 1;
+    while (i < orbit.first) {
+        node: TemplateParseNode = orbit.second(i);
+        if (node.content == "<") break;
+        ++i
+    }
+    
+    // Extract parameters between < and >
+    ++i;  // Skip <
+    bracket_depth: int = 1;
+    current_param: std::string = "";
+    
+    while (i < orbit.first && bracket_depth > 0) {
+        node: TemplateParseNode = orbit.second(i);
+        
+        if (node.content == "<") {
+            ++bracket_depth;
+            current_param += node.content
+        } else if (node.content == ">") {
+            --bracket_depth;
+            if (bracket_depth > 0) {
+                current_param += node.content
+            }
+        } else if (node.content == "," && bracket_depth == 1) {
+            if (!current_param.empty()) {
+                params.push_back(current_param);
+                current_param = ""
+            }
+        } else {
+            current_param += node.content
+        }
+        ++i
+    }
+    
+    if (!current_param.empty()) {
+        params.push_back(current_param)
+    }
+    
+    return Vect0r<std::string>{
+        .first = (int)params.size(),
+        .second = [params](int idx) -> std::string {
+            if (idx >= 0 && idx < (int)params.size()) {
+                return params[idx]
+            }
+            throw std::out_of_range("Parameter index out of range")
+        }
+    }
+};
+
+parse_template_body: (orbit: ParserOrbit<TemplateParseNode>, start: int) -> Vect0r<TemplateParseNode> = {
+    // Simplified template body parsing
+    children: std::vector<TemplateParseNode> = {};
+    
+    // Find the body after template parameters
+    i: int = start;
+    while (i < orbit.first) {
+        node: TemplateParseNode = orbit.second(i);
+        if (node.content == ">") break;  // End of template parameters
+        ++i
+    }
+    ++i;  // Skip >
+    
+    // Parse next few tokens as template body (simplified)
+    while (i < orbit.first && children.size() < 10) {  // Limit for rapid prototyping
+        node: TemplateParseNode = orbit.second(i);
+        if (node.content == ";" || node.content == "{") break;
+        children.push_back(node);
+        ++i
+    }
+    
+    return Vect0r<TemplateParseNode>{
+        .first = (int)children.size(),
+        .second = [children](int idx) -> TemplateParseNode {
+            if (idx >= 0 && idx < (int)children.size()) {
+                return children[idx]
+            }
+            throw std::out_of_range("Child index out of range")
+        }
+    }
+};
+
+// ===== METACLASS PARSING =====
+
+// Parse metaclass applications
+parse_metaclass_application: (orbit: ParserOrbit<TemplateParseNode>) -> Vect0r<TemplateParseNode> = {
+    metaclasses: std::vector<TemplateParseNode> = {};
+    
+    for (i: int = 0; i < orbit.first; ++i) {
+        node: TemplateParseNode = orbit.second(i);
+        if (node.token_type.METACLASS) {
+            metaclass_node: TemplateParseNode = TemplateParseNode{
+                .node_type = "metaclass_application",
+                .token_type = TokenType{.METACLASS},
+                .content = node.content,
+                .position = i,
+                .children = empty_template_vect(),
+                .template_params = empty_string_vect(),
+                .constraints = empty_string_vect(),
+                .metadata = [i, node]() -> std::map<std::string, std::any> {
+                    result: std::map<std::string, std::any> = {};
+                    result["metaclass_name"] = std::any(node.content);
+                    result["position"] = std::any(i);
+                    return result
+                }
+            };
+            metaclasses.push_back(metaclass_node)
+        }
+    }
+    
+    return Vect0r<TemplateParseNode>{
+        .first = (int)metaclasses.size(),
+        .second = [metaclasses](int idx) -> TemplateParseNode {
+            if (idx >= 0 && idx < (int)metaclasses.size()) {
+                return metaclasses[idx]
+            }
+            throw std::out_of_range("Metaclass index out of range")
+        }
+    }
+};
+
+// ===== UFCS RESOLUTION =====
+
+// Parse Universal Function Call Syntax
+parse_ufcs_calls: (orbit: ParserOrbit<TemplateParseNode>) -> Vect0r<TemplateParseNode> = {
+    ufcs_calls: std::vector<TemplateParseNode> = {};
+    
+    // Look for obj.function(args) patterns
+    for (i: int = 0; i < orbit.first - 2; ++i) {
+        if (i + 2 < orbit.first) {
+            obj_node: TemplateParseNode = orbit.second(i);
+            dot_node: TemplateParseNode = orbit.second(i + 1);
+            func_node: TemplateParseNode = orbit.second(i + 2);
+            
+            if (dot_node.content == "." && 
+                obj_node.token_type.IDENTIFIER && 
+                func_node.token_type.IDENTIFIER) {
+                
+                ufcs_node: TemplateParseNode = TemplateParseNode{
+                    .node_type = "ufcs_call",
+                    .token_type = TokenType{.IDENTIFIER},
+                    .content = obj_node.content + "." + func_node.content,
+                    .position = i,
+                    .children = empty_template_vect(),
+                    .template_params = empty_string_vect(),
+                    .constraints = empty_string_vect(),
+                    .metadata = [i, obj_node, func_node]() -> std::map<std::string, std::any> {
+                        result: std::map<std::string, std::any> = {};
+                        result["object"] = std::any(obj_node.content);
+                        result["function"] = std::any(func_node.content);
+                        result["position"] = std::any(i);
+                        return result
+                    }
+                };
+                ufcs_calls.push_back(ufcs_node)
+            }
+        }
+    }
+    
+    return Vect0r<TemplateParseNode>{
+        .first = (int)ufcs_calls.size(),
+        .second = [ufcs_calls](int idx) -> TemplateParseNode {
+            if (idx >= 0 && idx < (int)ufcs_calls.size()) {
+                return ufcs_calls[idx]
+            }
+            throw std::out_of_range("UFCS index out of range")
+        }
+    }
+};
+
+// ===== UTILITY FUNCTIONS =====
+
+empty_template_vect: () -> Vect0r<TemplateParseNode> = {
+    return Vect0r<TemplateParseNode>{
+        .first = 0,
+        .second = [](int) -> TemplateParseNode {
+            throw std::out_of_range("Empty vector")
+        }
+    }
+};
+
+empty_string_vect: () -> Vect0r<std::string> = {
+    return Vect0r<std::string>{
+        .first = 0,
+        .second = [](int) -> std::string {
+            throw std::out_of_range("Empty vector")
+        }
+    }
+};
+
+// ===== PARSER ORBIT INTEGRATION =====
+
+// Main parser orbit processing function
+// Now also extracts markdown code blocks for content-addressed import
+process_cpp_source: (source: std::string) -> ParserOrbit<TemplateParseNode> = {
+    // Extract markdown code blocks (```c ... ```)
+    std::vector<std::string> code_blocks = extract_c_code_blocks(source);
+    std::vector<TemplateParseNode> import_nodes;
+    int block_idx = 0;
+    for (const auto& block : code_blocks) {
+        // Hash the concatenation of the block's lines (no extra whitespace)
+        std::istringstream iss(block);
+        std::string line, concat;
+        while (std::getline(iss, line)) {
+            concat += line;
+        }
+        std::string hash = sha256_hex(concat);
+        TemplateParseNode node;
+        node.node_type = "cas_import";
+        node.token_type = TokenType::CAS_IMPORT;
+        node.content = "@import <sha256:" + hash + ">";
+        node.position = block_idx++;
+        node.children = empty_template_vect();
+        node.template_params = empty_string_vect();
+        node.constraints = empty_string_vect();
+        node.cas_sha256 = hash;
+        node.code_block = block;
+        // metadata/cellmeta left default
+        import_nodes.push_back(node);
+    }
+
+    // Create base orbit
+    ParserOrbit<TemplateParseNode> orbit = create_template_parser_orbit(source);
+
+    // Optionally, attach import_nodes to orbit or return as needed for projection
+    // For now, just print them for demonstration (replace with actual projection logic)
+    for (const auto& n : import_nodes) {
+        std::cout << n.content << std::endl;
+    }
+
+    return orbit;
+};
+
+// ===== C FFI STUB GENERATION & EXTENSIBLE BLOCKS =====
+
+// For each CAS import, generate a C FFI stub and extensible XACML/SLSA3+ blocks
+generate_cas_import_stubs: (cas_imports: Vect0r<TemplateParseNode>) -> std::vector<std::string> = {
+    stubs: std::vector<std::string> = {};
+    for (i: int = 0; i < cas_imports.first; ++i) {
+        node: TemplateParseNode = cas_imports.second(i);
+        stub: std::string = "// C FFI stub for CAS import: " + node.cas_sha256 + "\n";
+        stub += "extern \"C\" void import_" + node.cas_sha256.substr(0, 8) + "();\n";
+        stub += "// XACML extensible block\n";
+        stub += "/* XACML_POLICY_BLOCK */\n";
+        stub += "// SLSA3+ extensible block\n";
+        stub += "/* SLSA3_PLUS_BLOCK */\n";
+        stubs.push_back(stub);
+    }
+    return stubs;
+};
+
+// Extract all parsing results
+extract_parsing_results: (orbit: ParserOrbit<TemplateParseNode>) -> std::map<std::string, std::any> = {
+    results: std::map<std::string, std::any> = {};
+    
+    // Count different node types
+    template_count: int = 0;
+    metaclass_count: int = 0;
+    ufcs_count: int = 0;
+    
+    for (i: int = 0; i < orbit.first; ++i) {
+        node: TemplateParseNode = orbit.second(i);
+        if (node.token_type.TEMPLATE) ++template_count;
+        if (node.token_type.METACLASS) ++metaclass_count;
+        if (node.node_type == "ufcs_call") ++ufcs_count
+    }
+    
+    results["template_declarations"] = std::any(template_count);
+    results["metaclass_applications"] = std::any(metaclass_count);
+    results["ufcs_calls"] = std::any(ufcs_count);
+    results["total_tokens"] = std::any(orbit.first);
+    
+    return results
+};
+
+// ===== PARSER STATE DEFINITIONS =====
+
+orbit_parser: namespace = {
+    // Token types for C++ parsing
+    TokenType: type = enum class {
+        IDENTIFIER, KEYWORD, OPERATOR, LITERAL, PUNCTUATION, WHITESPACE, COMMENT
+    };
+
+    // Enhanced parse node with heuristic metadata
+    TemplateParseNode: type = struct {
+        node_type: std::string;
+        token_type: TokenType;
+        content: std::string;
+        position: int;
+        children: Vect0r<TemplateParseNode>;
+        template_params: Vect0r<std::string>;
+        constraints: Vect0r<std::string>;
+        metadata: CellMeta;
+        // For CAS_IMPORT/code block nodes
+        cas_sha256: std::string;
+        code_block: std::string;
+        // New for heuristics
+        heuristic_score: double = 0.0;
+        orbit_estimate: std::optional<int> = std::nullopt;
+    };
+
+    // Heuristic tile: 2D bitmap (8x8) for local confix pattern matching
+    HeuristicTile: type = struct {
+        bitmap: uint64_t[8];  // 8x8 bit grid, 64-bit words
+        confix_type: char = 0;
+        score: double = 0.0;
+
+        // Initialize tile with pattern
+        init_tile: (self: inout HeuristicTile, open: char, close: char) -> void = {
+            self.confix_type = open;
+            // Set diagonal pattern for balanced confix (open -> close)
+            for (i: int = 0; i < 8; ++i) {
+                self.bitmap[i] = (1ULL << i);  // Simple diagonal for estimation
+            }
+            self.score = 1.0;
+        };
+
+        // Match token against tile
+        match_token: (self: HeuristicTile, token_pos: int, token_char: char) -> bool = {
+            row: int = token_pos / 8;
+            col: int = token_pos % 8;
+            if (row >= 0 && row < 8 && col >= 0 && col < 8) {
+                bit: uint64_t = (1ULL << col);
+                return (self.bitmap[row] & bit) != 0;
+            }
+            return false;
+        };
+    };
+
+    // Orbit grid: Spatial index for tokens (1D grid with buckets)
+    OrbitGrid: type = struct {
+        buckets: std::vector<std::vector<int>>;  // Positions of confix tokens
+        grid_size: int = 0;
+        tile_cache: std::vector<HeuristicTile> = {};
+
+        // Constructor
+        init_grid: (self: inout OrbitGrid, grid_size: int = 1024) -> void = {
+            self.grid_size = grid_size;
+            self.buckets.resize(grid_size / 16);  // Bucket every 16 tokens
+            // Initialize tile cache
+            ht_open: HeuristicTile = {};
+            ht_open.init_tile('{', '}');
+            self.tile_cache.push_back(ht_open);
+            ht_paren: HeuristicTile = {};
+            ht_paren.init_tile('(', ')');
+            self.tile_cache.push_back(ht_paren);
+            ht_brack: HeuristicTile = {};
+            ht_brack.init_tile('[', ']');
+            self.tile_cache.push_back(ht_brack);
+        };
+
+        // Insert token position if confix
+        insert_pos: (self: inout OrbitGrid, pos: int, token_type: TokenType, ch: char) -> void = {
+            if (token_type == CONFIX_OPEN || token_type == CONFIX_CLOSE) {
+                bucket_idx: int = (pos / 16) % self.buckets.size();
+                if (bucket_idx >= 0 && bucket_idx < self.buckets.size()) {
+                    self.buckets[bucket_idx].push_back(pos);
+                }
+            }
+        };
+
+        // Heuristic search for orbit around confix at pos
+        estimate_orbit_size: (self: OrbitGrid, start_pos: int, confix_open: char) -> std::optional<int> = {
+            // Find matching close using grid search
+            bucket_start: int = start_pos / 16 % self.buckets.size();
+            search_radius: int = 64;  // Limit search
+
+            for (offset: int = 1; offset < search_radius; ++offset) {  // Start from 1 to avoid self
+                check_pos: int = start_pos + offset;
+                if (check_pos >= self.grid_size) break;
+
+                bucket_idx: int = check_pos / 16 % self.buckets.size();
+                if (bucket_idx >= 0 && bucket_idx < self.buckets.size()) {
+                    for (bucket_pos: int in self.buckets[bucket_idx]) {
+                        if (bucket_pos == check_pos) {
+                            // Simulate balance check with tile
+                            if (self.tile_cache.size() > 0) {
+                                tile: HeuristicTile = self.tile_cache[0];  // Assume {} for now
+                                if (tile.match_token(offset, confix_open)) {
+                                    return check_pos;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return std::nullopt;
+        };
+    };
+
+    // Update classify_token to handle confix (extend existing function)
+    classify_token: (token: std::string) -> TokenType = {
+        // Template keywords
+        if (token == "template") return TokenType{.TEMPLATE};
+        if (token == "typename") return TokenType{.TYPENAME};
+        if (token == "class") return TokenType{.CLASS};
+        if (token == "struct") return TokenType{.STRUCT};
+        if (token == "concept") return TokenType{.CONCEPT};
+        if (token == "requires") return TokenType{.REQUIRES};
+
+        // CAS import: @import <sha256:...>
+        if (token.rfind("@import", 0) == 0) return TokenType{.CAS_IMPORT};
+
+        // Metaclass indicators (starting with @)
+        if (token.length() > 0 && token[0] == '@') return TokenType{.METACLASS};
+
+        // Operators
+        if (std::string("::-><<>><=>===!=||&&+-*/%=<>&|^!~").find(token) != std::string::npos) {
+            return TokenType{.OPERATOR};
+        }
+
+        // Punctuation
+        if (std::string("{}();,<>[]").find(token) != std::string::npos) {
+            return TokenType{.PUNCTUATION};
+        }
+
+        // Literals (simple check)
+        if (!token.empty() && (std::isdigit(token[0]) || token[0] == '"' || token[0] == '\'')) {
+            return TokenType{.LITERAL};
+        }
+
+        // Confix open/close
+        if (token.length() == 1) {
+            char ch: char = token[0];
+            if (ch == '{' || ch == '(' || ch == '[') return CONFIX_OPEN;
+            if (ch == '}' || ch == ')' || ch == ']') return CONFIX_CLOSE;
+        }
+
+        // Default to identifier
+        if (!token.empty() && (std::isalpha(token[0]) || token[0] == '_')) {
+            return TokenType{.IDENTIFIER};
+        }
+
+        return TokenType{.UNKNOWN};
+    };
+
+    // ===== TEMPLATE PARSING ORBIT =====
+
+    // Create enhanced parser orbit for templates
+    create_template_parser_orbit: (source: std::string) -> ParserOrbit<TemplateParseNode> = {
+        // ...existing tokenization...
+        tokens: Vect0r<std::string> = tokenize_cpp(source);
+        grid: OrbitGrid = {};
+        grid.init_grid();
+
+        // Build grid while classifying tokens
+        for (i: int = 0; i < tokens.first; ++i) {
+            token: std::string = tokens.second(i);
+            ttype: TokenType = classify_token(token);
+            if (ttype == CONFIX_OPEN || ttype == CONFIX_CLOSE) {
+                ch: char = token.length() > 0 ? token[0] : 0;
+                grid.insert_pos(i, ttype, ch);
+            }
+        }
+
+        return ParserOrbit<TemplateParseNode>{
+            .first = tokens.first,
+            .second = [tokens, grid](int i) -> TemplateParseNode {
+                // ...existing node creation...
+                token: std::string = tokens.second(i);
+                token_type: TokenType = classify_token(token);
+
+                node: TemplateParseNode = {
+                    // ...existing init...
+                };
+
+                // Add heuristic estimate if confix open
+                if (token_type == CONFIX_OPEN && token.length() > 0) {
+                    estimate: std::optional<int> = grid.estimate_orbit_size(i, token[0]);
+                    if (estimate.has_value()) {
+                        node.orbit_estimate = estimate.value();
+                        node.heuristic_score = 0.8;  // Default score
+                    }
+                }
+
+                return node;
+            }
+        };
+    };
+
+    // ===== TOKENIZATION FUNCTIONS =====
+
+    tokenize_cpp: (source: std::string) -> Vect0r<std::string> = {
+        // Simple tokenizer for C++ constructs
+        tokens: std::vector<std::string> = {};
+        
+        // Simple tokenization by whitespace and special characters
+        current_token: std::string = "";
+        
+        for (i: size_t = 0; i < source.length(); ++i) {
+            char c = source[i];
+            
+            if (std::isspace(c)) {
+                if (!current_token.empty()) {
+                    tokens.push_back(current_token);
+                    current_token = ""
+                }
+            } else if (std::string("{}();,<>[]").find(c) != std::string::npos) {
+                if (!current_token.empty()) {
+                    tokens.push_back(current_token);
+                    current_token = ""
+                }
+                tokens.push_back(std::string(1, c))
+            } else {
+                current_token += c
+            }
+        }
+        
+        if (!current_token.empty()) {
+            tokens.push_back(current_token)
+        }
+        
+        return Vect0r<std::string>{
+            .first = (int)tokens.size(),
+            .second = [tokens](int i) -> std::string {
+                if (i >= 0 && i < (int)tokens.size()) {
+                    return tokens[i]
+                }
+                throw std::out_of_range("Token index out of range")
+            }
+        }
+    };
+
+    classify_token: (token: std::string) -> TokenType = {
+        // Template keywords
+        if (token == "template") return TokenType{.TEMPLATE};
+        if (token == "typename") return TokenType{.TYPENAME};
+        if (token == "class") return TokenType{.CLASS};
+        if (token == "struct") return TokenType{.STRUCT};
+        if (token == "concept") return TokenType{.CONCEPT};
+        if (token == "requires") return TokenType{.REQUIRES};
+
+        // CAS import: @import <sha256:...>
+        if (token.rfind("@import", 0) == 0) return TokenType{.CAS_IMPORT};
+
+        // Metaclass indicators (starting with @)
+        if (token.length() > 0 && token[0] == '@') return TokenType{.METACLASS};
+
+        // Operators
+        if (std::string("::-><<>><=>===!=||&&+-*/%=<>&|^!~").find(token) != std::string::npos) {
+            return TokenType{.OPERATOR};
+        }
+
+        // Punctuation
+        if (std::string("{}();,<>[]").find(token) != std::string::npos) {
+            return TokenType{.PUNCTUATION};
+        }
+
+        // Literals (simple check)
+        if (!token.empty() && (std::isdigit(token[0]) || token[0] == '"' || token[0] == '\'')) {
+            return TokenType{.LITERAL};
+        }
+
+        // Confix open/close
+        if (token.length() == 1) {
+            char ch: char = token[0];
+            if (ch == '{' || ch == '(' || ch == '[') return CONFIX_OPEN;
+            if (ch == '}' || ch == ')' || ch == ']') return CONFIX_CLOSE;
+        }
+
+        // Default to identifier
+        if (!token.empty() && (std::isalpha(token[0]) || token[0] == '_')) {
+            return TokenType{.IDENTIFIER};
+        }
+
+        return TokenType{.UNKNOWN};
+    };
+
+    // ===== CAS IMPORT PARSING =====
+
+    // Parse CAS imports: @import <sha256:...>
+    parse_cas_imports: (orbit: ParserOrbit<TemplateParseNode>) -> Vect0r<TemplateParseNode> = {
+        cas_imports: std::vector<TemplateParseNode> = {};
+        for (i: int = 0; i < orbit.first - 2; ++i) {
+            node: TemplateParseNode = orbit.second(i);
+            if (node.token_type.CAS_IMPORT) {
+                // Expect <sha256:...> as next token
+                next_node: TemplateParseNode = orbit.second(i + 1);
+                sha256_val: std::string = "";
+                if (next_node.content.rfind("<sha256:", 0) == 0 && next_node.content.back() == '>') {
+                    sha256_val = next_node.content.substr(8, next_node.content.length() - 9); // between <sha256: and >
+                }
+                cas_node: TemplateParseNode = TemplateParseNode{
+                    .node_type = "cas_import",
+                    .token_type = TokenType{.CAS_IMPORT},
+                    .content = node.content + " " + next_node.content,
+                    .position = i,
+                    .children = empty_template_vect(),
+                    .template_params = empty_string_vect(),
+                    .constraints = empty_string_vect(),
+                    .metadata = [i, sha256_val]() -> std::map<std::string, std::any> {
+                        result: std::map<std::string, std::any> = {};
+                        result["sha256"] = std::any(sha256_val);
+                        result["position"] = std::any(i);
+                        return result;
+                    },
+                    .cas_sha256 = sha256_val
+                };
+                cas_imports.push_back(cas_node);
+            }
+        }
+        return Vect0r<TemplateParseNode>{
+            .first = (int)cas_imports.size(),
+            .second = [cas_imports](int idx) -> TemplateParseNode {
+                if (idx >= 0 && idx < (int)cas_imports.size()) {
+                    return cas_imports[idx];
+                }
+                throw std::out_of_range("CAS import index out of range");
+            }
+        };
+    };
+
+    token_type_to_string: (type: TokenType) -> std::string = {
+        // Simple conversion - extend as needed
+        return "token";  // Placeholder
+    };
+
+    // ===== TEMPLATE PARSING FUNCTIONS =====
+
+    // Parse template declaration
+    parse_template_declaration: (orbit: ParserOrbit<TemplateParseNode>) -> TemplateParseNode = {
+        // Find template keyword
+        for (i: int = 0; i < orbit.first; ++i) {
+            node: TemplateParseNode = orbit.second(i);
+            if (node.token_type.TEMPLATE) {
+                return parse_template_from_position(orbit, i)
+            }
+        }
+        
+        // Return empty template node if no template found
+        return TemplateParseNode{
+            .node_type = "empty_template",
+            .token_type = TokenType{.UNKNOWN},
+            .content = "",
+            .position = -1,
+            .children = empty_template_vect(),
+            .template_params = empty_string_vect(),
+            .constraints = empty_string_vect(),
+            .metadata = []() -> std::map<std::string, std::any> { return {}; }
+        }
+    };
+
+    parse_template_from_position: (orbit: ParserOrbit<TemplateParseNode>, start: int) -> TemplateParseNode = {
+        // Parse template parameters
+        params: Vect0r<std::string> = extract_template_params(orbit, start);
+        
+        // Parse template body (simplified)
+        children: Vect0r<TemplateParseNode> = parse_template_body(orbit, start);
+        
+        return TemplateParseNode{
+            .node_type = "template_declaration",
+            .token_type = TokenType{.TEMPLATE},
+            .content = "template",
+            .position = start,
+            .children = children,
+            .template_params = params,
+            .constraints = empty_string_vect(),
+            .metadata = [start]() -> std::map<std::string, std::any> {
+                result: std::map<std::string, std::any> = {};
+                result["start_position"] = std::any(start);
+                return result
+            }
+        }
+    };
+
+    extract_template_params: (orbit: ParserOrbit<TemplateParseNode>, start: int) -> Vect0r<std::string> = {
+        params: std::vector<std::string> = {};
+        
+        // Look for < after template keyword
+        i: int = start + 1;
+        while (i < orbit.first) {
+            node: TemplateParseNode = orbit.second(i);
+            if (node.content == "<") break;
+            ++i
+        }
+        
+        // Extract parameters between < and >
+        ++i;  // Skip <
+        bracket_depth: int = 1;
+        current_param: std::string = "";
+        
+        while (i < orbit.first && bracket_depth > 0) {
+            node: TemplateParseNode = orbit.second(i);
+            
+            if (node.content == "<") {
+                ++bracket_depth;
+                current_param += node.content
+            } else if (node.content == ">") {
+                --bracket_depth;
+                if (bracket_depth > 0) {
+                    current_param += node.content
+                }
+            } else if (node.content == "," && bracket_depth == 1) {
+                if (!current_param.empty()) {
+                    params.push_back(current_param);
+                    current_param = ""
+                }
+            } else {
+                current_param += node.content
+            }
+            ++i
+        }
+        
+        if (!current_param.empty()) {
+            params.push_back(current_param)
+        }
+        
+        return Vect0r<std::string>{
+            .first = (int)params.size(),
+            .second = [params](int idx) -> std::string {
+                if (idx >= 0 && idx < (int)params.size()) {
+                    return params[idx]
+                }
+                throw std::out_of_range("Parameter index out of range")
+            }
+        }
+    };
+
+    parse_template_body: (orbit: ParserOrbit<TemplateParseNode>, start: int) -> Vect0r<TemplateParseNode> = {
+        // Simplified template body parsing
+        children: std::vector<TemplateParseNode> = {};
+        
+        // Find the body after template parameters
+        i: int = start;
+        while (i < orbit.first) {
+            node: TemplateParseNode = orbit.second(i);
+            if (node.content == ">") break;  // End of template parameters
+            ++i
+        }
+        ++i;  // Skip >
+        
+        // Parse next few tokens as template body (simplified)
+        while (i < orbit.first && children.size() < 10) {  // Limit for rapid prototyping
+            node: TemplateParseNode = orbit.second(i);
+            if (node.content == ";" || node.content == "{") break;
+            children.push_back(node);
+            ++i
+        }
+        
+        return Vect0r<TemplateParseNode>{
+            .first = (int)children.size(),
+            .second = [children](int idx) -> TemplateParseNode {
+                if (idx >= 0 && idx < (int)children.size()) {
+                    return children[idx]
+                }
+                throw std::out_of_range("Child index out of range")
+            }
+        }
+    };
+
+    // ===== METACLASS PARSING =====
+
+    // Parse metaclass applications
+    parse_metaclass_application: (orbit: ParserOrbit<TemplateParseNode>) -> Vect0r<TemplateParseNode> = {
+        metaclasses: std::vector<TemplateParseNode> = {};
+        
+        for (i: int = 0; i < orbit.first; ++i) {
+            node: TemplateParseNode = orbit.second(i);
+            if (node.token_type.METACLASS) {
+                metaclass_node: TemplateParseNode = TemplateParseNode{
+                    .node_type = "metaclass_application",
+                    .token_type = TokenType{.METACLASS},
+                    .content = node.content,
+                    .position = i,
+                    .children = empty_template_vect(),
+                    .template_params = empty_string_vect(),
+                    .constraints = empty_string_vect(),
+                    .metadata = [i, node]() -> std::map<std::string, std::any> {
+                        result: std::map<std::string, std::any> = {};
+                        result["metaclass_name"] = std::any(node.content);
+                        result["position"] = std::any(i);
+                        return result
+                    }
+                };
+                metaclasses.push_back(metaclass_node)
+            }
+        }
+        
+        return Vect0r<TemplateParseNode>{
+            .first = (int)metaclasses.size(),
+            .second = [metaclasses](int idx) -> TemplateParseNode {
+                if (idx >= 0 && idx < (int)metaclasses.size()) {
+                    return metaclasses[idx]
+                }
+                throw std::out_of_range("Metaclass index out of range")
+            }
+        }
+    };
+
+    // ===== UFCS RESOLUTION =====
+
+    // Parse Universal Function Call Syntax
+    parse_ufcs_calls: (orbit: ParserOrbit<TemplateParseNode>) -> Vect0r<TemplateParseNode> = {
+        ufcs_calls: std::vector<TemplateParseNode> = {};
+        
+        // Look for obj.function(args) patterns
+        for (i: int = 0; i < orbit.first - 2; ++i) {
+            if (i + 2 < orbit.first) {
+                obj_node: TemplateParseNode = orbit.second(i);
+                dot_node: TemplateParseNode = orbit.second(i + 1);
+                func_node: TemplateParseNode = orbit.second(i + 2);
+                
+                if (dot_node.content == "." && 
+                    obj_node.token_type.IDENTIFIER && 
+                    func_node.token_type.IDENTIFIER) {
+                    
+                    ufcs_node: TemplateParseNode = TemplateParseNode{
+                        .node_type = "ufcs_call",
+                        .token_type = TokenType{.IDENTIFIER},
+                        .content = obj_node.content + "." + func_node.content,
+                        .position = i,
+                        .children = empty_template_vect(),
+                        .template_params = empty_string_vect(),
+                        .constraints = empty_string_vect(),
+                        .metadata = [i, obj_node, func_node]() -> std::map<std::string, std::any> {
+                            result: std::map<std::string, std::any> = {};
+                            result["object"] = std::any(obj_node.content);
+                            result["function"] = std::any(func_node.content);
+                            result["position"] = std::any(i);
+                            return result
+                        }
+                    };
+                    ufcs_calls.push_back(ufcs_node)
+                }
+            }
+        }
+        
+        return Vect0r<TemplateParseNode>{
+            .first = (int)ufcs_calls.size(),
+            .second = [ufcs_calls](int idx) -> TemplateParseNode {
+                if (idx >= 0 && idx < (int)ufcs_calls.size()) {
+                    return ufcs_calls[idx]
+                }
+                throw std::out_of_range("UFCS index out of range")
+            }
+        }
+    };
+
+    // ===== UTILITY FUNCTIONS =====
+
+    empty_template_vect: () -> Vect0r<TemplateParseNode> = {
+        return Vect0r<TemplateParseNode>{
+            .first = 0,
+            .second = [](int) -> TemplateParseNode {
+                throw std::out_of_range("Empty vector")
+            }
+        }
+    };
+
+    empty_string_vect: () -> Vect0r<std::string> = {
+        return Vect0r<std::string>{
+            .first = 0,
+            .second = [](int) -> std::string {
+                throw std::out_of_range("Empty vector")
+            }
+        }
+    };
+
+    // ===== PARSER ORBIT INTEGRATION =====
+
+    // Main parser orbit processing function
+    // Now also extracts markdown code blocks for content-addressed import
+    process_cpp_source: (source: std::string) -> ParserOrbit<TemplateParseNode> = {
+        // Extract markdown code blocks (```c ... ```)
+        std::vector<std::string> code_blocks = extract_c_code_blocks(source);
+        std::vector<TemplateParseNode> import_nodes;
+        int block_idx = 0;
+        for (const auto& block : code_blocks) {
+            // Hash the concatenation of the block's lines (no extra whitespace)
+            std::istringstream iss(block);
+            std::string line, concat;
+            while (std::getline(iss, line)) {
+                concat += line;
+            }
+            std::string hash = sha256_hex(concat);
+            TemplateParseNode node;
+            node.node_type = "cas_import";
+            node.token_type = TokenType::CAS_IMPORT;
+            node.content = "@import <sha256:" + hash + ">";
+            node.position = block_idx++;
+            node.children = empty_template_vect();
+            node.template_params = empty_string_vect();
+            node.constraints = empty_string_vect();
+            node.cas_sha256 = hash;
+            node.code_block = block;
+            // metadata/cellmeta left default
+            import_nodes.push_back(node);
+        }
+
+        // Create base orbit
+        ParserOrbit<TemplateParseNode> orbit = create_template_parser_orbit(source);
+
+        // Optionally, attach import_nodes to orbit or return as needed for projection
+        // For now, just print them for demonstration (replace with actual projection logic)
+        for (const auto& n : import_nodes) {
+            std::cout << n.content << std::endl;
+        }
+
+        return orbit;
+    };
+};  // No trailing ; for namespace

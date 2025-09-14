@@ -1,0 +1,12 @@
+// enum_test.cpp2
+import std;
+
+couchdb_operation: @enum type = {
+    SERVER_INFO := 0,
+    ACTIVE_TASKS := 1,
+    ALL_DATABASES := 2
+}
+
+main: () -> int = {
+    return 0
+}

@@ -1,0 +1,126 @@
+#include "parser_combinators.hpp"
+
+namespace orbit_parser {
+
+void ParserState::advance(size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        if (eof()) break;
+        if (peek() == '\n') {
+            ++line;
+            column = 1;
+        } else {
+            ++column;
+        }
+        ++position;
+    }
+}
+
+// Implementation of ParserTask methods
+ParserTask ParserTask::run_async(std::function<void()> task) {
+    co_await std::suspend_always{};
+    task();
+    co_return;
+}
+
+// Implementation of character classification parsers
+class CharClassifierParser : public ParserBase {
+    std::function<bool(char)> predicate;
+    
+public:
+    explicit CharClassifierParser(std::function<bool(char)> pred) 
+        : predicate(std::move(pred)) {}
+    
+    bool parse(ParserContext& ctx) override {
+        if (!ctx.state.eof() && predicate(ctx.state.peek())) {
+            ctx.state.advance();
+            return true;
+        }
+        return false;
+    }
+    
+    ParseResult get_result() const override { 
+        return std::monostate{}; 
+    }
+};
+
+// Factory function for character classifier
+auto char_parser(std::function<bool(char)> pred) {
+    return CharClassifierParser(std::move(pred));
+}
+
+// Implementation of the many combinator
+class ManyParser : public ParserBase {
+    std::unique_ptr<ParserBase> parser;
+    
+public:
+    explicit ManyParser(ParserBase* p) : parser(p) {}
+    
+    bool parse(ParserContext& ctx) override {
+        while (parser->parse(ctx)) {
+            // Keep consuming as many as possible
+        }
+        return true; // Always succeeds (zero or more)
+    }
+    
+    ParseResult get_result() const override {
+        // In a real implementation, we'd collect the results
+        return std::monostate{};
+    }
+};
+
+auto ParserBase::many() -> Parser auto {
+    return ManyParser(this);
+}
+
+// Implementation of the optional combinator
+class OptionalParser : public ParserBase {
+    std::unique_ptr<ParserBase> parser;
+    
+public:
+    explicit OptionalParser(ParserBase* p) : parser(p) {}
+    
+    bool parse(ParserContext& ctx) override {
+        auto saved = ctx.state;
+        if (!parser->parse(ctx)) {
+            ctx.state = saved;
+        }
+        return true; // Always succeeds
+    }
+    
+    ParseResult get_result() const override {
+        // In a real implementation, we'd return an optional result
+        return std::monostate{};
+    }
+};
+
+auto ParserBase::optional() -> Parser auto {
+    return OptionalParser(this);
+}
+
+// Implementation of the at_least combinator
+class AtLeastParser : public ParserBase {
+    std::unique_ptr<ParserBase> parser;
+    size_t min_count;
+    
+public:
+    AtLeastParser(ParserBase* p, size_t n) : parser(p), min_count(n) {}
+    
+    bool parse(ParserContext& ctx) override {
+        size_t count = 0;
+        while (parser->parse(ctx)) {
+            ++count;
+        }
+        return count >= min_count;
+    }
+    
+    ParseResult get_result() const override {
+        // In a real implementation, we'd collect the results
+        return std::monostate{};
+    }
+};
+
+auto ParserBase::at_least(size_t n) -> Parser auto {
+    return AtLeastParser(this, n);
+}
+
+} // namespace orbit_parser

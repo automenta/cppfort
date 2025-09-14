@@ -1,0 +1,193 @@
+// ===== STAGE 4 ORBIT PROTOCOL BRIDGE PROOF OF CONCEPT =====
+// Minimal implementation demonstrating orbit-protocol integration
+
+#include <vector>
+#include <string>
+#include <functional>
+#include <any>
+#include <unordered_map>
+#include <optional>
+#include <memory>
+#include <iostream>
+using namespace std;
+
+// ===== BASIC ORBIT IMPLEMENTATION =====
+struct Orbit {
+    any data;
+    string current_path;
+    unordered_map<string, any> metadata;
+
+    // Navigate to a path
+    Orbit navigate(const string& path) const {
+        Orbit result;
+        result.data = data;
+        result.current_path = current_path + "." + path;
+        result.metadata = metadata;
+        return result
+    }
+
+    // Get value at current path
+    template<typename T>
+    optional<T> get() const {
+        // Simplified: just return the data
+        try {
+            return any_cast<T>(data)
+        } catch (...) {
+            return nullopt
+        }
+    }
+};
+
+// ===== PROTOCOL RING IMPLEMENTATION =====
+struct ProtocolRing {
+    string name;
+    int level;
+    vector<string> supported_protocols;
+    function<any(const any&)> transform;
+
+    ProtocolRing(string n, int l, vector<string> protocols, function<any(const any&)> t)
+        : name(move(n)), level(l), supported_protocols(move(protocols)), transform(move(t)) {}
+};
+
+// ===== ORBIT-PROTOCOL BRIDGE PROOF OF CONCEPT =====
+struct OrbitProtocolBridge {
+    Orbit orbit;
+    string current_protocol;
+    vector<ProtocolRing> rings;
+
+    // Constructor
+    OrbitProtocolBridge(Orbit o, string protocol, vector<ProtocolRing> r)
+        : orbit(move(o)), current_protocol(move(protocol)), rings(move(r)) {}
+
+    // Transition to new protocol using orbit guidance
+    optional<any> transition_to(const string& target_protocol) {
+        cout << "Transitioning from " << current_protocol << " to " << target_protocol << " using orbit\n";
+
+        // Find transition path through rings
+        vector<ProtocolRing> transition_path;
+        for (const auto& ring : rings) {
+            if (find(ring.supported_protocols.begin(), ring.supported_protocols.end(), current_protocol) != ring.supported_protocols.end() &&
+                find(ring.supported_protocols.begin(), ring.supported_protocols.end(), target_protocol) != ring.supported_protocols.end()) {
+                transition_path.push_back(ring)
+            }
+        }
+
+        if (transition_path.empty()) {
+            cout << "No transition path found\n";
+            return nullopt
+        }
+
+        // Apply transformations through rings using orbit
+        any current_data = orbit.data;
+        for (const auto& ring : transition_path) {
+            cout << "Applying ring: " << ring.name << "\n";
+            current_data = ring.transform(current_data);
+
+            // Use orbit to track transformation
+            orbit.metadata["last_ring"] = ring.name;
+            orbit.metadata["ring_level"] = ring.level
+        }
+
+        current_protocol = target_protocol;
+        return current_data
+    }
+
+    // Get current state
+    string get_current_protocol() const {
+        return current_protocol
+    }
+
+    Orbit get_orbit() const {
+        return orbit
+    }
+};
+
+// ===== DEMO FUNCTIONS =====
+
+// Simple HTTP data structure
+struct HttpRequest {
+    string method;
+    string path;
+    unordered_map<string, string> headers
+};
+
+// HTTP/2 frame structure
+struct Http2Frame {
+    int stream_id;
+    string type;
+    any payload
+};
+
+// Ring transformation functions
+any http_to_http2_transform(const any& data) {
+    try {
+        auto http_req = any_cast<HttpRequest>(data);
+        Http2Frame frame;
+        frame.stream_id = 1;
+        frame.type = "HEADERS";
+        frame.payload = http_req;
+        cout << "Transformed HTTP request to HTTP/2 frame\n";
+        return frame
+    } catch (...) {
+        return data
+    }
+}
+
+any tls_handshake_transform(const any& data) {
+    cout << "Applying TLS handshake transformation\n";
+    // Simplified TLS handshake
+    return data
+}
+
+// ===== MAIN DEMO =====
+int main() {
+    cout << "=== Stage 4 Orbit-Protocol Bridge Proof of Concept ===\n\n";
+
+    // Create initial orbit with HTTP request
+    HttpRequest http_req;
+    http_req.method = "GET";
+    http_req.path = "/api/data";
+    http_req.headers = {{"Host", "example.com"}, {"User-Agent", "test"}};
+
+    Orbit initial_orbit;
+    initial_orbit.data = http_req;
+    initial_orbit.current_path = "root";
+    initial_orbit.metadata = {{"protocol", "http"}};
+
+    // Create protocol rings
+    vector<ProtocolRing> rings = {
+        ProtocolRing("tls_handshake", 1, {"http", "https"}, tls_handshake_transform),
+        ProtocolRing("http_upgrade", 2, {"http", "http2"}, http_to_http2_transform)
+    };
+
+    // Create orbit-protocol bridge
+    OrbitProtocolBridge bridge(initial_orbit, "http", rings);
+
+    cout << "Initial protocol: " << bridge.get_current_protocol() << "\n";
+
+    // Demonstrate orbit-guided transition
+    auto result = bridge.transition_to("http2");
+
+    if (result) {
+        cout << "Transition successful!\n";
+        cout << "Final protocol: " << bridge.get_current_protocol() << "\n";
+
+        // Show orbit metadata
+        cout << "Orbit metadata:\n";
+        for (const auto& [key, value] : bridge.get_orbit().metadata) {
+            cout << "  " << key << ": ";
+            try {
+                cout << any_cast<string>(value)
+            } catch (...) {
+                cout << "[complex value]"
+            }
+            cout << "\n"
+        }
+    } else {
+        cout << "Transition failed\n"
+    }
+
+    cout << "\n=== Proof of Concept Complete ===\n";
+    return 0
+}</content>
+<parameter name="filePath">/Users/jim/work/ororoboros-couchduck/stage4/orbit_protocol_bridge_poc.cpp2

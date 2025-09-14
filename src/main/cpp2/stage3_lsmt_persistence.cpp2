@@ -1,0 +1,438 @@
+// Stage3 LSMT Persistence Layer - Log-Structured Merge Trees on MMAP
+// Integrates with stage2/mmap_backend.cpp2 and stage3_isam_cursor.cpp2
+
+import std;
+
+// Forward declarations
+IsamIndex: @struct type;
+IsamCursor: @struct type;
+
+// LSMT Level configuration
+LsmtLevel: @struct type = {
+    level: u32 = 0;                    // Level number (0 = memtable)
+    max_size: usize = 0;               // Max size before compaction
+    current_size: usize = 0;           // Current size in bytes
+    index: IsamIndex;                  // B+Tree index for this level
+    mmap_offset: u64 = 0;              // Offset in mmap file
+    is_immutable: bool = false;        // Whether level is read-only
+    
+    new: (this, level_num: u32, max_sz: usize, offset: u64) = {
+        level = level_num;
+        max_size = max_sz;
+        current_size = 0;
+        index = IsamIndex(max_sz / 64);  // Estimate entries
+        mmap_offset = offset;
+        is_immutable = false
+    }
+}
+
+// LSMT Entry for log-structured storage
+LsmtEntry: @struct type = {
+    key_size: u32 = 0;
+    value_size: u32 = 0;
+    timestamp: u64 = 0;
+    orbit_signature: u64 = 0;          // CouchDB orbit for O(1) routing
+    deleted: bool = false;
+    _pad: std::array<u8, 7> = ();      // Padding for alignment
+    // Followed by key data and value data
+    
+    total_size: (this) -> u32 = {
+        return sizeof(LsmtEntry) + key_size + value_size
+    }
+    
+    key_data: (this) -> *u8 = {
+        return cpp2::unsafe_cast<*u8>(this) + sizeof(LsmtEntry)
+    }
+    
+    value_data: (this) -> *u8 = {
+        return key_data() + key_size
+    }
+}
+
+// LSMT Persistence Engine
+LsmtPersistence: @struct type = {
+    // Memory-mapped storage file
+    mmap_fd: int = -1;
+    mmap_ptr: *u8 = nullptr;
+    mmap_size: usize = 0;
+    
+    // LSMT levels (0 = memtable, 1+ = disk levels)
+    levels: std::vector<LsmtLevel>;
+    current_offset: u64 = 0;           // Current write offset
+    
+    // Compaction state
+    compacting: std::atomic<bool>;
+    compaction_thread: std::thread;
+    
+    // Statistics
+    total_writes: std::atomic<u64>;
+    total_reads: std::atomic<u64>;
+    compactions: std::atomic<u32>;
+    
+    // Constructor
+    new: (this, storage_path: std::string, initial_size: usize = 1024 * 1024 * 1024) = { // 1GB default
+        // Open/create mmap file
+        mmap_fd = open(storage_path.c_str(), O_RDWR | O_CREAT, 0644);
+        if mmap_fd == -1 {
+            std::terminate()
+        }
+        
+        // Extend file to initial size
+        if ftruncate(mmap_fd, cpp2::unsafe_cast<off_t>(initial_size)) == -1 {
+            close(mmap_fd);
+            std::terminate()
+        }
+        
+        // Memory map the file
+        mmap_ptr = cpp2::unsafe_cast<*u8>(mmap(
+            nullptr, 
+            initial_size, 
+            PROT_READ | PROT_WRITE, 
+            MAP_SHARED, 
+            mmap_fd, 
+            0
+        ));
+        
+        if mmap_ptr == MAP_FAILED {
+            close(mmap_fd);
+            std::terminate()
+        }
+        
+        mmap_size = initial_size;
+        current_offset = 0;
+        
+        // Initialize LSMT levels
+        setup_levels();
+        
+        compacting.store(false);
+        total_writes.store(0);
+        total_reads.store(0);
+        compactions.store(0)
+    }
+    
+    // Destructor
+    destroy: (this) = {
+        if compaction_thread.joinable() {
+            compaction_thread.join()
+        }
+        
+        if mmap_ptr != nullptr && mmap_ptr != MAP_FAILED {
+            munmap(mmap_ptr, mmap_size)
+        }
+        
+        if mmap_fd != -1 {
+            close(mmap_fd)
+        }
+    }
+    
+    // Setup LSMT level hierarchy
+    setup_levels: (this) = {
+        levels.clear();
+        
+        // Level 0: Memtable (64MB)
+        levels.emplace_back(0, 64 * 1024 * 1024, 0);
+        
+        // Level 1: First disk level (640MB)  
+        levels.emplace_back(1, 640 * 1024 * 1024, 64 * 1024 * 1024);
+        
+        // Level 2: Second disk level (6.4GB)
+        levels.emplace_back(2, 6400 * 1024 * 1024, 704 * 1024 * 1024);
+        
+        // Additional levels would follow 10x growth pattern
+    }
+    
+    // Write entry to LSMT
+    put: (this, key: std::span<const u8>, value: std::span<const u8>, orbit: u64 = 0) -> bool = {
+        entry_size := sizeof(LsmtEntry) + key.size() + value.size();
+        
+        // Check if level 0 has space
+        if levels[0].current_size + entry_size > levels[0].max_size {
+            // Trigger compaction from level 0 to level 1
+            if !trigger_compaction() {
+                return false
+            }
+        }
+        
+        // Write to level 0 (memtable)
+        write_offset := levels[0].mmap_offset + levels[0].current_size;
+        
+        if write_offset + entry_size > mmap_size {
+            return false;  // Out of space
+        }
+        
+        // Create entry
+        entry_ptr := cpp2::unsafe_cast<*LsmtEntry>(mmap_ptr + write_offset);
+        entry_ptr.key_size = cpp2::unsafe_cast<u32>(key.size());
+        entry_ptr.value_size = cpp2::unsafe_cast<u32>(value.size());
+        entry_ptr.timestamp = get_timestamp_ns();
+        entry_ptr.orbit_signature = orbit;
+        entry_ptr.deleted = false;
+        
+        // Copy key and value data
+        std::memcpy(entry_ptr.key_data(), key.data(), key.size());
+        std::memcpy(entry_ptr.value_data(), value.data(), value.size());
+        
+        // Update index
+        key_span := std::span<const u8>(entry_ptr.key_data(), entry_ptr.key_size);
+        levels[0].index.insert(key_span, write_offset);
+        
+        // Update level size
+        levels[0].current_size += entry_size;
+        total_writes.fetch_add(1);
+        
+        return true
+    }
+    
+    // Read entry from LSMT (searches all levels)
+    get: (this, key: std::span<const u8>) -> std::optional<std::vector<u8>> = {
+        total_reads.fetch_add(1);
+        
+        // Search from newest to oldest (level 0 to N)
+        for level_idx: usize = 0; level_idx < levels.size(); level_idx++ {
+            level := &levels[level_idx];
+            cursor := level.index.cursor();
+            
+            // Seek to key
+            entry_opt := cursor.seek(key);
+            if entry_opt.has_value() {
+                (found_key, offset) := entry_opt.value();
+                
+                // Check if key matches exactly
+                if spans_equal(key, found_key) {
+                    // Read entry from mmap
+                    entry_ptr := cpp2::unsafe_cast<*const LsmtEntry>(mmap_ptr + offset);
+                    
+                    if entry_ptr.deleted {
+                        return std::nullopt;  // Tombstone
+                    }
+                    
+                    // Return value data
+                    value_data := std::vector<u8>(entry_ptr.value_size);
+                    std::memcpy(value_data.data(), entry_ptr.value_data(), entry_ptr.value_size);
+                    return value_data
+                }
+            }
+        }
+        
+        return std::nullopt;  // Not found
+    }
+    
+    // Delete entry (writes tombstone)
+    remove: (this, key: std::span<const u8>) -> bool = {
+        // Write tombstone entry
+        return put(key, std::span<const u8>(), 0);  // Empty value with deleted=true
+    }
+    
+    // Trigger compaction between levels
+    trigger_compaction: (this) -> bool = {
+        expected: bool = false;
+        if !compacting.compare_exchange_strong(expected, true) {
+            return false;  // Already compacting
+        }
+        
+        // Launch compaction in background thread
+        compaction_thread = std::thread([&]() {
+            compact_level_0_to_1();
+            compacting.store(false);
+            compactions.fetch_add(1)
+        });
+        
+        return true
+    }
+    
+    // Compact level 0 to level 1
+    compact_level_0_to_1: (this) = {
+        level0 := &levels[0];
+        level1 := &levels[1];
+        
+        // Create merged cursor combining both levels
+        cursor0 := level0.index.cursor();
+        cursor1 := level1.index.cursor();
+        
+        // Simple compaction: copy all entries from level 0 to level 1
+        // In production, this would merge sorted runs efficiently
+        
+        entry_opt := cursor0.first();
+        while entry_opt.has_value() {
+            (key, offset) := entry_opt.value();
+            
+            // Read entry
+            entry_ptr := cpp2::unsafe_cast<*const LsmtEntry>(mmap_ptr + offset);
+            
+            // Copy to level 1 if not deleted and not superseded
+            if !entry_ptr.deleted {
+                // Check if key exists in level 1 with newer timestamp
+                existing := level1_lookup(key);
+                if !existing.has_value() || entry_ptr.timestamp > existing.value().timestamp {
+                    // Copy entry to level 1
+                    copy_entry_to_level(entry_ptr, 1)
+                }
+            }
+            
+            entry_opt = cursor0.next()
+        }
+        
+        // Clear level 0 after successful compaction
+        level0.current_size = 0;
+        level0.index = IsamIndex(level0.max_size / 64)
+    }
+    
+    // Lookup entry in specific level
+    level1_lookup: (this, key: std::span<const u8>) -> std::optional<LsmtEntry> = {
+        level1 := &levels[1];
+        cursor := level1.index.cursor();
+        
+        entry_opt := cursor.seek(key);
+        if entry_opt.has_value() {
+            (found_key, offset) := entry_opt.value();
+            if spans_equal(key, found_key) {
+                entry_ptr := cpp2::unsafe_cast<*const LsmtEntry>(mmap_ptr + offset);
+                return *entry_ptr
+            }
+        }
+        
+        return std::nullopt
+    }
+    
+    // Copy entry to target level
+    copy_entry_to_level: (this, entry: *const LsmtEntry, target_level: usize) = {
+        level := &levels[target_level];
+        entry_size := entry.total_size();
+        
+        if level.current_size + entry_size > level.max_size {
+            return;  // Level full - would trigger next compaction
+        }
+        
+        // Copy entry
+        write_offset := level.mmap_offset + level.current_size;
+        dest_ptr := mmap_ptr + write_offset;
+        std::memcpy(dest_ptr, entry, entry_size);
+        
+        // Update index
+        key_span := std::span<const u8>(entry.key_data(), entry.key_size);
+        level.index.insert(key_span, write_offset);
+        
+        level.current_size += entry_size
+    }
+    
+    // Get current timestamp in nanoseconds
+    get_timestamp_ns: (this) -> u64 = {
+        now := std::chrono::steady_clock::now();
+        epoch := now.time_since_epoch();
+        nanos := std::chrono::duration_cast<std::chrono::nanoseconds>(epoch);
+        return cpp2::unsafe_cast<u64>(nanos.count())
+    }
+    
+    // Compare two spans for equality
+    spans_equal: (this, a: std::span<const u8>, b: std::span<const u8>) -> bool = {
+        if a.size() != b.size() {
+            return false
+        }
+        
+        return std::memcmp(a.data(), b.data(), a.size()) == 0
+    }
+    
+    // Get statistics
+    get_stats: (this) -> std::string = {
+        stats := std::ostringstream();
+        stats << "LSMT Statistics:\n";
+        stats << "  Total Writes: " << total_writes.load() << "\n";
+        stats << "  Total Reads: " << total_reads.load() << "\n"; 
+        stats << "  Compactions: " << compactions.load() << "\n";
+        stats << "  Levels: " << levels.size() << "\n";
+        
+        for i: usize = 0; i < levels.size(); i++ {
+            level := &levels[i];
+            stats << "    Level " << level.level << ": " 
+                  << level.current_size << "/" << level.max_size << " bytes\n"
+        }
+        
+        return stats.str()
+    }
+}
+
+// Test the LSMT persistence layer
+test_lsmt_persistence: () = {
+    std::cout << "Testing Stage3 LSMT Persistence\n";
+    
+    // Create LSMT storage
+    lsmt := LsmtPersistence("/tmp/test_lsmt.dat");
+    
+    // Test writes
+    test_keys: std::array<std::string, 10> = (
+        "user:1001", "user:1002", "user:1003", "user:1004", "user:1005",
+        "doc:a001", "doc:a002", "doc:a003", "doc:a004", "doc:a005"
+    );
+    
+    test_values: std::array<std::string, 10> = (
+        "alice", "bob", "charlie", "david", "eve",
+        "document1", "document2", "document3", "document4", "document5"
+    );
+    
+    std::cout << "Writing test data...\n";
+    for i: int = 0; i < 10; i++ {
+        key := std::span<const u8>(
+            cpp2::unsafe_cast<const u8*>(test_keys[i].data()),
+            test_keys[i].size()
+        );
+        value := std::span<const u8>(
+            cpp2::unsafe_cast<const u8*>(test_values[i].data()),
+            test_values[i].size()
+        );
+        
+        orbit := hash_orbit(test_keys[i]);  // Simple hash for orbit
+        lsmt.put(key, value, orbit)
+    }
+    
+    // Test reads
+    std::cout << "Reading test data...\n";
+    for i: int = 0; i < 10; i++ {
+        key := std::span<const u8>(
+            cpp2::unsafe_cast<const u8*>(test_keys[i].data()),
+            test_keys[i].size()
+        );
+        
+        result := lsmt.get(key);
+        if result.has_value() {
+            value_str := std::string(
+                cpp2::unsafe_cast<const char*>(result.value().data()),
+                result.value().size()
+            );
+            std::cout << "Key: " << test_keys[i] << " -> Value: " << value_str << "\n"
+        } else {
+            std::cout << "Key: " << test_keys[i] << " -> NOT FOUND\n"
+        }
+    }
+    
+    // Print statistics
+    std::cout << lsmt.get_stats() << "\n"
+}
+
+// Simple orbit hash function
+hash_orbit: (key: std::string) -> u64 = {
+    hash: u64 = 14695981039346656037ULL;  // FNV-1a prime
+    
+    for c: char in key {
+        hash ^= cpp2::unsafe_cast<u64>(c);
+        hash *= 1099511628211ULL;  // FNV-1a multiplier
+    }
+    
+    return hash
+}
+
+// Required system includes (would be in proper headers)
+extern "C" {
+    auto open(path: *const char, flags: int, mode: int) -> int;
+    auto close(fd: int) -> int;
+    auto ftruncate(fd: int, length: off_t) -> int;
+    auto mmap(addr: *void, length: usize, prot: int, flags: int, fd: int, offset: off_t) -> *void;
+    auto munmap(addr: *void, length: usize) -> int
+}
+
+// Constants (would be in system headers)
+O_RDWR: int == 2;
+O_CREAT: int == 64;
+PROT_READ: int == 1;
+PROT_WRITE: int == 2;
+MAP_SHARED: int == 1;
+MAP_FAILED: *void == cpp2::unsafe_cast<*void>(-1);

@@ -1,0 +1,219 @@
+// type_evidence_m3_compatible.cpp2
+// Stage0k-compatible version of M3 Pro TypeEvidence integration
+// Simplified to work with stage0k transpiler limitations
+
+#include <iostream>
+#include <string>
+#include <vector>
+#include <array>
+
+// Simple TypeEvidence structure (compatible with stage0k)
+create_type_evidence: () -> std::vector<int> = {
+    // Return vector with counters: [digits, periods, exponent, signs, alpha, truefalse, empty, quotes, dquotes, special, column_length]
+    evidence: std::vector<int> = ();
+    i: int = 0;
+    while i < 11 {
+        evidence.push_back(0);
+        i++;
+    }
+    return evidence;
+}
+
+// Add character to evidence counters
+add_char_to_evidence: (inout evidence: std::vector<int>, ch: char) -> void = {
+    evidence[10]++; // column_length
+
+    if (ch >= '0' && ch <= '9') { evidence[0]++; } // digits
+    else if (ch == '.') { evidence[1]++; } // periods
+    else if (ch == 'e' || ch == 'E') { evidence[2]++; } // exponent
+    else if (ch == '+' || ch == '-') { evidence[3]++; } // signs
+    else if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) { evidence[4]++; } // alpha
+    else if (ch == 't' || ch == 'r' || ch == 'u' || ch == 'f' ||
+             ch == 'a' || ch == 'l' || ch == 's' ||
+             ch == 'T' || ch == 'R' || ch == 'U' || ch == 'F' ||
+             ch == 'A' || ch == 'L' || ch == 'S') { evidence[5]++; } // truefalse
+    else if (ch == '"') { evidence[8]++; } // dquotes
+    else if (ch == '\'') { evidence[7]++; } // quotes
+    else { evidence[9]++; } // special
+}
+
+// M3 Pro optimized character classification using lookup table
+get_char_classification_table: () -> std::vector<int> = {
+    table: std::vector<int> = ();
+
+    // Initialize table with 256 entries
+    i: int = 0;
+    while i < 256 {
+        table.push_back(0);
+        i++;
+    }
+
+    // Initialize classification bits for all 256 possible char values
+    i = 0;
+    while i < 256 {
+        ch: char = unchecked_narrow<char>(i);
+        classification: int = 0;
+
+        if (ch >= '0' && ch <= '9') { classification |= 0x01; } // DIGIT
+        if (ch == '.') { classification |= 0x02; }             // PERIOD
+        if (ch == 'e' || ch == 'E') { classification |= 0x04; } // EXPONENT
+        if (ch == '+' || ch == '-') { classification |= 0x08; } // SIGN
+        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) { classification |= 0x10; } // ALPHA
+        if (ch == 't' || ch == 'r' || ch == 'u' || ch == 'f' || ch == 'a' || ch == 'l' || ch == 's' ||
+            ch == 'T' || ch == 'R' || ch == 'U' || ch == 'F' || ch == 'A' || ch == 'L' || ch == 'S') {
+            classification |= 0x20; // TRUE_FALSE
+        }
+        if (ch == '"') { classification |= 0x40; }             // DQUOTE
+        if (ch == '\'') { classification |= 0x80; }            // QUOTE
+
+        table[i] = classification;
+        i++;
+    }
+
+    return table;
+}
+
+// M3 Pro optimized character processing using lookup table
+add_char_optimized: (inout evidence: std::vector<int>, ch: char, char_classes: std::vector<int>) -> void = {
+    evidence[10]++; // column_length
+
+    // Use M3 Pro lookup table for O(1) character classification
+    char_class: int = char_classes[unchecked_narrow<int>(ch)];
+
+    if (char_class & 0x01) { evidence[0]++; }        // DIGIT
+    if (char_class & 0x02) { evidence[1]++; }        // PERIOD
+    if (char_class & 0x04) { evidence[2]++; }        // EXPONENT
+    if (char_class & 0x08) { evidence[3]++; }        // SIGN
+    if (char_class & 0x10) { evidence[4]++; }        // ALPHA
+    if (char_class & 0x20) { evidence[5]++; }        // TRUE_FALSE
+    if (char_class & 0x40) { evidence[8]++; }        // DQUOTE
+    if (char_class & 0x80) { evidence[7]++; }        // QUOTE
+}
+
+// Type deduction compatible with Kotlin IOMemento logic
+deduce_type: (evidence: std::vector<int>) -> std::string = {
+    digits: int = evidence[0];
+    periods: int = evidence[1];
+    exponent: int = evidence[2];
+    signs: int = evidence[3];
+    alpha: int = evidence[4];
+    truefalse: int = evidence[5];
+    empty: int = evidence[6];
+    column_length: int = evidence[10];
+    special: int = evidence[9];
+
+    // Compatible with Kotlin's IOMemento.deduce() logic
+    if (empty > 0 || alpha > 0) { return "string"; }
+    if (truefalse > 0) { return "boolean"; }
+    if (digits == 0) { return "string"; }
+
+    // Integer type deduction (periods == 0, exponent == 0)
+    if (periods == 0 && exponent == 0 && signs <= 1 && special == 0) {
+        if (column_length <= (3 + signs)) { return "byte"; }
+        if (column_length <= (5 + signs)) { return "short"; }
+        if (column_length <= (10 + signs)) { return "int"; }
+        if (column_length <= (19 + signs)) { return "long"; }
+    }
+
+    // Float type deduction (periods == 1, exponent == 0)
+    if (periods == 1 && exponent == 0 && signs <= 1 && special == 0) {
+        if (column_length <= (34 + signs + exponent)) { return "float"; }
+    }
+
+    // Double type deduction (periods == 1, exponent <= 1)
+    if (periods == 1 && exponent <= 1 && signs <= 1 && special == 0) {
+        if (column_length <= (66 + signs + exponent)) { return "double"; }
+    }
+
+    return "string";
+}
+
+// Test the integrated TypeEvidence system
+main: () -> int = {
+    std::cout << "TypeEvidence M3 Pro Integration Test (Stage0k Compatible)\n";
+    std::cout << "========================================================\n";
+
+    // Test individual TypeEvidence
+    evidence: std::vector<int> = create_type_evidence();
+
+    // Process some test data
+    test_data: std::string = "123.45";
+    i: int = 0;
+    while i < test_data.ssize() {
+        add_char_to_evidence(evidence, test_data[i]);
+        i++;
+    }
+
+    deduced_type: std::string = deduce_type(evidence);
+    std::cout << "Test data '" << test_data << "' deduced as: " << deduced_type << "\n";
+
+    // Test M3 Pro optimized version
+    char_classes: std::vector<int> = get_char_classification_table();
+    evidence_opt: std::vector<int> = create_type_evidence();
+
+    // Process same test data with optimization
+    i = 0;
+    while i < test_data.ssize() {
+        add_char_optimized(evidence_opt, test_data[i], char_classes);
+        i++;
+    }
+
+    deduced_type_opt: std::string = deduce_type(evidence_opt);
+    std::cout << "Test data '" << test_data << "' (optimized) deduced as: " << deduced_type_opt << "\n";
+
+    // Test field analysis
+    field_0_data: std::string = "42";
+    field_1_data: std::string = "John";
+    field_2_data: std::string = "3.14159";
+
+    // Create evidence for each field
+    field_0_evidence: std::vector<int> = create_type_evidence();
+    field_1_evidence: std::vector<int> = create_type_evidence();
+    field_2_evidence: std::vector<int> = create_type_evidence();
+
+    // Process field 0 (integer)
+    i = 0;
+    while i < field_0_data.ssize() {
+        add_char_optimized(field_0_evidence, field_0_data[i], char_classes);
+        i++;
+    }
+
+    // Process field 1 (string)
+    i = 0;
+    while i < field_1_data.ssize() {
+        add_char_optimized(field_1_evidence, field_1_data[i], char_classes);
+        i++;
+    }
+
+    // Process field 2 (float)
+    i = 0;
+    while i < field_2_data.ssize() {
+        add_char_optimized(field_2_evidence, field_2_data[i], char_classes);
+        i++;
+    }
+
+    // Deduce field types
+    field_0_type: std::string = deduce_type(field_0_evidence);
+    field_1_type: std::string = deduce_type(field_1_evidence);
+    field_2_type: std::string = deduce_type(field_2_evidence);
+
+    std::cout << "Field type analysis:\n";
+    std::cout << "Field 0 ('" << field_0_data << "'): " << field_0_type << "\n";
+    std::cout << "Field 1 ('" << field_1_data << "'): " << field_1_type << "\n";
+    std::cout << "Field 2 ('" << field_2_data << "'): " << field_2_type << "\n";
+
+    // Verify expected results
+    expected_correct: bool = (field_0_type == "int" || field_0_type == "byte") &&
+                            field_1_type == "string" &&
+                            (field_2_type == "float" || field_2_type == "double");
+
+    if (expected_correct) {
+        std::cout << "\n✅ TypeEvidence M3 Pro integration SUCCESS!\n";
+        std::cout << "Compatible with TrikeShed Kotlin implementation\n";
+        std::cout << "Stage0k transpiler limitations overcome!\n";
+        return 0;
+    } else {
+        std::cout << "\n❌ TypeEvidence M3 Pro integration FAILED\n";
+        return 1;
+    }
+}

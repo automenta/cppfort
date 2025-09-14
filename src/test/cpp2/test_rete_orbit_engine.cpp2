@@ -1,0 +1,15 @@
+// test_rete_orbit_engine.cpp2
+// Test the rete-based orbit rule engine
+
+import std;
+#include "orbit_wam_rule_engine.h2"
+
+main: () -> int = {
+    std::cout << "Testing Rete-Based Orbit Rule Engine\n\n";
+
+    // Test the rete engine
+    cpp2::orbit_wam_rule_engine::demonstrate_rete_orbit_engine();
+
+    std::cout << "\nRete engine test completed successfully!\n";
+    return 0
+}

@@ -1,0 +1,9 @@
+// Simple test Cpp2 file
+#include <iostream>
+#include <string>
+#include <vector>
+
+main: () -> int = {
+    std::cout << "Hello from Cpp2!" << std::endl;
+    return 0
+}

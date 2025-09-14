@@ -1,0 +1,238 @@
+// http_client.cpp2
+// Example HTTP client using the I/O reactor system
+// Demonstrates client connections and basic HTTP request/response handling
+
+#include "../io_reactor_core.h2"
+#include "../nio_reactor.cpp2"
+#include <iostream>
+#include <thread>
+#include <chrono>
+#include <cstring>
+#include <sstream>
+
+// HTTP client implementation
+http_client: type = {
+    reactor: NIOReactor = ();
+    client_channel: NIOSocketChannel = ();
+    response_buffer: std::string = "";
+    request_complete: bool = false;
+
+    // Make an HTTP GET request
+    get: (host: std::string, port: i32, path: std::string) -> std::string = {
+        std::cout << "Making HTTP GET request to " << host << ":" << port << path << "\n";
+
+        response_buffer = "";
+        request_complete = false;
+
+        // Connect to server
+        if (!client_channel.connect(host, port)) {
+            std::cout << "Failed to connect to " << host << ":" << port << "\n";
+            return ""
+        }
+
+        // Register channel for write events (to send request)
+        reactor.registerChannel(&client_channel, InterestOps::WRITE,
+            [this, host, path](event: IOEvent, key: SelectionKey*, attachment: void*) {
+                handle_write(event, key, attachment, host, path)
+            });
+
+        // Start reactor
+        reactor.start();
+
+        // Run event loop until request is complete
+        while (!request_complete && reactor.isRunning()) {
+            reactor.select(1000); // 1 second timeout
+            std::this_thread::sleep_for(std::chrono::milliseconds(10))
+        }
+
+        reactor.stop();
+        client_channel.close();
+
+        return response_buffer
+    }
+
+    // Handle write events (send HTTP request)
+    handle_write: (event: IOEvent, key: SelectionKey*, attachment: void*, host: std::string, path: std::string) -> void = {
+        if (event != IOEvent::CHANNEL_READY) {
+            return
+        }
+
+        // Build HTTP request
+        request: std::string = "GET " + path + " HTTP/1.1\r\n";
+        request += "Host: " + host + "\r\n";
+        request += "Connection: close\r\n";
+        request += "User-Agent: Cpp2-IO-Reactor/1.0\r\n";
+        request += "\r\n";
+
+        // Send request
+        bytes_written: i32 = client_channel.write(request.data(), request.size());
+        if (bytes_written != static_cast<i32>(request.size())) {
+            std::cout << "Warning: Only wrote " << bytes_written << " of " << request.size() << " bytes\n"
+        }
+
+        std::cout << "Sent HTTP request\n";
+
+        // Switch to read mode to receive response
+        reactor.unregisterChannel(&client_channel);
+        reactor.registerChannel(&client_channel, InterestOps::READ,
+            [this](event: IOEvent, key: SelectionKey*, attachment: void*) {
+                handle_read(event, key, attachment)
+            })
+    }
+
+    // Handle read events (receive HTTP response)
+    handle_read: (event: IOEvent, key: SelectionKey*, attachment: void*) -> void = {
+        if (event != IOEvent::CHANNEL_READY) {
+            return
+        }
+
+        // Read response data
+        buffer: std::array<char, 4096> = {};
+        bytes_read: i32 = client_channel.read(buffer.data(), buffer.size());
+
+        if (bytes_read > 0) {
+            // Append to response buffer
+            response_buffer.append(buffer.data(), bytes_read);
+            std::cout << "Received " << bytes_read << " bytes of response\n"
+        } else if (bytes_read == 0) {
+            // Connection closed by server
+            std::cout << "Server closed connection\n";
+            request_complete = true
+        } else {
+            // Error reading
+            std::cout << "Error reading response\n";
+            request_complete = true
+        }
+    }
+};
+
+// HTTP response parser (simple)
+http_response: type = {
+    status_code: i32 = 0;
+    status_message: std::string = "";
+    headers: std::map<std::string, std::string> = {};
+    body: std::string = "";
+
+    // Parse HTTP response
+    parse: (response: std::string) -> bool = {
+        lines: std::vector<std::string> = {};
+        line_stream: std::istringstream = response;
+        line: std::string = "";
+
+        // Split response into lines
+        while (std::getline(line_stream, line)) {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back(); // Remove \r
+            }
+            lines.push_back(line)
+        }
+
+        if (lines.empty()) {
+            return false
+        }
+
+        // Parse status line
+        status_line: std::string = lines[0];
+        if (!parse_status_line(status_line)) {
+            return false
+        }
+
+        // Parse headers
+        header_end: size_t = 1;
+        for (; header_end < lines.size(); ++header_end) {
+            line = lines[header_end];
+            if (line.empty()) {
+                break; // End of headers
+            }
+
+            colon_pos: size_t = line.find(':');
+            if (colon_pos != std::string::npos) {
+                header_name: std::string = line.substr(0, colon_pos);
+                header_value: std::string = line.substr(colon_pos + 1);
+
+                // Trim whitespace
+                header_name.erase(header_name.begin(), std::find_if(header_name.begin(), header_name.end(), [](unsigned char ch) { return !std::isspace(ch); }));
+                header_name.erase(std::find_if(header_name.rbegin(), header_name.rend(), [](unsigned char ch) { return !std::isspace(ch); }).base(), header_name.end());
+                header_value.erase(header_value.begin(), std::find_if(header_value.begin(), header_value.end(), [](unsigned char ch) { return !std::isspace(ch); }));
+                header_value.erase(std::find_if(header_value.rbegin(), header_value.rend(), [](unsigned char ch) { return !std::isspace(ch); }).base(), header_value.end());
+
+                headers[header_name] = header_value
+            }
+        }
+
+        // Parse body
+        for (i: size_t = header_end + 1; i < lines.size(); ++i) {
+            if (i > header_end + 1) {
+                body += "\n"
+            }
+            body += lines[i]
+        }
+
+        return true
+    }
+
+    // Parse status line (e.g., "HTTP/1.1 200 OK")
+    parse_status_line: (line: std::string) -> bool = {
+        stream: std::istringstream = line;
+        version: std::string = "";
+        code: std::string = "";
+
+        if (!(stream >> version >> code)) {
+            return false
+        }
+
+        status_code = std::stoi(code);
+
+        // Get status message (rest of line)
+        std::getline(stream, status_message);
+        if (!status_message.empty() && status_message[0] == ' ') {
+            status_message = status_message.substr(1)
+        }
+
+        return true
+    }
+
+    // Get header value
+    get_header: (name: std::string) -> std::string = {
+        it: auto = headers.find(name);
+        return (it != headers.end()) ? it->second : ""
+    }
+
+    // Check if response is successful
+    is_success: () -> bool = {
+        return status_code >= 200 && status_code < 300
+    }
+};
+
+// Main function
+main: () -> i32 = {
+    // Create HTTP client
+    client: http_client = ();
+
+    // Make HTTP request
+    host: std::string = "httpbin.org";
+    port: i32 = 80;
+    path: std::string = "/get";
+
+    response_text: std::string = client.get(host, port, path);
+
+    if (response_text.empty()) {
+        std::cout << "Failed to get response\n";
+        return 1
+    }
+
+    // Parse response
+    response: http_response = ();
+    if (!response.parse(response_text)) {
+        std::cout << "Failed to parse HTTP response\n";
+        return 1
+    }
+
+    // Display results
+    std::cout << "Status: " << response.status_code << " " << response.status_message << "\n";
+    std::cout << "Content-Type: " << response.get_header("Content-Type") << "\n";
+    std::cout << "Content-Length: " << response.get_header("Content-Length") << "\n";
+    std::cout << "\nResponse Body:\n" << response.body << "\n";
+
+    return response.is_success() ? 0 : 1
+}

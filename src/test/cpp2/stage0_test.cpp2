@@ -1,0 +1,8 @@
+// stage0_test.cpp2
+// Simple test for Stage0
+#include <iostream>
+
+main: () -> int = {
+    std::cout << "Stage0 test passed\n";
+    return 0;
+}

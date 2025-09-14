@@ -1,0 +1,98 @@
+#include "tensor_types.h2"
+#include "tensor_mapping.cpp2"
+#include "training_data.cpp2"
+#include <Eigen/Dense>
+#include <iostream>
+#include <vector>
+#include <utility>
+#include <cmath&gt>
+
+type MatrixLearner = struct {
+    float learning_rate = 0.001f;
+    int num_epochs = 100;
+
+    // Learn transformation matrices from training data
+    learn_mappings: (inout this, training_data: TrainingData, mapping: inout TensorMapping) -> void = {
+        auto splits = training_data.split_data();
+        auto &train_pairs = splits.first;
+        auto &val_pairs = splits.second;
+
+        std::cout << "Training with " << train_pairs.size() << " pairs\n";
+        std::cout << "Validation with " << val_pairs.size() << " pairs\n";
+
+        // Initialize gradient accumulators
+        Tensor2D cpp2_to_cpp_grad = Tensor2D::Zero(TOTAL_FEATURES, TOTAL_FEATURES);
+        Tensor2D cpp_to_cpp2_grad = Tensor2D::Zero(TOTAL_FEATURES, TOTAL_FEATURES);
+
+        for (int epoch = 0; epoch < num_epochs; ++epoch) {
+            float epoch_loss = 0.0f;
+
+            for (const auto &p : train_pairs) {
+                const std::string &cpp2_src = p.first;
+                const std::string &cpp_src = p.second;
+
+                EvidenceChunk e_cpp2 = WideScanner{}.scan_text_with_evidence(cpp2_src);
+                EvidenceChunk e_cpp = WideScanner{}.scan_text_with_evidence(cpp_src);
+
+                Tensor2D cpp2_tensor = mapping.encoder.encode_to_tensor(e_cpp2);
+                Tensor2D cpp_tensor = mapping.encoder.encode_to_tensor(e_cpp);
+
+                Tensor2D predicted_cpp = cpp2_tensor * mapping.cpp2_to_cpp_matrix;
+                float forward_loss = mse_loss(predicted_cpp, cpp_tensor);
+
+                Tensor2D predicted_cpp2 = cpp_tensor * mapping.cpp_to_cpp2_matrix;
+                float backward_loss = mse_loss(predicted_cpp2, cpp2_tensor);
+
+                float total_loss = forward_loss + backward_loss;
+                epoch_loss += total_loss;
+
+                // Gradients (simplified linear regression style)
+                Tensor2D forward_grad = cpp2_tensor.transpose() * (predicted_cpp - cpp_tensor);
+                Tensor2D backward_grad = cpp_tensor.transpose() * (predicted_cpp2 - cpp2_tensor);
+
+                cpp2_to_cpp_grad += forward_grad;
+                cpp_to_cpp2_grad += backward_grad;
+            }
+
+            if (!train_pairs.empty()) {
+                mapping.cpp2_to_cpp_matrix -= (learning_rate * cpp2_to_cpp_grad) / static_cast<float>(train_pairs.size());
+                mapping.cpp_to_cpp2_matrix -= (learning_rate * cpp_to_cpp2_grad) / static_cast<float>(train_pairs.size());
+            }
+
+            cpp2_to_cpp_grad.setZero();
+            cpp_to_cpp2_grad.setZero();
+
+            if (epoch % 10 == 0) {
+                float val_loss = evaluate_validation(val_pairs, mapping);
+                std::cout << "Epoch " << epoch << " - Train Loss: " << (train_pairs.empty() ? 0.0f : epoch_loss / train_pairs.size())
+                          << " - Val Loss: " << val_loss << "\n";
+            }
+        }
+    }
+
+    // Evaluate on validation set
+    evaluate_validation: (val_pairs: std::vector<std::pair<std::string,std::string>>, mapping: TensorMapping) -> float = {
+        float total_loss = 0.0f;
+        if (val_pairs.empty()) return 0.0f;
+
+        for (const auto &p : val_pairs) {
+            float similarity = mapping.verify_roundtrip(p.first);
+            total_loss += (1.0f - similarity);
+        }
+
+        return total_loss / static_cast<float>(val_pairs.size());
+    }
+
+    // MSE loss function
+    mse_loss: (predicted: Tensor2D, target: Tensor2D) -> float = {
+        if (predicted.rows() == 0 || target.rows() == 0) return 0.0f;
+        Tensor2D diff = predicted - target;
+        return diff.array().square().mean();
+    }
+};
+
+// Small helper to set reasonable defaults
+void configure_default_learner(MatrixLearner &learner) {
+    learner.learning_rate = 0.001f;
+    learner.num_epochs = 100;
+}

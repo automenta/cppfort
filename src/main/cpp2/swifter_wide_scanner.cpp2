@@ -1,0 +1,761 @@
+// Stage3 Swifter Wide Scanner - RBCursive-inspired wide scanning with orbit integration
+// Combines alternating anchors, SIMD acceleration, and speculative pattern recognition
+
+import std;
+
+// Forward declarations
+struct WideBuffer;
+struct WideScannerOps;
+struct OrbitPattern;
+struct ScanResult;
+struct HierarchicalEvidenceCollector;
+
+// Wide character type
+using wide_char = uint32_t;
+
+// Byte buffer for UTF-8 processing
+struct ByteBuffer {
+private:
+    std::vector<uint8_t> data {};
+    size_t position {0};
+    size_t limit {0};
+    size_t capacity {0};
+
+public:
+    ByteBuffer(size_t initial_capacity = 1024) {
+        data.resize(initial_capacity);
+        capacity = initial_capacity;
+        limit = capacity
+    }
+
+    ByteBuffer(std::span<uint8_t> initial_data) {
+        data.assign(initial_data.begin(), initial_data.end());
+        capacity = data.size();
+        limit = capacity
+    }
+
+    auto put(uint8_t byte) & -> ByteBuffer& {
+        if (position >= capacity) {
+            resize(capacity * 2)
+        }
+        data[position++] = byte;
+        return *this
+    }
+
+    auto get() & -> uint8_t {
+        if (position >= limit) {
+            throw std::out_of_range("Buffer underflow")
+        }
+        return data[position++]
+    }
+
+    auto flip() & -> ByteBuffer& {
+        limit = position;
+        position = 0;
+        return *this
+    }
+
+    auto clear() & -> ByteBuffer& {
+        position = 0;
+        limit = capacity;
+        return *this
+    }
+
+    auto remaining() const -> size_t {
+        return limit - position
+    }
+
+    auto has_remaining() const -> bool {
+        return position < limit
+    }
+
+    auto pos() const -> size_t {
+        return position
+    }
+
+    auto set_position(size_t pos) & -> ByteBuffer& {
+        if (pos > limit) {
+            throw std::out_of_range("Invalid position")
+        }
+        position = pos;
+        return *this
+    }
+
+    auto as_span() const -> std::span<uint8_t> {
+        return std::span<uint8_t>(data.data() + position, remaining())
+    }
+
+    auto data_ptr() -> uint8_t* {
+        return data.data()
+    }
+
+    auto size() const -> size_t {
+        return data.size()
+    }
+
+private:
+    void resize(size_t new_capacity) {
+        data.resize(new_capacity);
+        capacity = new_capacity;
+        if (limit > capacity) {
+            limit = capacity
+        }
+    }
+};
+
+// Wide buffer extending byte_buffer with UTF-8 decoding
+struct WideBuffer : ByteBuffer {
+    WideBuffer(size_t initial_capacity = 1024) : ByteBuffer(initial_capacity) {}
+
+    WideBuffer(std::span<uint8_t> initial_data) : ByteBuffer(initial_data) {}
+
+    // Decode next wide character from UTF-8
+    auto decode_wide_char() & -> wide_char {
+        if (!has_remaining()) {
+            throw std::out_of_range("No more characters")
+        }
+
+        uint8_t lead = get();
+        if (lead < 0x80) {
+            // Single byte
+            return lead
+        } else if (lead < 0xE0) {
+            // Two bytes
+            if (!has_remaining()) throw std::out_of_range("Incomplete UTF-8");
+            uint8_t b2 = get();
+            return ((lead & 0x1F) << 6) | (b2 & 0x3F)
+        } else if (lead < 0xF0) {
+            // Three bytes
+            if (remaining() < 2) throw std::out_of_range("Incomplete UTF-8");
+            uint8_t b2 = get(), b3 = get();
+            return ((lead & 0x0F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F)
+        } else if (lead < 0xF8) {
+            // Four bytes
+            if (remaining() < 3) throw std::out_of_range("Incomplete UTF-8");
+            uint8_t b2 = get(), b3 = get(), b4 = get();
+            return ((lead & 0x07) << 18) | ((b2 & 0x3F) << 12) | ((b3 & 0x3F) << 6) | (b4 & 0x3F)
+        }
+        throw std::out_of_range("Invalid UTF-8 lead byte")
+    }
+
+    // Peek next wide char without advancing
+    auto peek_wide_char() const -> wide_char {
+        WideBuffer temp = *this;
+        return temp.decode_wide_char()
+    }
+};
+
+// Orbit pattern for code matching
+struct OrbitPattern {
+    std::string name;
+    std::string regex_pattern;
+    std::vector<std::string> tags;
+    std::function<std::any(const std::smatch&)> extractor;
+    
+    OrbitPattern(std::string n, std::string pattern, std::vector<std::string> t = {}, 
+                std::function<std::any(const std::smatch&)> ext = {}) 
+        : name(std::move(n)), regex_pattern(std::move(pattern)), tags(std::move(t)), extractor(std::move(ext)) {}
+    
+    auto match(std::string code, size_t start_pos = 0) -> std::optional<std::any> {
+        std::regex pattern(this->regex_pattern);
+        std::smatch matches;
+        if (std::regex_search(code.begin() + start_pos, code.end(), matches, pattern)) {
+            if (this->extractor) {
+                return this->extractor(matches)
+            }
+            return std::any{matches[0].str()}
+        }
+        return std::nullopt
+    }
+};
+
+// Scan context
+struct ScanContext {
+    std::string file_path;
+    std::unordered_map<std::string, std::any> variables;
+    std::vector<std::string> active_tags;
+    size_t current_line = 1;
+    size_t current_column = 1;
+    
+    auto update_position(std::string code, size_t pos) -> void {
+        this->current_line = 1;
+        this->current_column = 1;
+        for (size_t i = 0; i < pos && i < code.size(); ++i) {
+            if (code[i] == '\n') {
+                this->current_line++;
+                this->current_column = 1
+            } else {
+                this->current_column++
+            }
+        }
+    }
+    
+    auto set_variable(std::string name, std::any value) -> void {
+        this->variables[name] = std::move(value)
+    }
+    
+    auto get_variable(std::string name) -> std::optional<std::any> {
+        if (auto it = this->variables.find(name); it != this->variables.end()) {
+            return it->second
+        }
+        return std::nullopt
+    }
+};
+
+// Scan result
+struct ScanResult {
+    std::vector<std::any> matches;
+    std::unordered_map<std::string, std::vector<std::any>> tagged_matches;
+    std::vector<std::string> errors;
+    ScanContext final_context;
+    
+    auto combine(ScanResult other) -> ScanResult {
+        ScanResult combined = *this;
+        combined.matches.insert(combined.matches.end(), other.matches.begin(), other.matches.end());
+        for (auto& [tag, m] : other.tagged_matches) {
+            combined.tagged_matches[tag].insert(combined.tagged_matches[tag].end(), m.begin(), m.end())
+        }
+        combined.errors.insert(combined.errors.end(), other.errors.begin(), other.errors.end());
+        combined.final_context = other.final_context;
+        return combined
+    }
+    
+    auto add_match(std::any match, std::vector<std::string> tags = {}) -> void {
+        this->matches.push_back(std::move(match));
+        for (auto& tag : tags) {
+            this->tagged_matches[tag].push_back(this->matches.back())
+        }
+    }
+    
+    auto add_error(std::string error) -> void {
+        this->errors.push_back(std::move(error))
+    }
+    
+    auto get_matches(std::string tag) -> std::vector<std::any> {
+        if (auto it = this->tagged_matches.find(tag); it != this->tagged_matches.end()) {
+            return it->second
+        }
+        return {}
+    }
+};
+
+// Hierarchical evidence node for parsing decisions
+struct EvidenceNode {
+    std::string type;           // "token", "delimiter", "boundary"
+    std::string value;          // The actual matched content
+    size_t position;            // Position in buffer
+    size_t confidence;          // Confidence score 0-100
+    std::vector<EvidenceNode*> children;
+    EvidenceNode* parent;
+
+    EvidenceNode(std::string t, std::string v, size_t pos, size_t conf = 50)
+        : type(std::move(t)), value(std::move(v)), position(pos), confidence(conf), parent(nullptr) {}
+};
+
+// Hierarchical evidence collector for parsing decisions
+struct HierarchicalEvidenceCollector {
+private:
+    std::vector<std::unique_ptr<EvidenceNode>> evidence_tree;
+    EvidenceNode* root;
+
+public:
+    HierarchicalEvidenceCollector() : root(nullptr) {}
+
+    // Add evidence at specific level
+    auto add_evidence(std::string type, std::string value, size_t position, size_t confidence = 50) -> void {
+        auto node = std::make_unique<EvidenceNode>(type, value, position, confidence);
+        evidence_tree.push_back(std::move(node));
+
+        if (!root) {
+            root = evidence_tree.back().get()
+        }
+    }
+
+    // Add child evidence to parent
+    auto add_child_evidence(std::string parent_type, std::string child_type,
+                           std::string child_value, size_t child_position, size_t child_confidence = 50) -> void {
+        // Find parent
+        for (auto& node : evidence_tree) {
+            if (node->type == parent_type && node->position <= child_position) {
+                auto child = std::make_unique<EvidenceNode>(child_type, child_value, child_position, child_confidence);
+                child->parent = node.get();
+                node->children.push_back(child.get());
+                evidence_tree.push_back(std::move(child));
+                break
+            }
+        }
+    }
+
+    // Get evidence hierarchy for position range
+    auto get_evidence_hierarchy(size_t start_pos, size_t end_pos) -> std::vector<EvidenceNode*> {
+        std::vector<EvidenceNode*> result;
+        for (auto& node : evidence_tree) {
+            if (node->position >= start_pos && node->position <= end_pos) {
+                result.push_back(node.get())
+            }
+        }
+        return result
+    }
+
+    // Calculate confidence for parsing decision
+    auto calculate_confidence(size_t position) -> size_t {
+        size_t total_confidence = 0;
+        size_t count = 0;
+
+        for (auto& node : evidence_tree) {
+            if (std::abs(static_cast<int>(node->position) - static_cast<int>(position)) <= 10) {
+                total_confidence += node->confidence;
+                count++
+            }
+        }
+
+        return count > 0 ? total_confidence / count : 0
+    }
+
+    // Clear evidence for new scan
+    auto clear() -> void {
+        evidence_tree.clear();
+        root = nullptr
+    }
+};
+
+// SIMD-accelerated wide scanner operations
+struct WideScannerOps {
+    // Check if current position is at UTF-8 boundary (lead byte)
+    static auto is_utf8_boundary(const WideBuffer& buf) -> bool {
+        if (!buf.has_remaining()) return false;
+        uint8_t lead = buf.data_ptr()[buf.pos()];
+        return (lead & 0xC0) != 0x80;  // Not a continuation byte
+    }
+
+    // SIMD find wide char boundary (simplified, process 16 bytes)
+    static auto find_boundary_simd(WideBuffer& buf) -> size_t {
+        size_t pos = buf.pos();
+        size_t remaining = buf.remaining();
+
+        while (remaining >= 16) {
+#ifdef __AVX2__
+            __m256i data = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(buf.data_ptr() + pos));
+            // Mask for continuation bytes (10xxxxxx)
+            __m256i cont_mask = _mm256_set1_epi8(0x80);  // High bit set
+            __m256i low_mask = _mm256_set1_epi8(0x40);   // Second bit 0 for cont
+            // Simplified: check for non-continuation
+            __m256i high_bits = _mm256_and_si256(data, _mm256_set1_epi8(0xC0));
+            __m256i boundary = _mm256_cmpeq_epi8(high_bits, _mm256_set1_epi8(0x00));  // 00xxxxxx or 11xxxxxx
+            int mask = _mm256_movemask_epi8(boundary);
+            if (mask != 0) {
+                int bit_pos = __builtin_ctz(mask);
+                return pos + bit_pos - buf.pos()
+            }
+#elif defined(__ARM_NEON)
+            uint8x16_t data = vld1q_u8(buf.data_ptr() + pos);
+            // Check for UTF-8 boundaries
+            uint8x16_t high_bits = vandq_u8(data, vdupq_n_u8(0xC0));
+            uint8x16_t boundary = vceqq_u8(high_bits, vdupq_n_u8(0x00));
+            uint64x2_t mask = vpaddlq_u32(vmovl_u16(vget_low_u16(vmovl_u8(vget_low_u8(boundary)))));
+            if (vgetq_lane_u64(mask, 0) != 0 || vgetq_lane_u64(mask, 1) != 0) {
+                // Find first boundary
+                for (int i = 0; i < 16; i++) {
+                    if ((buf.data_ptr()[pos + i] & 0xC0) != 0x80) {
+                        return pos + i - buf.pos()
+                    }
+                }
+            }
+#else
+            // Scalar fallback
+            for (int i = 0; i < 16 && i < static_cast<int>(remaining); i++) {
+                if ((buf.data_ptr()[pos + i] & 0xC0) != 0x80) {
+                    return pos + i - buf.pos()
+                }
+            }
+#endif
+            pos += 16;
+            remaining -= 16
+        }
+
+        // Scalar fallback
+        for (size_t i = 0; i < remaining; ++i) {
+            if (is_utf8_boundary(WideBuffer(buf.as_span().subspan(i)))) {
+                return i
+            }
+        }
+        return std::string::npos
+    }
+
+    // Skip wide whitespace (space, tab, etc., decoding wide chars)
+    static auto skip_wide_whitespace(WideBuffer& buf) -> void {
+        while (buf.has_remaining()) {
+            wide_char wc = buf.peek_wide_char();
+            if (wc != 0x20 && wc != 0x09 && wc != 0x0A && wc != 0x0D) break;
+            buf.decode_wide_char();  // Advance
+        }
+    }
+    
+    // Alternating anchor pattern scanning - scan with multiple anchor points
+    static auto scan_with_alternating_anchors(WideBuffer& buf, size_t anchor_spacing = 64) -> std::vector<size_t> {
+        std::vector<size_t> anchor_positions;
+        size_t buf_size = buf.size();
+        size_t current_pos = 0;
+
+        // Create alternating anchor points
+        while (current_pos < buf_size) {
+            anchor_positions.push_back(current_pos);
+
+            // Find next UTF-8 boundary after anchor_spacing
+            size_t next_boundary = current_pos + anchor_spacing;
+            if (next_boundary >= buf_size) break;
+
+            // Adjust to UTF-8 boundary
+            buf.set_position(next_boundary);
+            size_t boundary_offset = find_boundary_simd(buf);
+            if (boundary_offset != std::string::npos) {
+                current_pos = next_boundary + boundary_offset
+            } else {
+                current_pos = next_boundary
+            }
+
+            // Alternate spacing for better coverage
+            anchor_spacing = (anchor_spacing == 64) ? 32 : 64
+        }
+        return anchor_positions
+    }
+
+    // SIMD-accelerated scanning between alternating anchors
+    static auto scan_anchors_simd(WideBuffer& buf, const std::vector<size_t>& anchors) -> std::vector<size_t> {
+        std::vector<size_t> boundaries;
+
+        for (size_t i = 0; i < anchors.size() - 1; ++i) {
+            size_t start_pos = anchors[i];
+            size_t end_pos = anchors[i + 1];
+
+            if (end_pos <= start_pos) continue;
+
+            buf.set_position(start_pos);
+            size_t remaining = end_pos - start_pos;
+
+            // SIMD scan within anchor range
+            while (remaining >= 16 && buf.pos() < end_pos) {
+#ifdef __AVX2__
+                __m256i data = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(buf.data_ptr() + buf.pos()));
+
+                // Check for UTF-8 boundaries and delimiters
+                __m256i high_bits = _mm256_and_si256(data, _mm256_set1_epi8(0xC0));
+                __m256i boundary = _mm256_cmpeq_epi8(high_bits, _mm256_set1_epi8(0x00));
+
+                // Also check for common delimiters
+                __m256i semicolon = _mm256_cmpeq_epi8(data, _mm256_set1_epi8(';'));
+                __m256i comma = _mm256_cmpeq_epi8(data, _mm256_set1_epi8(','));
+                __m256i lbrace = _mm256_cmpeq_epi8(data, _mm256_set1_epi8('{'));
+                __m256i rbrace = _mm256_cmpeq_epi8(data, _mm256_set1_epi8('}'));
+
+                __m256i delimiters = _mm256_or_si256(_mm256_or_si256(semicolon, comma), _mm256_or_si256(lbrace, rbrace));
+                __m256i combined = _mm256_or_si256(boundary, delimiters);
+
+                int mask = _mm256_movemask_epi8(combined);
+                if (mask != 0) {
+                    int bit_pos = __builtin_ctz(mask);
+                    size_t boundary_pos = buf.pos() + bit_pos;
+                    if (boundary_pos < end_pos) {
+                        boundaries.push_back(boundary_pos)
+                    }
+                }
+
+                size_t advance = std::min(size_t(16), remaining);
+                buf.set_position(buf.pos() + advance);
+                remaining -= advance;
+#elif defined(__ARM_NEON)
+                uint8x16_t data = vld1q_u8(buf.data_ptr() + buf.pos());
+
+                // Check for UTF-8 boundaries and delimiters
+                uint8x16_t high_bits = vandq_u8(data, vdupq_n_u8(0xC0));
+                uint8x16_t boundary = vceqq_u8(high_bits, vdupq_n_u8(0x00));
+
+                // Also check for common delimiters
+                uint8x16_t semicolon = vceqq_u8(data, vdupq_n_u8(';'));
+                uint8x16_t comma = vceqq_u8(data, vdupq_n_u8(','));
+                uint8x16_t lbrace = vceqq_u8(data, vdupq_n_u8('{'));
+                uint8x16_t rbrace = vceqq_u8(data, vdupq_n_u8('}'));
+
+                uint8x16_t delimiters = vorrq_u8(vorrq_u8(semicolon, comma), vorrq_u8(lbrace, rbrace));
+                uint8x16_t combined = vorrq_u8(boundary, delimiters);
+
+                // Convert to bitmask
+                uint64x2_t mask = vpaddlq_u32(vmovl_u16(vget_low_u16(vmovl_u8(vget_low_u8(combined)))));
+                if (vgetq_lane_u64(mask, 0) != 0 || vgetq_lane_u64(mask, 1) != 0) {
+                    // Find first match
+                    for (int bit_pos = 0; bit_pos < 16 && bit_pos < static_cast<int>(remaining); bit_pos++) {
+                        size_t boundary_pos = buf.pos() + bit_pos;
+                        if (boundary_pos < end_pos) {
+                            uint8_t byte_val = buf.data_ptr()[boundary_pos];
+                            if ((byte_val & 0xC0) != 0x80 || byte_val == ';' || byte_val == ',' || 
+                                byte_val == '{' || byte_val == '}') {
+                                boundaries.push_back(boundary_pos)
+                            }
+                        }
+                    }
+                }
+
+                size_t advance = std::min(size_t(16), remaining);
+                buf.set_position(buf.pos() + advance);
+                remaining -= advance;
+#else
+                // Scalar fallback
+                for (size_t j = 0; j < std::min(size_t(16), remaining) && buf.pos() < end_pos; j++) {
+                    size_t boundary_pos = buf.pos();
+                    uint8_t byte_val = buf.data_ptr()[boundary_pos];
+                    if ((byte_val & 0xC0) != 0x80 || byte_val == ';' || byte_val == ',' || 
+                        byte_val == '{' || byte_val == '}') {
+                        boundaries.push_back(boundary_pos)
+                    }
+                    buf.set_position(buf.pos() + 1)
+                }
+                remaining -= std::min(size_t(16), remaining);
+#endif
+            }
+        }
+
+        return boundaries
+    }
+};
+
+// Main wide scanner with orbit integration
+struct SwifterWideScanner {
+    HierarchicalEvidenceCollector evidence_collector;
+    std::vector<OrbitPattern> patterns;
+    ScanContext context;
+    
+    SwifterWideScanner() {
+        // Initialize with common orbit patterns
+        patterns.push_back(OrbitPattern("function", 
+            R"(\b(?:fn|function|def)\s+(\w+)\s*\([^)]*\)\s*(?:->\s*[^={]+)?\s*=)", 
+            {"function", "definition"}));
+        patterns.push_back(OrbitPattern("type", 
+            R"(\b(\w+)\s*:\s*type\s*=)", 
+            {"type", "definition"}));
+        patterns.push_back(OrbitPattern("comment", 
+            R"(//.*$|/\*.*?\*/)", 
+            {"comment"}));
+        patterns.push_back(OrbitPattern("string", 
+            R"("([^"\\]|\\.)*")", 
+            {"literal", "string"}));
+        patterns.push_back(OrbitPattern("number", 
+            R"(\b\d+(?:\.\d+)?\b)", 
+            {"literal", "number"}));
+        patterns.push_back(OrbitPattern("http_method", 
+            R"(\b(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+(/\S*)\s+HTTP/)", 
+            {"http", "method"}));
+        patterns.push_back(OrbitPattern("couchdb_endpoint", 
+            R"(/\{db\}/\{docid\})", 
+            {"couchdb", "endpoint"}))
+    }
+    
+    // Scan text with wide scanning and orbit pattern recognition
+    auto scan_text(std::string_view text) -> std::vector<ScanResult> {
+        std::vector<ScanResult> results;
+        results.reserve(text.size() / 10); // Rough estimate
+
+        size_t CHUNK_SIZE = 64;
+        size_t pos = 0;
+
+        // Create wide buffer from text
+        std::vector<uint8_t> text_bytes(text.begin(), text.end());
+        WideBuffer wide_buf(std::span<uint8_t>(text_bytes));
+        wide_buf.flip();
+
+        // Generate alternating anchors
+        auto anchors = WideScannerOps::scan_with_alternating_anchors(wide_buf, CHUNK_SIZE);
+
+        std::cout << "Generated " << anchors.size() << " alternating anchors\n";
+
+        // Process each anchor region
+        for (size_t i = 0; i < anchors.size() - 1; ++i) {
+            size_t start_pos = anchors[i];
+            size_t end_pos = anchors[i + 1];
+
+            wide_buf.set_position(start_pos);
+            size_t region_size = end_pos - start_pos;
+
+            // Process this anchor region
+            auto region_results = process_anchor_region(wide_buf, region_size, start_pos);
+            results.insert(results.end(), region_results.begin(), region_results.end())
+        }
+
+        // Handle any remaining content at the end
+        if (wide_buf.pos() < wide_buf.size()) {
+            auto remaining_results = process_pending_content(wide_buf);
+            results.insert(results.end(), remaining_results.begin(), remaining_results.end())
+        }
+
+        return results
+    }
+
+    // Process a specific anchor region
+    auto process_anchor_region(WideBuffer& buf, size_t region_size, size_t base_pos) -> std::vector<ScanResult> {
+        std::vector<ScanResult> results;
+
+        while (buf.pos() < base_pos + region_size && buf.has_remaining()) {
+            // Convert current buffer position to string for regex matching
+            std::string remaining_text;
+            size_t current_pos = buf.pos();
+            while (buf.has_remaining()) {
+                try {
+                    wide_char wc = buf.decode_wide_char();
+                    if (wc <= 0x7F) {
+                        remaining_text += static_cast<char>(wc)
+                    } else {
+                        // For simplicity, just add placeholder for multi-byte chars
+                        remaining_text += "?"
+                    }
+                } catch (...) {
+                    break
+                }
+            }
+            
+            // Reset buffer position
+            buf.set_position(current_pos);
+
+            // Try different orbit patterns
+            for (auto& pattern : patterns) {
+                if (auto match = pattern.match(remaining_text); match.has_value()) {
+                    ScanResult result;
+                    result.add_match(*match, pattern.tags);
+                    result.final_context = context;
+                    results.push_back(result);
+                    
+                    // Advance buffer by match length (approximate)
+                    if (auto str_match = std::any_cast<std::string>(&*match)) {
+                        // Advance by the length of the matched string
+                        for (size_t i = 0; i < str_match->size() && buf.has_remaining(); i++) {
+                            buf.decode_wide_char()
+                        }
+                    } else {
+                        buf.decode_wide_char(); // Advance by one char if we can't determine length
+                    }
+                    break
+                }
+            }
+            
+            // If no pattern matched, advance by one character
+            if (buf.has_remaining()) {
+                buf.decode_wide_char()
+            }
+        }
+
+        return results
+    }
+
+    // Handle any remaining content at the end
+    auto process_pending_content(WideBuffer& buf) -> std::vector<ScanResult> {
+        std::vector<ScanResult> results;
+        
+        // Collect remaining content
+        std::string pending_content;
+        size_t pending_position = buf.pos();
+        
+        while (buf.has_remaining()) {
+            try {
+                wide_char wc = buf.decode_wide_char();
+                if (wc <= 0x7F) {
+                    pending_content += static_cast<char>(wc)
+                } else {
+                    pending_content += "?"
+                }
+            } catch (...) {
+                break
+            }
+        }
+        
+        if (!pending_content.empty()) {
+            // Add evidence for pending content
+            evidence_collector.add_evidence("pending", pending_content, pending_position, 30);
+            
+            ScanResult result;
+            result.add_match(std::any(pending_content), {"pending"});
+            results.push_back(result)
+        }
+        
+        return results
+    }
+
+    // Count patterns in text
+    auto count_patterns(std::string_view text) -> int {
+        int count = 0;
+        size_t CHUNK_SIZE = 64;
+        size_t pos = 0;
+
+        // Create wide buffer from text
+        std::vector<uint8_t> text_bytes(text.begin(), text.end());
+        WideBuffer wide_buf(std::span<uint8_t>(text_bytes));
+        wide_buf.flip();
+
+        // State for boundary handling
+        // For simplicity in this implementation, we'll just scan the whole text
+        std::string text_str(text);
+        
+        // Try all patterns
+        for (auto& pattern : patterns) {
+            std::regex regex_pattern(pattern.regex_pattern);
+            auto words_begin = std::sregex_iterator(text_str.begin(), text_str.end(), regex_pattern);
+            auto words_end = std::sregex_iterator();
+            count += std::distance(words_begin, words_end)
+        }
+
+        return count
+    }
+    
+    // Get scanner name
+    auto name() const -> std::string {
+        return "SwifterWideScanner"
+    }
+};
+
+// Test the wide scanner
+auto test_wide_scanner() -> void {
+    std::cout << "=== Testing Swifter Wide Scanner ===\n";
+    
+    SwifterWideScanner scanner;
+    
+    // Test with sample text containing various patterns
+    std::string sample_text = R"(
+        // This is a comment
+        function hello() {
+            var x = 42;
+            var y = "world";
+            return x + y
+        }
+        
+        MyType : type = {
+            field1 : int = 0;
+            field2 : string = ""
+        };
+        
+        GET /api/data HTTP/1.1
+        Host: example.com
+        
+        PUT /{db}/{docid} HTTP/1.1
+        Content-Type: application/json
+    )";
+    
+    auto results = scanner.scan_text(sample_text);
+    std::cout << "Found " << results.size() << " scan results\n";
+    
+    for (const auto& result : results) {
+        std::cout << "Matches: " << result.matches.size() << "\n";
+        for (const auto& match : result.matches) {
+            if (auto str_match = std::any_cast<std::string>(&match)) {
+                std::cout << "  - " << *str_match << "\n"
+            }
+        }
+        std::cout << "Tagged matches: " << result.tagged_matches.size() << "\n";
+        for (const auto& [tag, matches] : result.tagged_matches) {
+            std::cout << "  " << tag << ": " << matches.size() << " matches\n"
+        }
+    }
+    
+    int pattern_count = scanner.count_patterns(sample_text);
+    std::cout << "Total pattern count: " << pattern_count << "\n";
+    
+    std::cout << "Scanner name: " << scanner.name() << "\n";
+    
+    std::cout << "=== Wide Scanner Tests Complete ===\n"
+}

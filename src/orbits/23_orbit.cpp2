@@ -1,0 +1,29 @@
+// 23_orbit.cpp2 - C++23 Orbit Specialization
+// Delta from C++20: Modules, executors, networking, reflection prototype
+// Expansions: Multidimensional subscript, deducing this, if consteval
+
+#include <iostream>
+#include <vector>
+#include <string>
+
+using std::string;
+using std::vector;
+using std::cout;
+using std::endl;
+
+main: () -> int = {
+    orbit_name: string = "23_orbit";
+    orbit_energy: double = 2.3;
+    
+    core_features: vector<string> = ("modules", "executors", "networking", "multidim_subscript");
+    library_features: vector<string> = ("std_flat_map", "std_flat_set", "std_mdspan", "std_expected");
+    delta_from_cpp20: vector<string> = ("modules_from_ts", "executors_new", "networking_new", "multidim_subscript_new");
+    
+    cout << "Cpp23 Orbit: " << orbit_name << endl;
+    cout << "Energy Level: " << orbit_energy << endl;
+    cout << "Core Features: " << core_features.size() << endl;
+    cout << "Library Features: " << library_features.size() << endl;
+    cout << "Delta from C++20: " << delta_from_cpp20.size() << endl;
+    
+    return 0;
+}

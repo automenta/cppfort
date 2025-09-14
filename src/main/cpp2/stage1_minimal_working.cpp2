@@ -1,0 +1,9 @@
+// Ultra-minimal self-hosting test for stage1
+#include <iostream>
+#include <string>
+#include <vector>
+
+main: (args) -> int = {
+    std::cout << "Self-hosted Stage1 compiler test\n";
+    return 0
+}

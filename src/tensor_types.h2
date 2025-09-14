@@ -1,0 +1,29 @@
+#pragma once
+#include <vector>
+#include <memory>
+#include <Eigen/Dense>
+#include <unordered_map>
+#include <string>
+
+// Tensor type aliases
+using Tensor1D = Eigen::VectorXf;
+using Tensor2D = Eigen::MatrixXf;
+using Tensor3D = std::vector<Tensor2D>;
+
+// Feature dimensions
+constexpr size_t SYNTAX_DIM = 100;      // [0-99]: Syntax features
+constexpr size_t SEMANTIC_DIM = 100;    // [100-199]: Semantic features  
+constexpr size_t CONFIDENCE_DIM = 100;  // [200-299]: Evidence confidence
+constexpr size_t TYPE_DIM = 100;        // [300-399]: Type information
+constexpr size_t TOTAL_FEATURES = 400;
+
+// Vocabulary mappings
+struct TokenVocab {
+    std::unordered_map<std::string, size_t> token_to_idx;
+    std::vector<std::string> idx_to_token;
+    size_t vocab_size = 0;
+    
+    size_t encode(const std::string& token);
+    std::string decode(size_t idx);
+    void add_token(const std::string& token);
+};

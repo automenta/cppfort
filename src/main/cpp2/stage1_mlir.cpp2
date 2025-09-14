@@ -1,0 +1,9 @@
+// Stage1 MLIR Compiler - MLIR-enabled version of Stage1
+#include <iostream>
+#include <string>
+#include <vector>
+
+main: (args) -> int = {
+    std::cout << "Stage1 MLIR Compiler - placeholder implementation\n";
+    return 0;
+}

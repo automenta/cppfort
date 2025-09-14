@@ -1,0 +1,476 @@
+// orbit_variant_composition.cpp2
+// xAI 4.2 variant typing system with C++2b span operator overloading
+// Provides comprehensive type deduction and evidence composition
+
+import std;
+#include "anchor_evidence_interleaver.h2"
+#include <span>
+#include <variant>
+#include <type_traits>
+#include <concepts>
+
+// xAI 4.2 enhanced variant system for orbit composition
+template<typename T>
+concept OrbitComposable = requires(T t) {
+    { t.confidence() } -> std::convertible_to<double>;
+    { t.type_signature() } -> std::convertible_to<std::string>;
+};
+
+// Extended variant types for comprehensive orbit representation
+using ExtendedOrbitVariant = std::variant<
+    // Primitive types
+    bool, int8_t, int16_t, int32_t, int64_t,
+    uint8_t, uint16_t, uint32_t, uint64_t,
+    float, double, long double,
+    
+    // String types
+    std::string, std::string_view, char,
+    
+    // Container types
+    std::vector<size_t>, std::vector<double>, std::vector<std::string>,
+    std::array<size_t, 4>, std::array<double, 4>,
+    
+    // Range types
+    std::pair<size_t, size_t>, std::tuple<size_t, size_t, double>,
+    
+    // C++2b specific types
+    std::span<const char>, std::span<const double>,
+    
+    // Function signature patterns
+    std::function<double(double)>, std::function<void()>
+>;
+
+// Confidence-weighted variant evidence with span composition
+struct SpanVariantEvidence {
+    ExtendedOrbitVariant value;
+    double type_confidence;
+    double structural_confidence;
+    AnchorType anchor_source;
+    std::span<const char> source_span;
+    std::vector<size_t> composition_path;
+    
+    operator=: (out this, val: ExtendedOrbitVariant, type_conf: double, 
+               struct_conf: double, anchor: AnchorType, span: std::span<const char>) = {
+        value = val;
+        type_confidence = type_conf;
+        structural_confidence = struct_conf;
+        anchor_source = anchor;
+        source_span = span;
+        composition_path = {};
+    }
+    
+    // Composite confidence score
+    total_confidence: () -> double = {
+        anchor_weight: double = get_anchor_weight(anchor_source);
+        return (type_confidence * 0.6 + structural_confidence * 0.4) * anchor_weight;
+    }
+    
+    // Type signature for xAI 4.2 compatibility
+    type_signature: () -> std::string = {
+        return std::visit([](auto&& arg) -> std::string {
+            using T = std::decay_t<decltype(arg)>;
+            if constexpr (std::is_same_v<T, bool>) return "bool";
+            else if constexpr (std::is_same_v<T, int32_t>) return "i32";
+            else if constexpr (std::is_same_v<T, int64_t>) return "i64";
+            else if constexpr (std::is_same_v<T, double>) return "f64";
+            else if constexpr (std::is_same_v<T, std::string>) return "string";
+            else if constexpr (std::is_same_v<T, std::vector<size_t>>) return "vector<usize>";
+            else if constexpr (std::is_same_v<T, std::span<const char>>) return "span<char>";
+            else return "unknown";
+        }, value);
+    }
+    
+    // Span-based operator overloading for evidence composition
+    operator+: (that: SpanVariantEvidence) -> SpanVariantEvidence = {
+        return compose_span_evidence(*this, that);
+    }
+    
+    operator|: (that: SpanVariantEvidence) -> SpanVariantEvidence = {
+        return alternate_span_evidence(*this, that);
+    }
+    
+    operator&: (that: SpanVariantEvidence) -> SpanVariantEvidence = {
+        return intersect_span_evidence(*this, that);
+    }
+
+private:
+    get_anchor_weight: (anchor: AnchorType) -> double = {
+        switch (anchor) {
+            case AnchorType::LEGAL_CLASSES: return 1.0;
+            case AnchorType::NUMBER_DUCK_TYPING: return 0.9;
+            case AnchorType::COUNT_DELIMITERS: return 0.8;
+            case AnchorType::INDENTATION: return 0.7;
+            case AnchorType::CASCADING_RANGES: return 0.85;
+            default: return 0.5;
+        }
+    }
+};
+
+// Span composition operators implementation
+compose_span_evidence: (lhs: SpanVariantEvidence, rhs: SpanVariantEvidence) 
+    -> SpanVariantEvidence = {
+    // Create merged span covering both evidences
+    start: const char* = std::min(lhs.source_span.data(), rhs.source_span.data());
+    end: const char* = std::max(
+        lhs.source_span.data() + lhs.source_span.size(),
+        rhs.source_span.data() + rhs.source_span.size()
+    );
+    merged_span: std::span<const char> = std::span<const char>(start, end - start);
+    
+    // Compose variant values using xAI 4.2 rules
+    composed_value: ExtendedOrbitVariant = compose_variants(lhs.value, rhs.value);
+    
+    // Weighted confidence composition
+    merged_type_conf: double = (lhs.type_confidence + rhs.type_confidence) / 2.0;
+    merged_struct_conf: double = std::max(lhs.structural_confidence, rhs.structural_confidence);
+    
+    // Combined anchor type
+    combined_anchor: AnchorType = static_cast<AnchorType>(
+        static_cast<u32>(lhs.anchor_source) | static_cast<u32>(rhs.anchor_source)
+    );
+    
+    result: SpanVariantEvidence = SpanVariantEvidence(
+        composed_value, merged_type_conf, merged_struct_conf, combined_anchor, merged_span
+    );
+    
+    // Track composition path
+    result.composition_path = lhs.composition_path;
+    result.composition_path.insert(result.composition_path.end(), 
+                                 rhs.composition_path.begin(), rhs.composition_path.end());
+    
+    return result;
+};
+
+// Alternative evidence (OR operation)
+alternate_span_evidence: (lhs: SpanVariantEvidence, rhs: SpanVariantEvidence)
+    -> SpanVariantEvidence = {
+    // Choose higher confidence evidence
+    if (lhs.total_confidence() >= rhs.total_confidence()) {
+        return lhs;
+    } else {
+        return rhs;
+    }
+};
+
+// Intersect evidence (AND operation)
+intersect_span_evidence: (lhs: SpanVariantEvidence, rhs: SpanVariantEvidence)
+    -> SpanVariantEvidence = {
+    // Only succeed if spans overlap and types are compatible
+    if (!spans_overlap(lhs.source_span, rhs.source_span)) {
+        // Return empty evidence
+        empty_span: std::span<const char> = {};
+        return SpanVariantEvidence(
+            ExtendedOrbitVariant(false), 0.0, 0.0, 
+            AnchorType::COUNT_DELIMITERS, empty_span
+        );
+    }
+    
+    // Find intersection span
+    start: const char* = std::max(lhs.source_span.data(), rhs.source_span.data());
+    end: const char* = std::min(
+        lhs.source_span.data() + lhs.source_span.size(),
+        rhs.source_span.data() + rhs.source_span.size()
+    );
+    
+    if (start >= end) {
+        empty_span: std::span<const char> = {};
+        return SpanVariantEvidence(
+            ExtendedOrbitVariant(false), 0.0, 0.0,
+            AnchorType::COUNT_DELIMITERS, empty_span
+        );
+    }
+    
+    intersect_span: std::span<const char> = std::span<const char>(start, end - start);
+    
+    // Use type-compatible variant
+    compatible_value: ExtendedOrbitVariant = get_compatible_variant(lhs.value, rhs.value);
+    
+    // Intersection confidence (more conservative)
+    intersect_type_conf: double = std::min(lhs.type_confidence, rhs.type_confidence);
+    intersect_struct_conf: double = std::min(lhs.structural_confidence, rhs.structural_confidence);
+    
+    return SpanVariantEvidence(
+        compatible_value, intersect_type_conf, intersect_struct_conf,
+        lhs.anchor_source, intersect_span
+    );
+};
+
+// Variant composition using xAI 4.2 type rules
+compose_variants: (lhs: ExtendedOrbitVariant, rhs: ExtendedOrbitVariant) 
+    -> ExtendedOrbitVariant = {
+    return std::visit([](auto&& l, auto&& r) -> ExtendedOrbitVariant {
+        using L = std::decay_t<decltype(l)>;
+        using R = std::decay_t<decltype(r)>;
+        
+        // Numeric promotion rules
+        if constexpr (std::is_arithmetic_v<L> && std::is_arithmetic_v<R>) {
+            using PromotedType = std::common_type_t<L, R>;
+            return ExtendedOrbitVariant(static_cast<PromotedType>(l) + static_cast<PromotedType>(r));
+        }
+        // String concatenation
+        else if constexpr (std::is_same_v<L, std::string> && std::is_same_v<R, std::string>) {
+            return ExtendedOrbitVariant(l + r);
+        }
+        // Vector concatenation
+        else if constexpr (std::is_same_v<L, std::vector<size_t>> && std::is_same_v<R, std::vector<size_t>>) {
+            std::vector<size_t> result = l;
+            result.insert(result.end(), r.begin(), r.end());
+            return ExtendedOrbitVariant(result);
+        }
+        // Range composition (pair)
+        else if constexpr (std::is_same_v<L, std::pair<size_t, size_t>> && std::is_same_v<R, std::pair<size_t, size_t>>) {
+            return ExtendedOrbitVariant(std::make_pair(
+                std::min(l.first, r.first),
+                std::max(l.second, r.second)
+            ));
+        }
+        // Default: return left operand
+        else {
+            return ExtendedOrbitVariant(l);
+        }
+    }, lhs, rhs);
+};
+
+// Get compatible variant for intersection
+get_compatible_variant: (lhs: ExtendedOrbitVariant, rhs: ExtendedOrbitVariant)
+    -> ExtendedOrbitVariant = {
+    return std::visit([](auto&& l, auto&& r) -> ExtendedOrbitVariant {
+        using L = std::decay_t<decltype(l)>;
+        using R = std::decay_t<decltype(r)>;
+        
+        if constexpr (std::is_same_v<L, R>) {
+            return ExtendedOrbitVariant(l); // Same type, use left
+        }
+        else if constexpr (std::is_arithmetic_v<L> && std::is_arithmetic_v<R>) {
+            using CommonType = std::common_type_t<L, R>;
+            return ExtendedOrbitVariant(static_cast<CommonType>(l));
+        }
+        else {
+            return ExtendedOrbitVariant(std::string("incompatible"));
+        }
+    }, lhs, rhs);
+};
+
+// Span overlap detection
+spans_overlap: (a: std::span<const char>, b: std::span<const char>) -> bool = {
+    a_start: const char* = a.data();
+    a_end: const char* = a_start + a.size();
+    b_start: const char* = b.data();
+    b_end: const char* = b_start + b.size();
+    
+    return !(a_end <= b_start || b_end <= a_start);
+};
+
+// Cascading range evidence propagation system
+class CascadingRangeProcessor {
+private:
+    hierarchy_levels: std::vector<std::vector<SpanVariantEvidence>> = {};
+    max_cascade_depth: size_t = 8;
+    
+public:
+    // Process evidence with hierarchical propagation
+    process_cascading_evidence: (evidence: std::vector<SpanVariantEvidence>) 
+        -> std::vector<SpanVariantEvidence> = {
+        // Sort evidence by nesting level (inferred from anchor types)
+        sorted_evidence: auto = sort_by_nesting_level(evidence);
+        
+        // Build hierarchy
+        build_evidence_hierarchy(sorted_evidence);
+        
+        // Apply cascading rules
+        cascaded: std::vector<SpanVariantEvidence> = {};
+        for (level: size_t = 0; level < hierarchy_levels.size(); ++level) {
+            level_cascaded: auto = apply_level_cascading(level);
+            cascaded.insert(cascaded.end(), level_cascaded.begin(), level_cascaded.end());
+        }
+        
+        return cascaded;
+    }
+    
+private:
+    sort_by_nesting_level: (evidence: std::vector<SpanVariantEvidence>)
+        -> std::vector<SpanVariantEvidence> = {
+        sorted: auto = evidence;
+        std::sort(sorted.begin(), sorted.end(), 
+            [](const SpanVariantEvidence& a, const SpanVariantEvidence& b) {
+                return get_nesting_level(a) < get_nesting_level(b);
+            });
+        return sorted;
+    }
+    
+    get_nesting_level: (evidence: SpanVariantEvidence) -> size_t = {
+        // Infer nesting from anchor type and span position
+        if (evidence.anchor_source == AnchorType::INDENTATION) {
+            return evidence.composition_path.size();
+        }
+        return 0;
+    }
+    
+    build_evidence_hierarchy: (evidence: std::vector<SpanVariantEvidence>) -> void = {
+        hierarchy_levels.clear();
+        hierarchy_levels.resize(max_cascade_depth);
+        
+        for (ev: auto in evidence) {
+            level: size_t = std::min(get_nesting_level(ev), max_cascade_depth - 1);
+            hierarchy_levels[level].push_back(ev);
+        }
+    }
+    
+    apply_level_cascading: (level: size_t) -> std::vector<SpanVariantEvidence> = {
+        if (level >= hierarchy_levels.size()) {
+            return {};
+        }
+        
+        level_evidence: auto = hierarchy_levels[level];
+        cascaded: std::vector<SpanVariantEvidence> = {};
+        
+        // Apply evidence from parent levels
+        for (parent_level: size_t = 0; parent_level < level; ++parent_level) {
+            for (parent_ev: auto in hierarchy_levels[parent_level]) {
+                for (child_ev: auto in level_evidence) {
+                    if (can_cascade(parent_ev, child_ev)) {
+                        cascaded_ev: auto = cascade_evidence(parent_ev, child_ev, level);
+                        cascaded.push_back(cascaded_ev);
+                    }
+                }
+            }
+        }
+        
+        // Add original level evidence
+        cascaded.insert(cascaded.end(), level_evidence.begin(), level_evidence.end());
+        
+        return cascaded;
+    }
+    
+    can_cascade: (parent: SpanVariantEvidence, child: SpanVariantEvidence) -> bool = {
+        // Check if parent span contains or overlaps with child span
+        return spans_overlap(parent.source_span, child.source_span) ||
+               span_contains(parent.source_span, child.source_span);
+    }
+    
+    span_contains: (parent: std::span<const char>, child: std::span<const char>) -> bool = {
+        return parent.data() <= child.data() && 
+               (parent.data() + parent.size()) >= (child.data() + child.size());
+    }
+    
+    cascade_evidence: (parent: SpanVariantEvidence, child: SpanVariantEvidence, level: size_t)
+        -> SpanVariantEvidence = {
+        // Create cascaded evidence with confidence decay
+        decay_factor: double = 1.0 - (level * 0.1);
+        
+        cascaded_type_conf: double = parent.type_confidence * decay_factor;
+        cascaded_struct_conf: double = std::max(
+            parent.structural_confidence * decay_factor,
+            child.structural_confidence
+        );
+        
+        // Use child's span but parent's structural knowledge
+        cascaded_value: auto = std::visit([&](auto&& parent_val, auto&& child_val) -> ExtendedOrbitVariant {
+            // Prefer more specific child value but with parent's type constraints
+            using ChildType = std::decay_t<decltype(child_val)>;
+            using ParentType = std::decay_t<decltype(parent_val)>;
+            
+            if constexpr (std::is_same_v<ChildType, ParentType>) {
+                return ExtendedOrbitVariant(child_val);
+            } else {
+                return ExtendedOrbitVariant(child_val); // Keep child, might get type-converted later
+            }
+        }, parent.value, child.value);
+        
+        result: SpanVariantEvidence = SpanVariantEvidence(
+            cascaded_value, cascaded_type_conf, cascaded_struct_conf,
+            child.anchor_source, child.source_span
+        );
+        
+        // Update composition path
+        result.composition_path = child.composition_path;
+        result.composition_path.insert(result.composition_path.begin(), level);
+        
+        return result;
+    }
+};
+
+// Integration with existing evidence system
+class VariantOrbitBridge {
+public:
+    cascading_processor: CascadingRangeProcessor = {};
+    
+    // Convert existing TypeEvidence to SpanVariantEvidence
+    convert_type_evidence: (type_ev: std::vector<std::shared_ptr<TypeEvidence>>,
+                           source_text: std::string_view) 
+        -> std::vector<SpanVariantEvidence> = {
+        variants: std::vector<SpanVariantEvidence> = {};
+        
+        for (ev: auto in type_ev) {
+            // Create span from type evidence (simplified - would need position tracking)
+            span: std::span<const char> = std::span<const char>(source_text.data(), source_text.size());
+            
+            // Infer variant type from string
+            variant_val: ExtendedOrbitVariant = infer_variant_from_string(ev->type_str);
+            anchor: AnchorType = infer_anchor_from_source(ev->source);
+            
+            variant_ev: SpanVariantEvidence = SpanVariantEvidence(
+                variant_val, ev->confidence, ev->confidence * 0.9, anchor, span
+            );
+            
+            variants.push_back(variant_ev);
+        }
+        
+        return variants;
+    }
+    
+    // Enhanced orbit composition with cascading
+    compose_enhanced_orbits: (type_evidence: std::vector<std::shared_ptr<TypeEvidence>>,
+                             source_text: std::string_view)
+        -> std::vector<SpanVariantEvidence> = {
+        // Convert to variant evidence
+        variants: auto = convert_type_evidence(type_evidence, source_text);
+        
+        // Apply cascading
+        cascaded: auto = cascading_processor.process_cascading_evidence(variants);
+        
+        // Apply span composition operators
+        composed: std::vector<SpanVariantEvidence> = {};
+        for (i: size_t = 0; i < cascaded.size(); ++i) {
+            for (j: size_t = i + 1; j < cascaded.size(); ++j) {
+                // Try all composition operators
+                sum_composed: auto = cascaded[i] + cascaded[j];
+                alt_composed: auto = cascaded[i] | cascaded[j];
+                and_composed: auto = cascaded[i] & cascaded[j];
+                
+                if (sum_composed.total_confidence() > 0.5) {
+                    composed.push_back(sum_composed);
+                }
+                if (alt_composed.total_confidence() > 0.5) {
+                    composed.push_back(alt_composed);
+                }
+                if (and_composed.total_confidence() > 0.5) {
+                    composed.push_back(and_composed);
+                }
+            }
+        }
+        
+        // Merge original and composed evidence
+        all_evidence: auto = cascaded;
+        all_evidence.insert(all_evidence.end(), composed.begin(), composed.end());
+        
+        return all_evidence;
+    }
+    
+private:
+    infer_variant_from_string: (type_str: std::string) -> ExtendedOrbitVariant = {
+        if (type_str == "i32") return ExtendedOrbitVariant(int32_t{0});
+        if (type_str == "i64") return ExtendedOrbitVariant(int64_t{0});
+        if (type_str == "f64") return ExtendedOrbitVariant(double{0.0});
+        if (type_str == "string") return ExtendedOrbitVariant(std::string{});
+        if (type_str.find("vector") != std::string::npos) return ExtendedOrbitVariant(std::vector<size_t>{});
+        return ExtendedOrbitVariant(type_str);
+    }
+    
+    infer_anchor_from_source: (source: std::string) -> AnchorType = {
+        if (source.find("pattern") != std::string::npos) return AnchorType::COUNT_DELIMITERS;
+        if (source.find("bit") != std::string::npos) return AnchorType::NUMBER_DUCK_TYPING;
+        if (source.find("class") != std::string::npos) return AnchorType::LEGAL_CLASSES;
+        return AnchorType::CASCADING_RANGES;
+    }
+};

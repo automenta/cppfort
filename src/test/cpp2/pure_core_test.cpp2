@@ -1,0 +1,177 @@
+// stage4_pure_core_test.cpp2 - TDD tests for pure functional core using trikeshed typealiases
+
+#include "pure_core.cpp2"
+#include "trikeshed.h"
+
+using namespace trikeshed;
+using namespace stage4;
+
+// Test suite for pure functional core
+struct PureCoreTestSuite {
+    // Test 1: Basic pure_data creation and operations
+    static bool test_pure_data_creation() {
+        cout << "Running test_pure_data_creation..." << endl;
+
+        // Create pure_data using trikeshed types
+        Vect0r<u8> test_value = _v(static_cast<u8>(1), static_cast<u8>(2), static_cast<u8>(3));
+        PureMetadata meta{.is_lazy = false, .is_memoized = true};
+
+        pure_data data{test_value, meta};
+
+        // Verify creation
+        if (data.metadata.is_memoized != true) {
+            cerr << "FAIL: Metadata not set correctly" << endl;
+            return false
+        }
+
+        cout << "PASS: test_pure_data_creation" << endl;
+        return true
+    }
+
+    // Test 2: Pure map operation
+    static bool test_pure_map() {
+        cout << "Running test_pure_map..." << endl;
+
+        Vect0r<int> original = _v(1, 2, 3, 4, 5);
+        pure_data data{original};
+
+        // Alpha to double values
+        auto doubled = data.alpha([](int x) { return x * 2; });
+
+        // Verify result
+        auto result_vec = any_cast<Vect0r<int>>(doubled.value);
+        if (result_vec.second(0) != 2 || result_vec.second(2) != 6) {
+            cerr << "FAIL: Map operation incorrect" << endl;
+            return false
+        }
+
+        cout << "PASS: test_pure_map" << endl;
+        return true
+    }
+
+    // Test 3: Pure bind operation
+    static bool test_pure_bind() {
+        cout << "Running test_pure_bind..." << endl;
+
+        Vect0r<int> original = _v(1, 2, 3);
+        pure_data data{original};
+
+        // Bind to create new pure_data
+        auto bound = data.bind([](const Vect0r<int>& v) -> pure_data<int> {
+            int sum = 0;
+            for (int i = 0; i < v.first; ++i) sum += v.second(i);
+            return pure_data<int>{sum}
+        });
+
+        // Verify result
+        auto result = any_cast<int>(bound.value);
+        if (result != 6) {
+            cerr << "FAIL: Bind operation incorrect" << endl;
+            return false
+        }
+
+        cout << "PASS: test_pure_bind" << endl;
+        return true
+    }
+
+    // Test 4: Immutable list operations
+    static bool test_immutable_list() {
+        cout << "Running test_immutable_list..." << endl;
+
+        ImmutableList<int> list{};
+
+        // Add elements
+        auto list1 = list.cons(1);
+        auto list2 = list1.cons(2);
+        auto list3 = list2.cons(3);
+
+        // Verify head
+        auto head = list3.head_opt();
+        if (!head || *head != 3) {
+            cerr << "FAIL: Head operation incorrect" << endl;
+            return false
+        }
+
+        // Verify tail
+        auto tail = list3.tail();
+        auto tail_head = tail.head_opt();
+        if (!tail_head || *tail_head != 2) {
+            cerr << "FAIL: Tail operation incorrect" << endl;
+            return false
+        }
+
+        cout << "PASS: test_immutable_list" << endl;
+        return true
+    }
+
+    // Test 5: Functional combinators
+    static bool test_functional_combinators() {
+        cout << "Running test_functional_combinators..." << endl;
+
+        // Test identity
+        pure_data test_data{42};
+        auto id_result = identity(test_data);
+        auto id_val = any_cast<int>(id_result.value);
+        if (id_val != 42) {
+            cerr << "FAIL: Identity function incorrect" << endl;
+            return false
+        }
+
+        // Test composition
+        auto add_one = [](int x) -> int { return x + 1; };
+        auto double_it = [](int x) -> int { return x * 2; };
+        auto composed = compose(double_it, add_one);
+        if (composed(5) != 12) { // (5 + 1) * 2 = 12
+            cerr << "FAIL: Function composition incorrect" << endl;
+            return false
+        }
+
+        cout << "PASS: test_functional_combinators" << endl;
+        return true
+    }
+
+    // Test 6: Lazy evaluation
+    static bool test_lazy_evaluation() {
+        cout << "Running test_lazy_evaluation..." << endl;
+
+        Vect0r<int> original = _v(1, 2, 3, 4, 5);
+        pure_data data{original};
+
+        // Create lazy alpha
+        auto lazy_doubled = data.lazy_alpha([](int x) { return x * 2; });
+
+        // Force evaluation
+        auto result = lazy_doubled();
+        auto result_vec = any_cast<Vect0r<int>>(result.value);
+
+        if (result_vec.second(0) != 2 || result_vec.second(4) != 10) {
+            cerr << "FAIL: Lazy evaluation incorrect" << endl;
+            return false
+        }
+
+        cout << "PASS: test_lazy_evaluation" << endl;
+        return true
+    }
+
+    // Run all tests
+    static bool run_all_tests() {
+        cout << "=== Running Pure Core Test Suite ===" << endl;
+
+        bool all_passed = true;
+        all_passed &= test_pure_data_creation();
+        all_passed &= test_pure_map();
+        all_passed &= test_pure_bind();
+        all_passed &= test_immutable_list();
+        all_passed &= test_functional_combinators();
+        all_passed &= test_lazy_evaluation();
+
+        cout << "=== Test Results ===" << endl;
+        if (all_passed) {
+            cout << "✓ All pure core tests PASSED!" << endl
+        } else {
+            cout << "✗ Some pure core tests FAILED!" << endl
+        }
+
+        return all_passed
+    }
+};

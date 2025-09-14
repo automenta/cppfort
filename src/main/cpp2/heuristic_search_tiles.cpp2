@@ -1,0 +1,362 @@
+// heuristic_search_tiles.cpp2
+// Heuristic Search Tiles and Grids for Confix Token Orbit Estimation
+// Implements 256-byte tiles in 4KB chunks with lookahead prediction
+// Uses lattice class bitmasks with AND/OR operations for orbit patterns
+
+#include "xai_42_anchor_evidence_system.cpp2"
+#include "optimized_m3_evidence_heuristics.cpp2"
+#include <array>
+#include <bitset>
+#include <span>
+
+// Character Class Lattice Bit Positions (16-bit for efficiency)
+namespace LatticeClasses {
+    constexpr uint16_t DIGIT       = 1 << 0;  // 0-9
+    constexpr uint16_t ALPHA       = 1 << 1;  // a-z, A-Z
+    constexpr uint16_t PUNCTUATION = 1 << 2;  // .,;:!?
+    constexpr uint16_t WHITESPACE  = 1 << 3;  // space, tab, newline
+    constexpr uint16_t STRUCTURAL  = 1 << 4;  // {}[]()
+    constexpr uint16_t NUMERIC_OP  = 1 << 5;  // +-.eE
+    constexpr uint16_t QUOTE       = 1 << 6;  // "'"`
+    constexpr uint16_t BOOLEAN     = 1 << 7;  // t,r,u,e,f,a,l,s (for true/false)
+    constexpr uint16_t OPERATOR    = 1 << 8;  // =,+, -,*,/,<,>,==,etc.
+    constexpr uint16_t IDENTIFIER  = 1 << 9;  // Mix of alpha + underscore/digit after
+    constexpr uint16_t COMMENT     = 1 << 10; // // or /*
+    constexpr uint16_t PREPROCESS  = 1 << 11; // #
+    constexpr uint16_t KEYWORD     = 1 << 12; // if,for,while,type,namespace,etc.
+    constexpr uint16_t LITERAL     = 1 << 13; // string, char literals
+    constexpr uint16_t BRACKET     = 1 << 14; // < > for templates
+    constexpr uint16_t SEMICOLON   = 1 << 15; // ; for statements
+}
+
+// Heuristic Tile for 256-byte analysis
+HeuristicTile: type = {
+    tile_id: size_t;
+    tile_span: std::span<const char>;
+    lattice_mask: uint16_t;  // Bitmask of detected classes in this tile
+    class_counters: std::array<uint16_t, 16>;  // 16-bit counters per class (fits 256 bytes)
+    orbit_confidence: double;  // Prediction confidence for token orbits
+    lookahead_tiles: std::array<int, 3>;  // Predicted patterns for next 3 tiles (0-15 class index)
+
+    operator=: (out this, id: size_t, span: std::span<const char>) = {
+        tile_id = id;
+        tile_span = span;
+        lattice_mask = 0;
+        class_counters = {};  // Zero-initialized
+        orbit_confidence = 0.0;
+        lookahead_tiles = {0, 0, 0};
+    }
+
+    // Classify single byte into lattice mask
+    classify_byte: (byte: char) -> uint16_t = {
+        mask: uint16_t = 0;
+
+        if (std::isdigit(static_cast<unsigned char>(byte))) {
+            mask |= LatticeClasses::DIGIT;
+        }
+        if (std::isalpha(static_cast<unsigned char>(byte))) {
+            mask |= LatticeClasses::ALPHA;
+            // Check for boolean letters
+            switch (std::tolower(static_cast<unsigned char>(byte))) {
+                case 't': case 'r': case 'u': case 'e':
+                case 'f': case 'a': case 'l': case 's':
+                    mask |= LatticeClasses::BOOLEAN;
+                    break;
+            }
+        }
+        if (std::isspace(static_cast<unsigned char>(byte))) {
+            mask |= LatticeClasses::WHITESPACE;
+        }
+        switch (byte) {
+            case '.': case ',': case ';': case ':': case '!': case '?':
+                mask |= LatticeClasses::PUNCTUATION | LatticeClasses::SEMICOLON;
+                break;
+            case '{': case '}': case '[': case ']': case '(': case ')':
+                mask |= LatticeClasses::STRUCTURAL;
+                break;
+            case '+': case '-': case '*': case '/': case '%': case '=':
+            case '<': case '>': case '&': case '|': case '^': case '~':
+                mask |= LatticeClasses::NUMERIC_OP | LatticeClasses::OPERATOR;
+                if (byte == '<' || byte == '>') mask |= LatticeClasses::BRACKET;
+                break;
+            case '"': case '\'': case '`':
+                mask |= LatticeClasses::QUOTE;
+                break;
+            case '/':
+                // Potential comment or division
+                mask |= LatticeClasses::OPERATOR | LatticeClasses::COMMENT;
+                break;
+            case '#':
+                mask |= LatticeClasses::PREPROCESS;
+                break;
+            case '_':
+                mask |= LatticeClasses::IDENTIFIER;
+                break;
+        }
+        // Detect potential keywords/literals via context (simplified)
+        if (std::isalpha(static_cast<unsigned char>(byte)) || byte == '_') {
+            mask |= LatticeClasses::IDENTIFIER | LatticeClasses::KEYWORD;
+        }
+        if (byte == '"') mask |= LatticeClasses::LITERAL;
+
+        return mask;
+    }
+
+    // Analyze tile: accumulate lattice classes with SIMD-friendly loop
+    analyze_tile: (inout this) -> void = {
+        lattice_mask = 0;
+        std::fill(class_counters.begin(), class_counters.end(), 0);
+
+        for (i: size_t = 0; i < tile_span.size(); ++i) {
+            byte: char = tile_span[i];
+            byte_mask: uint16_t = classify_byte(byte);
+
+            // Accumulate bitmask (OR all unique classes)
+            lattice_mask |= byte_mask;
+
+            // Count occurrences per class (16-bit counters)
+            for (bit: uint16_t = 0; bit < 16; ++bit) {
+                if (byte_mask & (1 << bit)) {
+                    if (class_counters[bit] < 65535) ++class_counters[bit];
+                }
+            }
+        }
+
+        // Normalize counters to confidence (max 256 bytes -> 1.0)
+        for (i: size_t = 0; i < 16; ++i) {
+            class_counters[i] = static_cast<uint16_t>(
+                std::min(65535u, static_cast<uint32_t>(class_counters[i]) * 256u)
+            );
+        }
+
+        // Initial orbit confidence based on diversity
+        unique_classes: int = std::bitset<16>(lattice_mask).count();
+        orbit_confidence = std::min(1.0, static_cast<double>(unique_classes) / 8.0);
+    }
+
+    // Apply AND mask to filter specific patterns (e.g., numeric vs alphanumeric)
+    apply_and_mask: (this, mask: uint16_t) -> uint16_t = {
+        return lattice_mask & mask;
+    }
+
+    // Apply OR mask to combine signals (e.g., structural boundaries)
+    apply_or_mask: (this, mask: uint16_t) -> uint16_t = {
+        return lattice_mask | mask;
+    }
+
+    // Predict lookahead orbits based on current tile patterns
+    predict_lookahead: (inout this, grid: const HeuristicGrid&) -> void = {
+        // Lookahead logic: predict next 2-3 tiles based on open structures
+        open_structures: int = class_counters[LatticeClasses::STRUCTURAL >> 0] -
+                               class_counters[(LatticeClasses::STRUCTURAL >> 0) + 1];  // Simplified open/close diff
+
+        if (open_structures > 0) {
+            // Predict closure in next tiles
+            lookahead_tiles[0] = static_cast<int>(LatticeClasses::STRUCTURAL);  // Next tile likely structural
+            lookahead_tiles[1] = static_cast<int>(LatticeClasses::PUNCTUATION); // Followed by punctuation
+            lookahead_tiles[2] = static_cast<int>(LatticeClasses::WHITESPACE);  // Then whitespace/indent
+            orbit_confidence *= 1.2;  // Boost for predictable orbits
+        } else if ((lattice_mask & LatticeClasses::DIGIT) && 
+                   (lattice_mask & LatticeClasses::NUMERIC_OP)) {
+            // Numeric orbit: predict continuation or decimal
+            lookahead_tiles[0] = static_cast<int>(LatticeClasses::DIGIT);
+            lookahead_tiles[1] = static_cast<int>(LatticeClasses::NUMERIC_OP);
+            lookahead_tiles[2] = static_cast<int>(LatticeClasses::PUNCTUATION);  // End with period/comma
+        } else if (lattice_mask & LatticeClasses::ALPHA) {
+            // Identifier/string orbit
+            lookahead_tiles[0] = static_cast<int>(LatticeClasses::IDENTIFIER);
+            lookahead_tiles[1] = static_cast<int>(LatticeClasses::OPERATOR);
+            lookahead_tiles[2] = static_cast<int>(LatticeClasses::SEMICOLON);
+        }
+
+        // Adjust confidence based on grid context (lookahead tiles already analyzed)
+        for (i: size_t = 0; i < 3; ++i) {
+            next_tile_id: size_t = tile_id + (i + 1) * (256 / grid.tile_size);  // Approximate
+            if (grid.tiles.contains(next_tile_id)) {
+                next_lattice: uint16_t = grid.tiles[next_tile_id].lattice_mask;
+                predicted: int = lookahead_tiles[i];
+                match_score: double = static_cast<double>(next_lattice & (1u << predicted)) ? 1.0 : 0.5;
+                orbit_confidence *= match_score;
+            }
+        }
+    }
+};
+
+// Grid of Heuristic Tiles (16 tiles per 4KB chunk)
+HeuristicGrid: type = {
+    chunk_id: size_t;
+    tiles: std::unordered_map<size_t, HeuristicTile>;  // tile_id -> tile
+    grid_mask: uint16_t;  // Aggregate lattice for entire grid
+    prediction_accuracy: double;  // Historical lookahead accuracy
+
+    operator=: (out this, id: size_t) = {
+        chunk_id = id;
+        tiles = {};
+        grid_mask = 0;
+        prediction_accuracy = 0.5;  // Default
+    }
+
+    // Build grid from 4KB span (16 x 256-byte tiles)
+    build_grid: (inout this, chunk_span: std::span<const char>) -> void = {
+        TILE_SIZE: size_t = 256;
+        num_tiles: size_t = chunk_span.size() / TILE_SIZE;
+
+        for (i: size_t = 0; i < num_tiles; ++i) {
+            tile_start: size_t = i * TILE_SIZE;
+            tile_end: size_t = std::min(tile_start + TILE_SIZE, chunk_span.size());
+            tile_span: std::span<const char> = {chunk_span.data() + tile_start, tile_end - tile_start};
+            tile_id: size_t = chunk_id * num_tiles + i;
+
+            tile: HeuristicTile = HeuristicTile{tile_id, tile_span};
+            tile.analyze_tile();
+            tiles[tile_id] = tile;
+
+            // Aggregate grid mask
+            grid_mask |= tile.lattice_mask;
+        }
+
+        // Perform lookahead predictions across tiles
+        for (pair: const auto& in tiles) {
+            tile: HeuristicTile& = const_cast<HeuristicTile&>(pair.second);
+            tile.predict_lookahead(*this);
+        }
+
+        // Compute overall prediction accuracy (simplified: average tile confidences)
+        total_conf: double = 0.0;
+        for (pair: const auto& in tiles) {
+            total_conf += pair.second.orbit_confidence;
+        }
+        prediction_accuracy = total_conf / tiles.size();
+    }
+
+    // AND/OR mask applications at grid level
+    apply_grid_and_mask: (this, mask: uint16_t) -> uint16_t = {
+        return grid_mask & mask;
+    }
+
+    apply_grid_or_mask: (this, mask: uint16_t) -> uint16_t = {
+        return grid_mask | mask;
+    }
+
+    // Estimate confix token orbits: predict boundaries and types
+    estimate_confix_orbits: (this) -> std::vector<std::pair<std::string, double>> = {
+        orbits: std::vector<std::pair<std::string, double>> = {};
+
+        // Numeric orbit: DIGIT & NUMERIC_OP & ~ALPHA
+        numeric_mask: uint16_t = LatticeClasses::DIGIT | LatticeClasses::NUMERIC_OP;
+        filtered: uint16_t = apply_grid_and_mask(numeric_mask);
+        if (filtered & LatticeClasses::DIGIT) {
+            orbits.push_back({"numeric_orbit", 0.9 * prediction_accuracy});
+        }
+
+        // String orbit: QUOTE & (ALPHA | DIGIT)
+        string_mask: uint16_t = LatticeClasses::QUOTE | LatticeClasses::ALPHA | LatticeClasses::DIGIT;
+        filtered = apply_grid_and_mask(string_mask);
+        if (filtered & LatticeClasses::QUOTE) {
+            orbits.push_back({"string_orbit", 0.85 * prediction_accuracy});
+        }
+
+        // Structural boundary: STRUCTURAL | PUNCTUATION | SEMICOLON
+        boundary_mask: uint16_t = LatticeClasses::STRUCTURAL | LatticeClasses::PUNCTUATION | LatticeClasses::SEMICOLON;
+        filtered = apply_grid_or_mask(boundary_mask);
+        if (filtered & LatticeClasses::STRUCTURAL) {
+            orbits.push_back({"structural_boundary", 0.95 * prediction_accuracy});
+        }
+
+        // Identifier orbit: IDENTIFIER & ~PUNCTUATION
+        ident_mask: uint16_t = LatticeClasses::IDENTIFIER;
+        ident_mask &= ~LatticeClasses::PUNCTUATION;
+        filtered = apply_grid_and_mask(ident_mask);
+        if (filtered & LatticeClasses::IDENTIFIER) {
+            orbits.push_back({"identifier_orbit", 0.8 * prediction_accuracy});
+        }
+
+        return orbits;
+    }
+
+    // Integrate with TypeEvidence: accumulate grid evidence
+    accumulate_to_evidence: (this, evidence: std::shared_ptr<TypeEvidence>) -> void = {
+        if (!evidence) return;
+
+        // Boost evidence confidence based on grid prediction
+        evidence->confidence *= prediction_accuracy;
+
+        // Add orbit predictions to evidence type
+        orbits: std::vector<std::pair<std::string, double>> = estimate_confix_orbits();
+        for (orbit: const auto& in orbits) {
+            evidence->type_str += "_" + orbit.first;
+            evidence->confidence = std::max(evidence->confidence, orbit.second);
+        }
+    }
+};
+
+// Integration with XAIWideScanner
+extend XAIWideScanner {
+    // Enhanced scan using heuristic tiles and grids
+    scan_with_heuristic_tiles: (this, text: std::string_view) -> std::vector<AnchorTuple> = {
+        results: std::vector<AnchorTuple> = {};
+        CHUNK_SIZE: size_t = 4096;  // 4KB grids
+
+        pos: size_t = 0;
+        while (pos < text.size()) {
+            remaining: size_t = text.size() - pos;
+            chunk_size: size_t = std::min(CHUNK_SIZE, remaining);
+            chunk_span: std::span<const char> = {text.data() + pos, chunk_size};
+
+            // Build heuristic grid for chunk
+            grid_id: size_t = pos / CHUNK_SIZE;
+            grid: HeuristicGrid = HeuristicGrid{grid_id};
+            grid.build_grid(chunk_span);
+
+            // Create anchor tuple enhanced with grid evidence
+            anchor_tuple: AnchorTuple = AnchorTuple{chunk_span};
+            anchor_tuple.interleave_evidence();
+
+            // Accumulate grid predictions to anchors
+            for (i: size_t = 0; i < 5; ++i) {
+                grid.accumulate_to_evidence(std::make_shared<TypeEvidence>(
+                    "heuristic_grid_" + std::to_string(i),
+                    grid.prediction_accuracy,
+                    "tile_prediction"
+                ));
+            }
+
+            // Boost composite confidence with grid accuracy
+            anchor_tuple.composite_confidence *= grid.prediction_accuracy;
+
+            if (anchor_tuple.composite_confidence > 0.7) {
+                results.push_back(anchor_tuple);
+            }
+
+            pos += chunk_size;
+        }
+
+        return results;
+    }
+};
+
+// Example usage and demonstration
+demonstrate_heuristic_tiles: () -> void = {
+    sample_text: std::string = R"(
+        point: @value type = {
+            x: double = 0.0;
+            y: double = 0.0;
+        }
+        if (x > 0) { y = x * 2.5; }
+    )";
+
+    scanner: XAIWideScanner = XAIWideScanner{};
+    anchors: std::vector<AnchorTuple> = scanner.scan_with_heuristic_tiles(sample_text);
+
+    std::cout << "Heuristic Tiles Analysis:\n";
+    std::cout << "Detected " << anchors.size() << " high-confidence anchor tuples\n";
+
+    for (anchor: const auto& in anchors) {
+        std::cout << "Composite confidence: " << anchor.composite_confidence << "\n";
+    }
+}
+
+main: () -> int = {
+    demonstrate_heuristic_tiles();
+    return 0;
+}

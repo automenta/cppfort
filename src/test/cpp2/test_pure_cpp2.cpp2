@@ -1,0 +1,4 @@
+main: () -> int = {
+    std::cout << "Hello pure Cpp2 with g++-13 modules!" << std::endl;
+    return 0;
+};

@@ -1,0 +1,50 @@
+#include <iostream>
+#include "cpp2util.h"  // Assuming this includes stage1_core
+
+CompilationOrbit* global_orbit = nullptr;
+
+void init_trikeshed_integration() {
+    std::cout << "TrikeShed integration initialized" << std::endl;
+    global_orbit = new CompilationOrbit();
+    global_orbit->name = "TrikeShed Orbit";
+    global_orbit->stage_level = 1;
+    global_orbit->dependencies = {"stage1_core", "wide_scanner"};
+    if (global_orbit->verify()) {
+        std::cout << "Orbit ready for fenced parsing" << std::endl;
+    }
+}
+
+string process_input(const string& input) {
+    if (!global_orbit) {
+        init_trikeshed_integration();
+    }
+    // Split input into lines for fence detection
+    vector<string> lines = split(input, '\n');
+    int current_line = 0;
+    string processed;
+    for (const string& line : lines) {
+        if (global_orbit->parse_fence(line)) {
+            // Fence handled in orbit
+            processed += line + "\n";  // Preserve
+        } else {
+            // Mode-specific processing
+            if (global_orbit->current_mode == Mode::KOTLIN) {
+                string kotlin_out = global_orbit->parse_kotlin_coroutine(line);
+                processed += kotlin_out + "\n";
+            } else {
+                processed += line + "\n";  // Default Cpp2
+            }
+        }
+        current_line++;
+        // Track punctuation in lines
+        global_orbit->verify_confix(line);  // Incremental
+    }
+    // Final verification
+    global_orbit->verify_confix(processed);
+    return processed;
+}
+
+// Export for use in compiler pipeline
+extern "C" string integrate_fenced_parsing(const string& source) {
+    return process_input(source);
+}

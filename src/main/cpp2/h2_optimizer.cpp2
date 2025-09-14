@@ -1,0 +1,232 @@
+// stage4/h2_optimizer.cpp2 - H2 pure code optimizer for Haskell-style optimizations
+// Implements functional programming optimizations and specialization
+
+#include <string>
+#include <string_view>
+#include <vector>
+#include <memory>
+#include <unordered_map>
+#include <functional>
+
+namespace cpp2 {
+
+// AST node types for H2 optimization
+h2_node_type: enum {
+    function_call,
+    lambda,
+    variable,
+    literal,
+    binary_op,
+    if_expr,
+    let_binding
+};
+
+h2_ast_node: type = {
+    type: h2_node_type;
+    value: std::string;
+    children: std::vector<std::shared_ptr<h2_ast_node>>;
+    
+    // Constructor
+    operator=: (out this, t: h2_node_type, v: std::string = "") = {
+        type = t;
+        value = v;
+        children = std::vector<std::shared_ptr<h2_ast_node>>()
+    }
+    
+    // Add child node
+    add_child: (child: std::shared_ptr<h2_ast_node>) = {
+        children.push_back(child)
+    }
+};
+
+// H2 optimization passes
+h2_optimizer: type = {
+    // Main optimization function
+    optimize: (code: std::string) -> std::string = {
+        ast := parse_h2(code);
+        optimized := apply_optimizations(ast);
+        return generate_cpp2(optimized)
+    }
+    
+    // Parse H2 code into AST
+    parse_h2: (code: std::string) -> std::shared_ptr<h2_ast_node> = {
+        // Simplified parser - would need full H2 grammar
+        root := std::make_shared<h2_ast_node>(h2_node_type::function_call, "root");
+        return root
+    }
+    
+    // Apply optimization passes
+    apply_optimizations: (ast: std::shared_ptr<h2_ast_node>) -> std::shared_ptr<h2_ast_node> = {
+        return ast
+            .|> inline_functions
+            .|> fuse_operations
+            .|> specialize_types
+            .|> eliminate_dead_code
+    }
+    
+    // Inline small functions
+    inline_functions: (ast: std::shared_ptr<h2_ast_node>) -> std::shared_ptr<h2_ast_node> = {
+        // Implementation would traverse AST and inline functions
+        return ast
+    }
+    
+    // Fuse sequential operations
+    fuse_operations: (ast: std::shared_ptr<h2_ast_node>) -> std::shared_ptr<h2_ast_node> = {
+        // Combine map/filter operations, etc.
+        return ast
+    }
+    
+    // Specialize generic functions for specific types
+    specialize_types: (ast: std::shared_ptr<h2_ast_node>) -> std::shared_ptr<h2_ast_node> = {
+        // Generate specialized versions based on usage patterns
+        return ast
+    }
+    
+    // Remove unused code
+    eliminate_dead_code: (ast: std::shared_ptr<h2_ast_node>) -> std::shared_ptr<h2_ast_node> = {
+        // Remove unreachable or unused code
+        return ast
+    }
+    
+    // Generate optimized Cpp2 code
+    generate_cpp2: (ast: std::shared_ptr<h2_ast_node>) -> std::string = {
+        // Convert optimized AST back to Cpp2 code
+        return "// Optimized H2 code\n"
+    }
+};
+
+// Truffle-style specialization for virtual dispatch
+truffle_specializer: type = {
+    // Specialization hints and guards
+    @specialize: (type_decl) = {
+        // Add specialization hints without changing parse semantics
+        @profile(likely = "std::string, int")
+        process: (virtual this, data: std::any) = { }
+        
+        @cache(limit = 3)
+        dispatch: (virtual this, op: Operation) = { }
+        
+        @assume(stable)
+        compute: (virtual this) -> int = { }
+    }
+    
+    // Apply specialization to cpp2 metaclasses
+    specialize_metaclass: (metaclass_code: std::string) -> std::string = {
+        // Add Truffle-style hints to metaclass definitions
+        return metaclass_code; // Placeholder
+    }
+};
+
+// Julia-style multiple dispatch implementation
+julia_dispatcher: type = {
+    // Method table for multiple dispatch
+    method_table: std::unordered_map<std::string, std::vector<std::function<void()>>>;
+    
+    // Register method for dispatch
+    register_method: (name: std::string, types: std::vector<std::string>, impl: std::function<void()>) = {
+        key := name + "_" + join_types(types);
+        method_table[key].push_back(impl)
+    }
+    
+    // Dispatch to most specific method
+    dispatch: (name: std::string, args: std::vector<std::any>) -> void = {
+        types := extract_types(args);
+        key := name + "_" + join_types(types);
+        
+        auto it = method_table.find(key);
+        if (it != method_table.end() && !it->second.empty()) {
+            it->second[0](); // Call most specific method
+        }
+    }
+    
+    // Extract types from arguments
+    extract_types: (args: std::vector<std::any>) -> std::vector<std::string> = {
+        types: std::vector<std::string> = ();
+        for (arg : args) {
+            // Type extraction logic
+            types.push_back("unknown")
+        }
+        return types
+    }
+    
+    // Join types into dispatch key
+    join_types: (types: std::vector<std::string>) -> std::string = {
+        result: std::string = "";
+        for (i := 0; i < types.size(); ++i) {
+            if (i > 0) result += "_";
+            result += types[i]
+        }
+        return result
+    }
+};
+
+// Orbit grammar extension system
+orbit_extender: type = {
+    // Extend cpp2 grammar with orbit patterns
+    extend_grammar: (base_grammar: std::string, extensions: std::string) -> std::string = {
+        // Parse and merge grammar extensions
+        return base_grammar + "\n// Extended with: " + extensions
+    }
+    
+    // Apply orbit transformations
+    apply_orbit: (code: std::string) -> std::string = {
+        // Transform code using orbit patterns
+        return code; // Placeholder
+    }
+};
+
+// Main H2 optimization interface
+h2_optimization_engine: type = {
+    optimizer: h2_optimizer;
+    specializer: truffle_specializer;
+    dispatcher: julia_dispatcher;
+    extender: orbit_extender;
+    
+    // Comprehensive optimization pipeline
+    optimize_comprehensive: (code: std::string) -> std::string = {
+        // Apply all optimization techniques
+        result := code;
+        
+        // H2 functional optimizations
+        result = optimizer.optimize(result);
+        
+        // Truffle specialization
+        result = specializer.specialize_metaclass(result);
+        
+        // Julia dispatch
+        // (Would integrate with dispatcher)
+        
+        // Orbit extensions
+        result = extender.apply_orbit(result);
+        
+        return result
+    }
+};
+
+main: () -> int = {
+    engine: h2_optimization_engine = ();
+    
+    // Example H2 code to optimize
+    h2_code := R"(
+// Haskell-style pure functions
+pure_map: (list: std::vector<int>, fn: (int)->int) -> std::vector<int> = {
+    result: std::vector<int> = ();
+    for (item : list) {
+        result.push_back(fn(item))
+    }
+    return result
+}
+
+// Usage
+data := std::vector<int>{1, 2, 3, 4, 5};
+doubled := pure_map(data, [](x: int) { return x * 2; });
+)";
+    
+    optimized := engine.optimize_comprehensive(h2_code);
+    std::cout << "Optimized code:\n" << optimized << std::endl;
+    
+    return 0
+}
+
+}</content>
+<parameter name="filePath">/Users/jim/work/ororoboros-couchduck/stage4/h2_optimizer.cpp2

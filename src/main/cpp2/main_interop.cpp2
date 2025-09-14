@@ -1,0 +1,6 @@
+import stage2.test_kotlin_interop;
+
+main : () -> i32 = {
+    test_interop();
+    return 0;
+}

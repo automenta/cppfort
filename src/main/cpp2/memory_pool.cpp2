@@ -1,0 +1,71 @@
+#include "tensor_types.h2"
+#include <memory>
+#include <vector>
+#include <utility>
+#include <cstdint>
+
+// Memory pool for efficient tensor allocation
+type TensorMemoryPool = struct {
+    std::vector<std::unique_ptr<float[]>> pools;
+    std::vector<size_t> pool_sizes;
+    size_t current_pool = 0;
+    size_t current_offset = 0;
+    size_t default_pool_size = 1024 * 1024;  // 1MB pools
+    
+    init: (inout this) -> void = {
+        allocate_new_pool();
+    }
+    
+    // Allocate tensor data from pool
+    allocate_tensor: (inout this, size_t rows, size_t cols) -> Tensor2D = {
+        size_t required_size = rows * cols * sizeof(float);
+        
+        // Check if current pool has enough space
+        if (current_pool >= pools.size() || 
+            current_offset + required_size > pool_sizes[current_pool]) {
+            allocate_new_pool();
+        }
+        
+        // Get memory from current pool
+        float* data_ptr = pools[current_pool].get() + current_offset;
+        current_offset += required_size;
+        
+        // Create Eigen::Map to wrap the memory
+        return Eigen::Map<Tensor2D>(data_ptr, rows, cols);
+    }
+    
+    // Reset pool for reuse (don't deallocate)
+    reset: (inout this) -> void = {
+        current_pool = 0;
+        current_offset = 0;
+    }
+    
+    // Get memory usage statistics
+    get_memory_stats: () -> std::pair<size_t, size_t> = {
+        size_t total_allocated = 0;
+        size_t total_used = 0;
+        
+        for (size_t i = 0; i < pools.size(); ++i) {
+            total_allocated += pool_sizes[i];
+            if (i < current_pool) {
+                total_used += pool_sizes[i];
+            } else if (i == current_pool) {
+                total_used += current_offset * sizeof(float);
+            }
+        }
+        
+        return {total_used, total_allocated};
+    }
+    
+private:
+    allocate_new_pool: (inout this) -> void = {
+        size_t num_floats = default_pool_size / sizeof(float);
+        pools.push_back(std::make_unique<float[]>(num_floats));
+        pool_sizes.push_back(default_pool_size);
+        current_pool = pools.size() - 1;
+        current_offset = 0;
+    }
+};
+
+// Global memory pool instance
+static TensorMemoryPool tensor_memory_pool;

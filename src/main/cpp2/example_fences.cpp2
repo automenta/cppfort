@@ -1,0 +1,29 @@
+// example_fences.cpp2 - small demo containing fenced modal windows
+
+// Some cpp2 host code
+main: () = {
+    println("before fences")
+
+```julia
+function sumvec(v)
+    s = 0
+    for x in v
+        s += x
+    end
+    return s
+end
+```
+
+```prolog
+parent(bob, alice).
+parent(alice, carol).
+ancestor(X, Y) :- parent(X, Y).
+ancestor(X, Y) :- parent(X, Z), ancestor(Z, Y).
+```
+
+```sql
+SELECT id, latency FROM orbits WHERE latency < 100;
+```
+
+    println("after fences")
+}

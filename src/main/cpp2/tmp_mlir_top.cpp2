@@ -1,0 +1,145 @@
+export module mlir_lowering;
+
+export import std;
+
+// Unified MLIR Lowering Module - Consolidated from stage4 sources
+// Combines MLIR-related files: mlir_lowering/example_fences.cpp2, endgame/mlir_simple_fixed.cpp2,
+// endgame/mlir_ouroboros_filewatcher.cpp2, endgame/mlir_ouroboros_simple.cpp2.
+// Focus on Cpp2 parts; Python concepts translated to Cpp2 equivalents where possible.
+// All code normalized to pure Cpp2 syntax with orbit metaclasses integration.
+
+// ============================================================================
+// MLIR FENCES EXAMPLE (from mlir_lowering/example_fences.cpp2)
+// ============================================================================
+
+// Example fences for MLIR code generation
+export type MlirFence : type = {
+    fence_type : string;
+    content : string;
+    metadata : map<string, string>
+};
+
+// Process MLIR fences
+export function process_mlir_fences : (source : string) -> vector<MlirFence> = {
+    fences : vector<MlirFence> = {};
+
+    // Simplified fence extraction (full regex in future)
+    // Placeholder: parse fences from source
+    // For demo, return sample fences
+    fences.push_back({
+        .fence_type = "mlir_module",
+        .content = "module {\n  func.func @example() {\n    return\n  }\n}",
+        .metadata = {{"dialect", "core"}}
+    });
+
+    fences.push_back({
+        .fence_type = "mlir_func",
+        .content = "func.func @test_func() {\n  return\n}",
+        .metadata = {{"lowering", "enabled"}}
+    });
+
+    return fences;
+};
+
+// Lower fences to MLIR IR
+export function lower_fences : (fences : vector<MlirFence>) -> string = {
+    output : string = "// MLIR Lowering from fences\n";
+
+    for fence : fences {
+        output += "// Fence: " + fence.fence_type + "\n";
+        output += fence.content + "\n";
+    }
+
+    return output;
+};
+
+// ============================================================================
+// SIMPLE FIXED MLIR (from endgame/mlir_simple_fixed.cpp2)
+// ============================================================================
+
+// Simple MLIR generation
+export function generate_simple_mlir : (input : string) -> string = {
+    // Simple transformation
+    return R"(
+module {
+  func.func @simple_main() -> i32 {
+    %0 = arith.constant 42 : i32
+    return %0 : i32
+  }
+}
+    )";
+};
+
+// ============================================================================
+// OUROBOROS FILE WATCHER MLIR (from endgame/mlir_ouroboros_filewatcher.cpp2)
+// ============================================================================
+
+// Densified file watcher metaclass
+export type mlir_file_watcher : @metaclass type = {
+    compiler.require($T.has_watch_path(), "Must have watch path")
+};
+
+// Git repository slurper metaclass
+export type git_repo_slurper : @metaclass type = {
+    compiler.require($T.has_git_dir(), "Must have .git directory")
+};
+
+// Frozen cppfront variant storage
+export type cppfront_variant_storage : @metaclass type = {
+    compiler.require($T.supports_content_addressing(), "Must support content addressing")
+};
+
+// CouchDB hierarchical ID attachment list
+export type CouchDBAttachment : @value type = {
+    id : u64;              // Hierarchical document ID
+};
+
+// WAL entry for CouchDB attachment
+export type LSMTWALEntry : @value type = {
+    sequence : u64;
+    operation : string;
+    timestamp : u64;
+    data_hash : u64;
+};
+
+// Full reactor control with type staircase DSL
+export type reactor_control_dsl : @metaclass type = {
+    compiler.require($T.supports_reactor_pattern(), "Must support reactor pattern");
+
+    process_staircase : <T>(input : T) -> auto = {
+        if constexpr (is_same_v<T, CouchDBAttachment>) {
+            return process_couchdb_attachment(input)
+        } else if constexpr (is_same_v<T, GitObject>) {
+            return process_git_object(input)
+        }
+    }
+};
+
+// CouchDB ISAM KV store with LSMT WAL
+export type couchdb_isam_store : @metaclass type = {
+    compiler.require($T.supports_mmap(), "Must support memory-mapped I/O");
+
+    // Generate MLIR operations for CouchDB ISAM
+    compiler.generate_mlir("couchdb.isam_insert", $T);
+    compiler.generate_mlir("couchdb.wal_append", $T);
+
+    // Hierarchical ISAM insert
+    insert_attachment : (inout this, attachment : CouchDBAttachment) -> bool = {
+        compiler.generate_mlir("isam.insert", this, attachment);
+        return true;
+    }
+};
+
+// Complete MLIR Ouroboros file watcher implementation
+export type MLIROuroborosFileWatcher : @mlir_file_watcher @git_repo_slurper @cppfront_variant_storage @couchdb_isam_store @reactor_control_dsl @value type = {
+private:
+    // Watch path and git directory
+    watch_path : path = current_path();
+    git_dir : path = watch_path / ".git";
+
+    // Densified storage for variants
+    variant_storage : unordered_map<string, vector<u8>> = {};
+
+    // CouchDB hierarchical attachment storage
+    couchdb_attachments : unordered_map<u64, CouchDBAttachment> = {};
+*** End Patch

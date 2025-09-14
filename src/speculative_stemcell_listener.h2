@@ -1,0 +1,556 @@
+//===- speculative_stemcell_listener.h2 - Protocol Stack Continuation ===//
+//
+// Stage3 orbit-based speculative stemcell listener for protocol stack
+// HTTPS -> TLS -> HTTP -> JSON Schema -> WAM -> Port Sharing -> Combinators
+//
+//===----------------------------------------------------------------------===//
+
+#include <vector>
+#include <string>
+#include <unordered_map>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <iostream>
+#include <cstdint>
+#include <coroutine>
+#include "cas_ipfs.h2"
+#include <type_traits>
+#include <concepts>
+#include <map>
+
+namespace stage3 {
+
+//-----------------------------------------------------------------------
+// Orbit-Based Protocol Detection using 64-bit masks
+//-----------------------------------------------------------------------
+enum class ProtocolOrbit: u64 {
+    HTTPS_HANDSHAKE  = 0x1601030300000000ULL,  // TLS 1.3 ClientHello signature
+    TLS_APPLICATION  = 0x1703030000000000ULL,  // TLS Application Data
+    HTTP_GET         = 0x474554202F000000ULL,  // "GET /" signature  
+    HTTP_POST        = 0x504F535420000000ULL,  // "POST " signature
+    JSON_CONTENT     = 0x7B226E616D65223AULL,  // '{"name":' signature
+    OPENAPI3_SCHEMA  = 0x6F70656E6170693AULL,  // 'openapi:' signature
+    SOCKS5_INIT      = 0x0501000000000000ULL,  // SOCKS5 version + methods
+    SSH_HANDSHAKE    = 0x5353482D322E3000ULL,  // "SSH-2.0" signature
+};
+
+//-----------------------------------------------------------------------  
+// Speculative Stemcell Listener - Core Continuation Pattern
+//-----------------------------------------------------------------------
+class SpeculativeStemcellListener {
+private:
+    // Orbit detection acceleration
+    u64 protocol_orbit_cache[256] = {};  // SIMD-aligned cache
+    
+    // Continuation state for speculative processing
+    struct ContinuationState {
+        ProtocolOrbit detected_protocol;
+        std::vector<u8> buffer_fragment;
+        size_t processing_offset = 0;
+        bool speculative_mode = false;
+        std::string evidence_schema;
+        enum class FSMState { IDLE, TLS_HANDSHAKE, HTTP_PARSE, JSON_VALIDATE, OPENAPI_TOKENIZE, DISTRIBUTE, COMPLETE };
+        FSMState current_state = FSMState::IDLE;
+        std::coroutine_handle<> metaclass_coroutine;  // Handle for metaclass coroutine
+    };
+    
+    // Keywise FSM for player-piano like event-driven transitions
+    // Events "punch" keys to trigger state transitions and coroutines
+    struct KeywiseFSM {
+        using EventKey = std::string;  // e.g., "ORBIT_HTTPS", "SCHEMA_VALID"
+        using TransitionAction = std::function<void(ContinuationState&)>;
+        
+        std::unordered_map<EventKey, TransitionAction> key_transitions;
+        std::unordered_map<EventKey, FSMState> key_to_state;
+        
+        void punch_key(const EventKey& key, ContinuationState& state) {
+            if (auto it = key_transitions.find(key); it != key_transitions.end()) {
+                it->second(state);  // Trigger action (e.g., schedule coroutine)
+            }
+            if (auto st_it = key_to_state.find(key); st_it != key_to_state.end()) {
+                state.current_state = st_it->second;
+            }
+        }
+        
+        void register_transition(const EventKey& key, FSMState next_state, TransitionAction action) {
+            key_to_state[key] = next_state;
+            key_transitions[key] = action;
+        }
+    };
+    
+    KeywiseFSM fsm_engine;
+    std::unordered_map<int, ContinuationState> active_continuations;
+    
+    // WAM listener for optimal speculative processing
+    struct WAMListener {
+        std::function<void(std::string_view)> json_schema_validator;
+        std::function<bool(std::string_view)> openapi3_matcher;  
+        std::function<void(std::vector<u8>)> speculative_tokenizer;
+    };
+    
+    WAMListener wam_engine;
+    
+public:
+    // Stage 1: HTTPS -> TLS -> Re-enter Reactor
+    auto process_https_tls_reentry: (inout this, socket_fd: int,
+                                    initial_buffer: std::vector<u8>) -> bool = {
+        
+        // Detect protocol using orbit masks (O(1) vs traditional parsing)
+        protocol_orbit := compute_orbit_mask(initial_buffer.data(), 8);
+        
+        if (protocol_orbit & ProtocolOrbit::HTTPS_HANDSHAKE) == ProtocolOrbit::HTTPS_HANDSHAKE {
+            std::cout << "🔒 HTTPS handshake detected via orbit " << std::hex << protocol_orbit << std::endl;
+            
+            // Continuation: TLS processing -> re-enter reactor for HTTP
+            continuation_state: ContinuationState = {};
+            continuation_state.detected_protocol = ProtocolOrbit::HTTPS_HANDSHAKE;
+            continuation_state.buffer_fragment = initial_buffer;
+            continuation_state.speculative_mode = true;
+            continuation_state.current_state = ContinuationState::FSMState::IDLE;
+            
+            active_continuations[socket_fd] = continuation_state;
+            
+            // Punch FSM key for metaclass coroutine scheduling
+            fsm_engine.punch_key("ORBIT_HTTPS", active_continuations[socket_fd]);
+            
+            // Re-enter reactor after TLS unwrapping
+            return schedule_tls_unwrap_continuation(socket_fd);
+        }
+        
+        return false;
+    }
+    
+    // Stage 2: HTTP -> Headers -> Anchor("application/json")
+    auto process_http_json_anchor: (inout this, socket_fd: int,
+                                   http_buffer: std::vector<u8>) -> bool = {
+        
+        // Fast orbit-based HTTP method detection
+        method_orbit := compute_orbit_mask(http_buffer.data(), 8);
+        
+        if (method_orbit & ProtocolOrbit::HTTP_POST) == ProtocolOrbit::HTTP_POST {
+            // Search for Content-Type: application/json anchor
+            content_type_pos := find_header_anchor(http_buffer, "Content-Type: application/json");
+            
+            if content_type_pos != std::string::npos {
+                std::cout << "⚓ JSON anchor detected at offset " << content_type_pos << std::endl;
+                
+                // Update continuation for JSON body processing
+                active_continuations[socket_fd].detected_protocol = ProtocolOrbit::JSON_CONTENT;
+                active_continuations[socket_fd].current_state = ContinuationState::FSMState::HTTP_PARSE;
+                
+                // Punch FSM key for HTTP metaclass
+                fsm_engine.punch_key("HTTP_JSON", active_continuations[socket_fd]);
+                
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    // Stage 3: Body Processing [chunked, compression, 101 continuation]
+    auto process_body_with_evidence: (inout this, socket_fd: int,
+                                     body_buffer: std::vector<u8>) -> std::optional<std::string> = {
+        
+        // Handle chunked encoding, compression, HTTP 101 switching protocols
+        processed_body := handle_transfer_encodings(body_buffer);
+        
+        if processed_body.empty() {
+            return std::nullopt;
+        }
+        
+        // Evidence-based JSON schema validation
+        json_orbit := compute_orbit_mask(processed_body.data(), 16);
+        
+        if (json_orbit & ProtocolOrbit::JSON_CONTENT) == ProtocolOrbit::JSON_CONTENT {
+            evidence_score := validate_json_evidence(processed_body);
+            
+            std::cout << "📊 JSON evidence score: " << evidence_score << std::endl;
+            
+            if evidence_score > 0.95 {  // 95%+ confidence
+                schema := extract_json_schema(processed_body);
+                
+                // Integrate cas_ipfs for schema distribution
+                std::string cid;
+                if (cas_ipfs::store(schema, cid)) {
+                    std::cout << "🌐 Stored schema to IPFS: " << cid << std::endl;
+                    active_continuations[socket_fd].evidence_schema = schema;
+                    active_continuations[socket_fd].current_state = ContinuationState::FSMState::JSON_VALIDATE;
+                    
+                    // Punch FSM key for validation and metaclass
+                    fsm_engine.punch_key("SCHEMA_VALID", active_continuations[socket_fd]);
+                    
+                    // Schedule metaclass coroutine for schema processing
+                    auto schema_coro = create_metaclass_coroutine(active_continuations[socket_fd], [](ContinuationState& st) {
+                        std::cout << "📝 Metaclass: Processing schema with validation and IPFS integration\n";
+                        // Enhanced schema processing: validate, fetch references if needed, store
+                        if (!st.evidence_schema.empty()) {
+                            std::string ref_schema;
+                            if (cas_ipfs::fetch("QmSchemaRef", ref_schema)) {
+                                std::cout << "📥 Fetched reference schema from IPFS for validation\n";
+                                // Validate st.evidence_schema against ref_schema (stub)
+                            }
+                            // Store processed schema
+                            std::string cid;
+                            cas_ipfs::store(st.evidence_schema, cid);
+                        }
+                    });
+                    active_continuations[socket_fd].metaclass_coroutine = schema_coro;
+                } else {
+                    std::cout << "❌ Failed to store schema to IPFS" << std::endl;
+                }
+                
+                return schema;
+            }
+        }
+        
+        return std::nullopt;
+    }
+    
+    // Stage 4: OpenAPI 3 100% Matching Sampling -> Schema Tokenization
+    auto process_openapi3_schema_tokenization: (inout this, json_schema: std::string, socket_fd: int) -> bool = {
+        
+        // OpenAPI 3.0 signature detection via orbit
+        openapi_orbit := compute_orbit_mask(json_schema.c_str(), 32);
+        
+        if (openapi_orbit & ProtocolOrbit::OPENAPI3_SCHEMA) == ProtocolOrbit::OPENAPI3_SCHEMA {
+            std::cout << "🔧 OpenAPI 3.0 schema detected" << std::endl;
+            
+            // Integrate cas_ipfs fetch for reference schema distribution/validation
+            std::string ref_schema;
+            if (cas_ipfs::fetch("QmDummyOpenAPI3Ref", ref_schema)) {
+                std::cout << "📥 Fetched reference OpenAPI schema from IPFS" << std::endl;
+                // Optionally validate json_schema against ref_schema
+            }
+            
+            // 100% matching sampling - validate complete schema compliance
+            sampling_result := perform_100_percent_schema_sampling(json_schema);
+            
+            if sampling_result.compliance_score == 1.0 {
+                // Schema tokenization for optimal speculative processing
+                tokenized_schema := tokenize_schema_for_wam(json_schema);
+                
+                // Feed to WAM listener
+                wam_engine.speculative_tokenizer(tokenized_schema);
+                
+                // Punch FSM for OpenAPI metaclass after tokenization
+                if (auto it = active_continuations.find(socket_fd); it != active_continuations.end()) {
+                    fsm_engine.punch_key("OPENAPI_TOKENIZED", it->second);
+                    if (it->second.metaclass_coroutine) {
+                        it->second.metaclass_coroutine.resume();
+                    }
+                }
+                
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    // Stage 5: WAM Listener -> Port Sharing -> Combinator Pattern
+    auto setup_wam_port_sharing_combinators: (inout this) -> void = {
+        
+        // WAM listener configuration for optimal speculative processing
+        wam_engine.json_schema_validator = [](std::string_view schema) {
+            // Real-time schema validation via orbit matching
+            std::cout << "🧠 WAM validating schema: " << schema.substr(0, 50) << "..." << std::endl;
+        };
+        
+        wam_engine.openapi3_matcher = [](std::string_view content) -> bool {
+            orbit := compute_orbit_mask(content.data(), content.size());
+            return (orbit & ProtocolOrbit::OPENAPI3_SCHEMA) == ProtocolOrbit::OPENAPI3_SCHEMA;
+        };
+        
+        // Initialize keywise FSM for metaclass coroutines (player piano transitions)
+        update_fsm_transitions_for_metaclasses();
+        fsm_engine.register_transition("HTTP_JSON", ContinuationState::FSMState::HTTP_PARSE,
+            [](ContinuationState& s) {
+                std::cout << "🎹 FSM: Punching HTTP_JSON key - scheduling HTTP metaclass\n";
+                s.metaclass_coroutine = std::coroutine_handle<>::noop();
+            });
+        fsm_engine.register_transition("SCHEMA_VALID", ContinuationState::FSMState::OPENAPI_TOKENIZE,
+            [](ContinuationState& s) {
+                std::cout << "🎹 FSM: Punching SCHEMA_VALID key - tokenizing with metaclass\n";
+                s.metaclass_coroutine = std::coroutine_handle<>::noop();
+            });
+        fsm_engine.register_transition("DISTRIBUTE", ContinuationState::FSMState::DISTRIBUTE,
+            [](ContinuationState& s) {
+                std::cout << "🎹 FSM: Punching DISTRIBUTE key - IPFS metaclass distribution\n";
+                s.metaclass_coroutine = std::coroutine_handle<>::noop();
+            });
+        fsm_engine.register_transition("OPENAPI_TOKENIZED", ContinuationState::FSMState::COMPLETE,
+            [](ContinuationState& s) {
+                std::cout << "🎹 FSM: OPENAPI tokenized - completing metaclass flow\n";
+                s.metaclass_coroutine = std::coroutine_handle<>::noop();
+            });
+
+        fsm_engine.register_transition("SCHEMA_PROCESS", ContinuationState::FSMState::JSON_VALIDATE,
+            [](ContinuationState& s) {
+                std::cout << "🎹 FSM: Punching SCHEMA_PROCESS key - processing schema with metaclass\n";
+                s.metaclass_coroutine = std::coroutine_handle<>::noop();
+            });
+        
+        // Port sharing combinators: SOCKS5|TLS|SSH|...
+        setup_combinator_listeners();
+    }
+    
+    // Speculative Stemcell Listener Continuation Pattern
+    auto run_speculative_stemcell_listener: (inout this, port: int) -> void = {
+        
+        std::cout << "🌱 Starting speculative stemcell listener on port " << port << std::endl;
+        std::cout << "   Protocol detection via 64-bit orbit masks" << std::endl;
+        std::cout << "   Continuation pattern: HTTPS->TLS->HTTP->JSON->OpenAPI->WAM" << std::endl;
+        std::cout << "   Keywise FSM driving metaclass coroutines" << std::endl;
+        
+        setup_wam_port_sharing_combinators();
+        
+        // Main reactor loop with speculative continuation and FSM dispatch
+        while true {
+            // Accept connection
+            client_fd := accept_connection(port);
+            
+            if client_fd > 0 {
+                // Initial buffer read for orbit detection
+                initial_buffer := read_initial_buffer(client_fd, 1024);
+                
+                // Stage 1: HTTPS/TLS detection and continuation
+                if process_https_tls_reentry(client_fd, initial_buffer) {
+                    // Dispatch metaclass coroutine if scheduled
+                    if (auto it = active_continuations.find(client_fd); it != active_continuations.end() && it->second.metaclass_coroutine) {
+                        it->second.metaclass_coroutine.resume();
+                    }
+                    continue; // Continuation scheduled
+                }
+                
+                // Stage 2: Direct HTTP processing
+                if process_http_json_anchor(client_fd, initial_buffer) {
+                    // Stage 3: Body processing with evidence
+                    body_buffer := read_remaining_body(client_fd);
+                    schema_opt := process_body_with_evidence(client_fd, body_buffer);
+                    
+                    if schema_opt.has_value() {
+                        // Stage 4: OpenAPI 3 schema tokenization
+                        process_openapi3_schema_tokenization(schema_opt.value(), client_fd);
+                        
+                        // FSM distribute punch after processing
+                        if (auto it = active_continuations.find(client_fd); it != active_continuations.end()) {
+                            fsm_engine.punch_key("DISTRIBUTE", it->second);
+                            if (it->second.metaclass_coroutine) {
+                                it->second.metaclass_coroutine.resume();
+                            }
+                        }
+                    }
+                }
+                
+                close_connection(client_fd);
+            }
+            
+            // Additional dispatch logic: Coroutine dispatcher for metaclass/FSM
+            for (auto it = active_continuations.begin(); it != active_continuations.end(); ) {
+                auto& [fd, state] = *it;
+                if (state.metaclass_coroutine) {
+                    if (state.metaclass_coroutine.done()) {
+                        state.metaclass_coroutine.destroy();
+                        // Cleanup continuation if complete
+                        if (state.current_state == ContinuationState::FSMState::COMPLETE) {
+                            it = active_continuations.erase(it);
+                            continue;
+                        }
+                    } else {
+                        state.metaclass_coroutine.resume();
+                    }
+                }
+                ++it;
+            }
+        }
+    }
+
+private:
+    // Orbit computation using SIMD acceleration
+    auto compute_orbit_mask: (data: u8 const*, length: size_t) -> u64 = {
+        // Fast 64-bit orbit signature computation
+        orbit: u64 = 0;
+        
+        for i := 0; i < std::min(length, 8uz); i++ {
+            orbit |= (static_cast<u64>(data[i]) << (i * 8));
+        }
+        
+        return orbit;
+    }
+    
+    // Transfer encoding handlers
+    auto handle_transfer_encodings: (buffer: std::vector<u8>) -> std::vector<u8> = {
+        // Handle chunked, gzip, deflate, HTTP 101 switching protocols
+        // Basic chunked encoding decoder (assume no compression for now)
+        std::vector<u8> decoded;
+        std::istringstream iss(std::string(buffer.begin(), buffer.end()));
+        std::string line;
+        
+        while (std::getline(iss, line)) {
+            if (line.empty()) continue; // Skip empty lines
+            
+            // Parse hex chunk size
+            size_t chunk_size;
+            try {
+                chunk_size = std::stoul(line, nullptr, 16);
+            } catch (...) {
+                break; // Invalid chunk, end decoding
+            }
+            
+            if (chunk_size == 0) break; // End of chunks
+            
+            // Read chunk data
+            std::string chunk_data(chunk_size, '\0');
+            iss.read(&chunk_data[0], chunk_size);
+            decoded.insert(decoded.end(), chunk_data.begin(), chunk_data.begin() + chunk_size);
+            
+            // Skip CRLF
+            iss.ignore(2);
+        }
+        
+        // TODO: Add gzip/deflate support using zlib if needed
+        // For HTTP 101, handle protocol switch in caller
+        return decoded;
+    }
+    
+    // Evidence-based validation
+    auto validate_json_evidence: (data: std::vector<u8>) -> double = {
+        // JSON structure evidence scoring
+        brace_count := 0;
+        quote_count := 0;
+        
+        for byte : data do (byte) {
+            if byte == '{' || byte == '}' { brace_count++; }
+            if byte == '"' { quote_count++; }
+        }
+        
+        // Simple heuristic scoring
+        if brace_count > 0 && quote_count > 2 {
+            return 0.98; // High confidence JSON
+        }
+        
+        return 0.1;
+    }
+    
+    // Schema extraction and tokenization
+    auto extract_json_schema: (data: std::vector<u8>) -> std::string = {
+        return std::string(data.begin(), data.end());
+    }
+    
+    auto tokenize_schema_for_wam: (schema: std::string) -> std::vector<u8> = {
+        // Convert schema to WAM-optimized token stream
+        return std::vector<u8>(schema.begin(), schema.end());
+    }
+    
+    // Combinator setup for protocol multiplexing
+    auto setup_combinator_listeners: (inout this) -> void = {
+        std::cout << "🔗 Setting up combinators: SOCKS5|TLS|SSH|HTTP|WebSocket" << std::endl;
+        
+        // SOCKS5 combinator
+        register_orbit_combinator(ProtocolOrbit::SOCKS5_INIT, [](std::vector<u8> data) {
+            std::cout << "🧦 SOCKS5 connection detected" << std::endl;
+        });
+        
+        // SSH combinator  
+        register_orbit_combinator(ProtocolOrbit::SSH_HANDSHAKE, [](std::vector<u8> data) {
+            std::cout << "🔑 SSH connection detected" << std::endl;
+        });
+    }
+    
+    auto register_orbit_combinator: (orbit: ProtocolOrbit,
+                                    handler: std::function<void(std::vector<u8>)>) -> void = {
+        // Register protocol handler for orbit-based detection
+        // Implementation details...
+    }
+
+    // Metaclass coroutine support
+    struct MetaclassCoroutine {
+        struct promise_type {
+            MetaclassCoroutine get_return_object() { return {}; }
+            std::suspend_never initial_suspend() { return {}; }
+            std::suspend_never final_suspend() noexcept { return {}; }
+            void return_void() {}
+            void unhandled_exception() {}
+        };
+    };
+
+    template<typename Func>
+    auto create_metaclass_coroutine: (inout this, state: ContinuationState&, func: Func) -> std::coroutine_handle<MetaclassCoroutine::promise_type> = []() -> MetaclassCoroutine {
+        // Basic coroutine body - execute func on state
+        func(state);
+        co_return;
+    }();
+
+    // Update FSM transitions to use create_metaclass_coroutine
+    auto update_fsm_transitions_for_metaclasses: (inout this) -> void = {
+        // Re-register with coroutine scheduling
+        fsm_engine.register_transition("ORBIT_HTTPS", ContinuationState::FSMState::TLS_HANDSHAKE,
+            [this](ContinuationState& s) {
+                std::cout << "🎹 FSM: Punching ORBIT_HTTPS key - scheduling TLS metaclass coroutine\n";
+                auto coro = create_metaclass_coroutine(s, [](ContinuationState& st) {
+                    std::cout << "🔒 Metaclass: Processing TLS handshake\n";
+                    // TLS-specific metaclass logic (e.g., unwrap, validate certs)
+                });
+                s.metaclass_coroutine = coro;
+            });
+        fsm_engine.register_transition("HTTP_JSON", ContinuationState::FSMState::HTTP_PARSE,
+            [this](ContinuationState& s) {
+                std::cout << "🎹 FSM: Punching HTTP_JSON key - scheduling HTTP metaclass\n";
+                auto coro = create_metaclass_coroutine(s, [](ContinuationState& st) {
+                    std::cout << "🌐 Metaclass: Parsing HTTP JSON body\n";
+                    // HTTP-specific: header validation, body extraction
+                });
+                s.metaclass_coroutine = coro;
+            });
+        fsm_engine.register_transition("SCHEMA_VALID", ContinuationState::FSMState::JSON_VALIDATE,
+            [this](ContinuationState& s) {
+                std::cout << "🎹 FSM: Punching SCHEMA_VALID key - tokenizing with metaclass\n";
+                auto coro = create_metaclass_coroutine(s, [](ContinuationState& st) {
+                    std::cout << "📋 Metaclass: Validating schema evidence\n";
+                    // Schema validation logic
+                    if (!st.evidence_schema.empty()) {
+                        // Perform deeper validation
+                    }
+                });
+                s.metaclass_coroutine = coro;
+            });
+        fsm_engine.register_transition("DISTRIBUTE", ContinuationState::FSMState::DISTRIBUTE,
+            [this](ContinuationState& s) {
+                std::cout << "🎹 FSM: Punching DISTRIBUTE key - IPFS metaclass distribution\n";
+                auto coro = create_metaclass_coroutine(s, [](ContinuationState& st) {
+                    std::cout << "🌐 Metaclass: Distributing via IPFS\n";
+                    // IPFS store/fetch integration
+                });
+                s.metaclass_coroutine = coro;
+            });
+        fsm_engine.register_transition("OPENAPI_TOKENIZED", ContinuationState::FSMState::COMPLETE,
+            [this](ContinuationState& s) {
+                std::cout << "🎹 FSM: OPENAPI tokenized - completing metaclass flow\n";
+                auto coro = create_metaclass_coroutine(s, [](ContinuationState& st) {
+                    std::cout << "✅ Metaclass: OpenAPI processing complete\n";
+                    // Finalization logic
+                });
+                s.metaclass_coroutine = coro;
+            });
+        fsm_engine.register_transition("SCHEMA_PROCESS", ContinuationState::FSMState::JSON_VALIDATE,
+            [this](ContinuationState& s) {
+                std::cout << "🎹 FSM: Punching SCHEMA_PROCESS key - processing schema with metaclass\n";
+                auto coro = create_metaclass_coroutine(s, [](ContinuationState& st) {
+                    std::cout << "🔄 Metaclass: Processing schema coroutine\n";
+                    // Core schema processing
+                });
+                s.metaclass_coroutine = coro;
+            });
+    };
+};
+
+//-----------------------------------------------------------------------
+// Factory for creating speculative stemcell listeners
+//-----------------------------------------------------------------------
+auto create_speculative_stemcell_listener: () -> std::unique_ptr<SpeculativeStemcellListener> = {
+    return std::make_unique<SpeculativeStemcellListener>();
+}
+
+} // namespace stage3

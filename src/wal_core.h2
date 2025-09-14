@@ -1,0 +1,26 @@
+#pragma once
+
+// High-Performance Write-Ahead Logging (WAL) Header
+// Minimal, Lock-Free, Zero-Copy Design
+
+#include <cstdint>
+#include <type_traits>
+#include <concepts>
+
+namespace wal {
+    // Forward declarations and core type definitions
+    enum class OpCode : uint8_t;
+    
+    template<typename T>
+    concept Loggable = std::is_trivially_copyable_v<T> && 
+                       !std::is_pointer_v<T> && 
+                       !std::is_reference_v<T>;
+
+    // Key public interfaces
+    template<Loggable DataType, size_t BufferSize = 4096>
+    class TransactionManager;
+
+    // Utility function to check if a type can be logged
+    template<typename T>
+    inline constexpr bool is_loggable_v = Loggable<T>;
+}

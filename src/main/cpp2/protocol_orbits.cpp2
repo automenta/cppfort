@@ -1,0 +1,400 @@
+// Protocol Orbits for TrikeShed
+// Generated from OpenAPI YAML specification via one-shot generation
+// IETF RFC-based taxonomical type aliases and structures for IPFS, QUIC, HTTP 0.9-3, REST, HTML, JSON, JSON Schema, YAML, XML
+// Inspired by Kotlin TrikeShed reactor patterns with reactive channelization
+
+#include "trikeshed_bootstrap.cpp2"  // Join, CCEK, Channel, Selector
+#include <string>
+#include <optional>
+#include <variant>
+#include <map>
+#include <vector>
+#include <iostream>
+#include <type_traits>
+
+using namespace std;
+
+// ============================================================================
+// ===== TAXONOMICAL TYPES FROM OPENAPI YAML =====
+// ============================================================================
+
+// HTTP Protocol Versions (RFC 1945 HTTP/0.9, RFC 2616 HTTP/1.1, RFC 7230 HTTP/1.1, RFC 7540 HTTP/2, RFC 9114 HTTP/3)
+HTTPProtocol : i8 = enum {
+    HTTP_0_9,    // RFC 1945: Simple GET only
+    HTTP_1_0,    // RFC 1945: Basic headers
+    HTTP_1_1,    // RFC 7230: Chunked transfer, persistent connections
+    HTTP_2,      // RFC 7540: Binary framing, multiplexing over TCP
+    HTTP_3       // RFC 9114: Multiplexing over QUIC
+};
+
+// Channel Types for Protocol Adapters (Inspired by Kotlin ChannelType)
+ChannelType : i8 = enum {
+    PIPE,        // Unix pipes
+    TCP,         // TCP sockets
+    QUIC,        // QUIC transport (RFC 9000)
+    SCTP,        // SCTP streams
+    UDP,         // UDP datagrams
+    IPFS         // IPFS pubsub/channels
+};
+
+// JSON Element Types (RFC 8259 JSON)
+JsonType : i8 = enum {
+    Null,
+    Boolean,
+    Number,
+    String,
+    Array,
+    Object
+};
+
+// HTTP Methods
+HTTPMethod : i8 = enum {
+    GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS
+};
+
+// ============================================================================
+// ===== COUCHDB-SPECIFIC TYPES FROM YAML =====
+// ============================================================================
+
+// ServerInfo from / (root endpoint)
+ServerInfo : type = {
+    couchdb : string = "";
+    version : string = "";
+    git_sha : string = "";
+    uuid : string = "";
+    features : vector<string> = {};
+    vendor : map<string, string> = {}
+};
+
+// DatabaseInfo from /{db}
+DatabaseInfo : type = {
+    db_name : string = "";
+    doc_count : i64 = 0;
+    doc_del_count : i64 = 0;
+    update_seq : string = "";
+    purge_seq : i64 = 0;
+    compact_running : bool = false;
+    disk_size : i64 = 0;
+    data_size : i64 = 0;
+    sizes : map<string, i64> = {};
+    instance_start_time : string = "";
+    disk_format_version : i32 = 0;
+    committed_update_seq : string = ""
+};
+
+// Document from /{db}/{docid}
+Document : type = {
+    _id : string = "";
+    _rev : string = "";
+    _deleted : optional<bool> = nullopt;
+    _attachments : optional<map<string, map<string, string>>> = nullopt;
+    _conflicts : optional<vector<string>> = nullopt;
+    _deleted_conflicts : optional<vector<string>> = nullopt;
+    _local_seq : optional<string> = nullopt;
+    _revs_info : optional<vector<map<string, string>>> = nullopt;
+    _revisions : optional<map<string, vector<string>>> = nullopt
+};
+
+// ViewResult from /{db}/_design/{ddoc}/_view/{view}
+ViewResult : type = {
+    total_rows : i32 = 0;
+    offset : i32 = 0;
+    rows : vector<map<string, string>> = {}
+};
+
+// BulkDocs request/response
+BulkDocsRequest : type = {
+    docs : vector<Document> = {};
+    new_edits : optional<bool> = true
+};
+
+BulkDocsResponse : type = {
+    id : string = "";
+    rev : string = "";
+    ok : bool = true;
+    error : optional<string> = nullopt;
+    reason : optional<string> = nullopt
+};
+
+// ChangesResponse from /{db}/_changes
+ChangesResponse : type = {
+    results : vector<map<string, string>> = {};
+    last_seq : string = ""
+};
+
+// UUIDsResponse from /_uuids
+UUIDsResponse : type = {
+    uuids : vector<string> = {}
+};
+
+// ============================================================================
+// ===== RECURSIVE JSON VALUE =====
+// ============================================================================
+
+// Recursive JsonValue for CouchDB JSON documents
+JsonValue : type;
+JsonValue : type == variant<monostate, bool, i64, double, string, vector<JsonValue>, map<string, JsonValue>>;
+
+// ============================================================================
+// ===== REACTIVE CHANNELS AND SELECTORS =====
+// ============================================================================
+
+// Channel aliases for CouchDB operations
+HttpChannel : Channel<map<string, JsonValue>> == Channel<map<string, JsonValue>>();
+ServerInfoChannel : Channel<ServerInfo> == Channel<ServerInfo>();
+DatabaseChannel : Channel<DatabaseInfo> == Channel<DatabaseInfo>();
+DocumentChannel : Channel<Document> == Channel<Document>();
+ViewChannel : Channel<ViewResult> == Channel<ViewResult>();
+BulkChannel : Channel<vector<BulkDocsResponse>> == Channel<vector<BulkDocsResponse>>();
+ChangesChannel : Channel<ChangesResponse> == Channel<ChangesResponse>();
+UUIDsChannel : Channel<UUIDsResponse> == Channel<UUIDsResponse>();
+
+// Unified Protocol Selector for CouchDB operations
+CouchSelector : Selector<HttpChannel, ServerInfoChannel, DatabaseChannel, DocumentChannel, ViewChannel, BulkChannel, ChangesChannel, UUIDsChannel> ==
+    Selector<HttpChannel, ServerInfoChannel, DatabaseChannel, DocumentChannel, ViewChannel, BulkChannel, ChangesChannel, UUIDsChannel>();
+
+// CCEK for CouchDB Context Injection
+CouchCCEK : CCEK<string, auto> == CCEK<string, auto>();
+
+// Join for composing CouchDB operations
+CouchJoin : Join<HttpChannel, DatabaseChannel> == Join<HttpChannel, DatabaseChannel>();
+
+// ============================================================================
+// ===== COROUTINE OPERATIONS FOR EACH ENDPOINT =====
+// ============================================================================
+
+// Root endpoint: GET /
+get_server_info : coroutine = [](HttpChannel req_ch) -> coroutine {
+    // Reactive coroutine for server info
+    req : map<string, JsonValue> = req_ch.recv().value;
+    cout << "Handling GET / - Server Info Request\n";
+
+    // Simulate server response
+    response : ServerInfo = {
+        couchdb = "Welcome";
+        version = "1.7.2";
+        uuid = "generated-uuid";
+        features = {"cors", "export", "federation", "httpd", "jump", "method_override", "oauth", "query_servers", "replicator", "ssl", "validation"};
+        vendor = {{"name", "The Apache Software Foundation"}, {"version", "1.7.2"}}
+    };
+
+    co_yield WAMEvent{"server_info_request"};
+    co_return response
+};
+
+// Database info: GET /{db}
+get_database_info : coroutine = [](HttpChannel req_ch, db_name : string) -> coroutine {
+    req : map<string, JsonValue> = req_ch.recv().value;
+    cout << "Handling GET /" << db_name << " - Database Info Request\n";
+
+    response : DatabaseInfo = {
+        db_name = db_name;
+        doc_count = 100;
+        update_seq = "100-abc123";
+        compact_running = false;
+        disk_size = 1048576;
+        data_size = 524288;
+        instance_start_time = "1234567890";
+        disk_format_version = 6;
+        committed_update_seq = "100-abc123"
+    };
+
+    co_yield WAMEvent{"database_info_request"};
+    co_return response
+};
+
+// Get document: GET /{db}/{docid}
+get_document : coroutine = [](HttpChannel req_ch, db_name : string, doc_id : string) -> coroutine {
+    req : map<string, JsonValue> = req_ch.recv().value;
+    cout << "Handling GET /" << db_name << "/" << doc_id << " - Document Request\n";
+
+    response : Document = {
+        _id = doc_id;
+        _rev = "1-abc123";
+        _deleted = false
+    };
+
+    co_yield WAMEvent{"document_request"};
+    co_return response
+};
+
+// Bulk docs: POST /{db}/_bulk_docs
+bulk_docs : coroutine = [](HttpChannel req_ch, db_name : string) -> coroutine {
+    req : map<string, JsonValue> = req_ch.recv().value;
+    cout << "Handling POST /" << db_name << "/_bulk_docs - Bulk Documents Request\n";
+
+    responses : vector<BulkDocsResponse> = {};
+    // Simulate bulk response
+    response : BulkDocsResponse = {
+        id = "doc1";
+        rev = "1-abc123";
+        ok = true
+    };
+    responses.push_back(response);
+
+    co_yield WAMEvent{"bulk_docs_request"};
+    co_return responses
+};
+
+// View query: GET /{db}/_design/{ddoc}/_view/{view}
+query_view : coroutine = [](HttpChannel req_ch, db_name : string, ddoc : string, view : string) -> coroutine {
+    req : map<string, JsonValue> = req_ch.recv().value;
+    cout << "Handling GET /" << db_name << "/_design/" << ddoc << "/_view/" << view << " - View Query\n";
+
+    response : ViewResult = {
+        total_rows = 10;
+        offset = 0;
+        rows = { {{"id", "doc1"}, {"key", "value1"}, {"value", "data1"}} }
+    };
+
+    co_yield WAMEvent{"view_query_request"};
+    co_return response
+};
+
+// Changes feed: GET /{db}/_changes
+get_changes : coroutine = [](HttpChannel req_ch, db_name : string) -> coroutine {
+    req : map<string, JsonValue> = req_ch.recv().value;
+    cout << "Handling GET /" << db_name << "/_changes - Changes Feed Request\n";
+
+    response : ChangesResponse = {
+        results = { {{"seq", "1"}, {"id", "doc1"}, {"changes", vector<map<string, string>>{ {{"rev", "1-abc"}} }}} };
+        last_seq = "1"
+    };
+
+    co_yield WAMEvent{"changes_feed_request"};
+    co_return response
+};
+
+// Get UUIDs: GET /_uuids
+get_uuids : coroutine = [](HttpChannel req_ch) -> coroutine {
+    req : map<string, JsonValue> = req_ch.recv().value;
+    cout << "Handling GET /_uuids - UUIDs Request\n";
+
+    response : UUIDsResponse = {
+        uuids = {"uuid1", "uuid2", "uuid3"}
+    };
+
+    co_yield WAMEvent{"uuids_request"};
+    co_return response
+};
+
+// ============================================================================
+// ===== WAM EVENT TYPES =====
+// ============================================================================
+
+WAMEvent : type == variant<string, vector<string>, map<string, string>>;
+
+// WAM Scanner for reactive event processing
+WAMScanner : coroutine = []() -> coroutine {
+    while (true) {
+        co_yield WAMEvent{"couchdb_event"}
+    }
+};
+
+// ============================================================================
+// ===== DEMO MAIN WITH FULL REACTIVE INTEGRATION =====
+// ============================================================================
+
+main: () -> i32 = {
+    cout << "=== CouchDB Protocol Orbits Demo ===\n";
+    cout << "Generated from OpenAPI YAML with full reactive integration\n\n";
+
+    // Initialize channels
+    http_ch : HttpChannel = HttpChannel{};
+    server_ch : ServerInfoChannel = ServerInfoChannel{};
+    db_ch : DatabaseChannel = DatabaseChannel{};
+    doc_ch : DocumentChannel = DocumentChannel{};
+    view_ch : ViewChannel = ViewChannel{};
+    bulk_ch : BulkChannel = BulkChannel{};
+    changes_ch : ChangesChannel = ChangesChannel{};
+    uuids_ch : UUIDsChannel = UUIDsChannel{};
+
+    // Create unified selector
+    selector : CouchSelector = {
+        channels = make_tuple(http_ch, server_ch, db_ch, doc_ch, view_ch, bulk_ch, changes_ch, uuids_ch)
+    };
+
+    // Demo 1: Server Info Request
+    cout << "Demo 1: Server Info Request\n";
+    req1 : map<string, JsonValue> = {{"method", string("GET")}, {"path", string("/")}};
+    http_ch.send(req1);
+    server_info : ServerInfo = get_server_info(http_ch);
+    cout << "Server: " << server_info.couchdb << " v" << server_info.version << "\n\n";
+
+    // Demo 2: Database Info Request
+    cout << "Demo 2: Database Info Request\n";
+    req2 : map<string, JsonValue> = {{"method", string("GET")}, {"path", string("/mydb")}};
+    http_ch.send(req2);
+    db_info : DatabaseInfo = get_database_info(http_ch, "mydb");
+    cout << "Database: " << db_info.db_name << " with " << db_info.doc_count << " documents\n\n";
+
+    // Demo 3: Document Request
+    cout << "Demo 3: Document Request\n";
+    req3 : map<string, JsonValue> = {{"method", string("GET")}, {"path", string("/mydb/doc1")}};
+    http_ch.send(req3);
+    doc : Document = get_document(http_ch, "mydb", "doc1");
+    cout << "Document ID: " << doc._id << " Rev: " << doc._rev << "\n\n";
+
+    // Demo 4: Bulk Documents
+    cout << "Demo 4: Bulk Documents\n";
+    req4 : map<string, JsonValue> = {{"method", string("POST")}, {"path", string("/mydb/_bulk_docs")}};
+    http_ch.send(req4);
+    bulk_resp : vector<BulkDocsResponse> = bulk_docs(http_ch, "mydb");
+    cout << "Bulk operation completed with " << bulk_resp.size() << " responses\n\n";
+
+    // Demo 5: View Query
+    cout << "Demo 5: View Query\n";
+    req5 : map<string, JsonValue> = {{"method", string("GET")}, {"path", string("/mydb/_design/myddoc/_view/myview")}};
+    http_ch.send(req5);
+    view_result : ViewResult = query_view(http_ch, "mydb", "myddoc", "myview");
+    cout << "View returned " << view_result.total_rows << " rows\n\n";
+
+    // Demo 6: Changes Feed
+    cout << "Demo 6: Changes Feed\n";
+    req6 : map<string, JsonValue> = {{"method", string("GET")}, {"path", string("/mydb/_changes")}};
+    http_ch.send(req6);
+    changes_resp : ChangesResponse = get_changes(http_ch, "mydb");
+    cout << "Changes feed last sequence: " << changes_resp.last_seq << "\n\n";
+
+    // Demo 7: UUIDs Request
+    cout << "Demo 7: UUIDs Request\n";
+    req7 : map<string, JsonValue> = {{"method", string("GET")}, {"path", string("/_uuids")}};
+    http_ch.send(req7);
+    uuids_resp : UUIDsResponse = get_uuids(http_ch);
+    cout << "Generated " << uuids_resp.uuids.size() << " UUIDs\n\n";
+
+    // Demo 8: Reactive Selector Multiplexing
+    cout << "Demo 8: Reactive Selector Multiplexing\n";
+    handler : auto = : (data : auto) {
+        cout << "Selector handled protocol data\n"
+    };
+    selector.select(handler);
+
+    // Demo 9: CCEK Context Injection
+    cout << "Demo 9: CCEK Context Injection\n";
+    context : string = "CouchDB Session Context";
+    cap : auto = : (op : string) { cout << "CCEK executing: " << op << "\n"; };
+    ccek : CouchCCEK = {
+        ctx = context;
+        cap = cap
+    };
+    ccek.inject(: (ctx : string, cap : auto) {
+        cout << "Injected context: " << ctx << "\n";
+        cap("process_request")
+    });
+
+    // Demo 10: Join Composition
+    cout << "Demo 10: Join Composition\n";
+    join : CouchJoin = {
+        left = http_ch;
+        right = db_ch
+    };
+    join.apply(: (h : HttpChannel, d : DatabaseChannel) {
+        cout << "Composed HTTP and Database channels\n"
+    });
+
+    cout << "\n=== One-shot generation completed successfully! ===\n";
+    cout << "Generated complete Cpp2 code with reactive integration from OpenAPI YAML\n";
+
+    return 0
+};

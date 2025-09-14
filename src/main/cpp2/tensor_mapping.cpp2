@@ -1,0 +1,92 @@
+#include "tensor_types.h2"
+#include "tensor_encoder.cpp2"
+#include "tensor_decoder.cpp2"
+#include <iostream>
+#include <Eigen/Dense>
+#include <string&gt>
+#include <vector&gt>
+#include <algorithm&gt>
+
+// Bidirectional tensor mapping: Cpp2 <-> C++
+type TensorMapping = struct {
+    encoder: TensorEncoder
+    decoder: TensorDecoder
+
+    // Transformation matrices for Cpp2 ↔ C++
+    cpp2_to_cpp_matrix: Tensor2D
+    cpp_to_cpp2_matrix: Tensor2D
+
+    // Initialize with identity mapping (Phase 1)
+    init_identity_mapping: (inout this) -> void = {
+        cpp2_to_cpp_matrix = Tensor2D::Identity(TOTAL_FEATURES, TOTAL_FEATURES);
+        cpp_to_cpp2_matrix = Tensor2D::Identity(TOTAL_FEATURES, TOTAL_FEATURES);
+
+        encoder.init_vocab();
+        decoder.vocab = encoder.vocab;
+
+        std::cout << "Initialized identity tensor mapping\n";
+    }
+
+    // Forward mapping: Cpp2 → C++
+    map_cpp2_to_cpp: (inout this, cpp2_source: std::string) -> std::string = {
+        EvidenceChunk evidence_chunk = WideScanner{}.scan_text_with_evidence(cpp2_source);
+
+        Tensor2D input_tensor = encoder.encode_to_tensor(evidence_chunk);
+
+        // Apply transformation matrix
+        Tensor2D output_tensor = input_tensor * cpp2_to_cpp_matrix;
+
+        // Decode back to C++ source
+        std::string cpp_output = decoder.decode_from_tensor(output_tensor);
+
+        return cpp_output;
+    }
+
+    // Reverse mapping: C++ → Cpp2
+    map_cpp_to_cpp2: (inout this, cpp_source: std::string) -> std::string = {
+        EvidenceChunk evidence_chunk = WideScanner{}.scan_text_with_evidence(cpp_source);
+
+        Tensor2D input_tensor = encoder.encode_to_tensor(evidence_chunk);
+
+        // Apply reverse transformation
+        Tensor2D output_tensor = input_tensor * cpp_to_cpp2_matrix;
+
+        std::string cpp2_output = decoder.decode_from_tensor(output_tensor);
+
+        return cpp2_output;
+    }
+
+    // Bidirectional consistency check
+    verify_roundtrip: (inout this, source: std::string) -> float = {
+        std::string cpp_intermediate = map_cpp2_to_cpp(source);
+        std::string roundtrip_result = map_cpp_to_cpp2(cpp_intermediate);
+
+        float similarity = calculate_similarity(source, roundtrip_result);
+
+        std::cout << "Roundtrip similarity: " << similarity << "\n";
+        return similarity;
+    }
+};
+
+// Simple similarity helpers (Levenshtein)
+size_t levenshtein_distance(const std::string &a, const std::string &b) {
+    size_t m = a.size(), n = b.size();
+    std::vector<std::vector<size_t>> dp(m+1, std::vector<size_t>(n+1));
+    for (size_t i=0;i<=m;++i) dp[i][0]=i;
+    for (size_t j=0;j<=n;++j) dp[0][j]=j;
+    for (size_t i=1;i<=m;++i) {
+        for (size_t j=1;j<=n;++j) {
+            if (a[i-1]==b[j-1]) dp[i][j]=dp[i-1][j-1];
+            else dp[i][j]=1+std::min({dp[i-1][j], dp[i][j-1], dp[i-1][j-1]});
+        }
+    }
+    return dp[m][n];
+}
+
+float calculate_similarity(const std::string &a, const std::string &b) {
+    size_t ed = levenshtein_distance(a,b);
+    size_t max_len = std::max(a.size(), b.size());
+    if (max_len == 0) return 1.0f;
+    float sim = 1.0f - static_cast<float>(ed) / static_cast<float>(max_len);
+    return std::max(0.0f, sim);
+}
