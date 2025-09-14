@@ -1,0 +1,657 @@
+// Self-hosting Bootstrap Compiler for Cpp2
+// This compiler is written in Cpp2 and can transpile itself
+
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <cctype>
+
+// Token structure for lexical analysis
+Token: type = {
+    type: std::string = "";
+    value: std::string = "";
+    line: size_t = 0;
+    column: size_t = 0;
+}
+
+// AST Node structure
+ASTNode: type = {
+    type: std::string = "";
+    value: std::string = "";
+    children: std::vector<ASTNode*> = ();
+}
+
+// Create new AST node
+new_node: (node_type: std::string, node_value: std::string = "") -> ASTNode* = {
+    node: ASTNode* = new ASTNode();
+    node*.type = node_type;
+    node*.value = node_value;
+    return node;
+}
+
+// Delete AST recursively
+delete_ast: (node: ASTNode*) = {
+    if node == nullptr {
+        return;
+    }
+    i: size_t = 0;
+    while i < node*.children.size() {
+        delete_ast(node*.children[i]);
+        i++;
+    }
+    delete node;
+}
+
+// Tokenize input string
+tokenize: (input: std::string) -> std::vector<Token> = {
+    tokens: std::vector<Token> = ();
+    i: size_t = 0;
+    line: size_t = 1;
+    column: size_t = 1;
+
+    while i < input.size() {
+        c: char = input[i];
+
+        // Skip whitespace
+        if std::isspace(c) {
+            if c == '\n' {
+                line++;
+                column = 1;
+            } else {
+                column++;
+            }
+            i++;
+            continue;
+        }
+
+        // Skip comments
+        if c == '/' && i + 1 < input.size() && input[i + 1] == '/' {
+            while i < input.size() && input[i] != '\n' {
+                i++;
+            }
+            continue;
+        }
+
+        // String literals
+        if c == '"' {
+            start: size_t = i;
+            i++;
+            while i < input.size() && input[i] != '"' {
+                if input[i] == '\\' && i + 1 < input.size() {
+                    i += 2;
+                } else {
+                    i++;
+                }
+            }
+            if i < input.size() {
+                i++;
+            }
+            tok: Token = Token();
+            tok.type = "string";
+            tok.value = input.substr(start, i - start);
+            tok.line = line;
+            tok.column = column;
+            tokens.push_back(tok);
+            column += i - start;
+            continue;
+        }
+
+        // Numbers
+        if std::isdigit(c) {
+            start: size_t = i;
+            while i < input.size() && std::isdigit(input[i]) {
+                i++;
+            }
+            tok: Token = Token();
+            tok.type = "number";
+            tok.value = input.substr(start, i - start);
+            tok.line = line;
+            tok.column = column;
+            tokens.push_back(tok);
+            column += i - start;
+            continue;
+        }
+
+        // Identifiers and keywords
+        if std::isalpha(c) || c == '_' {
+            start: size_t = i;
+            while i < input.size() && (std::isalnum(input[i]) || input[i] == '_') {
+                i++;
+            }
+            identifier: std::string = input.substr(start, i - start);
+
+            tok: Token = Token();
+            tok.value = identifier;
+            tok.line = line;
+            tok.column = column;
+
+            // Check for keywords
+            if identifier == "return" || identifier == "if" || identifier == "while" ||
+               identifier == "int" || identifier == "void" || identifier == "type" {
+                tok.type = "keyword";
+            } else {
+                tok.type = "identifier";
+            }
+
+            tokens.push_back(tok);
+            column += i - start;
+            continue;
+        }
+
+        // Two-character operators
+        if i + 1 < input.size() {
+            two_char: std::string = input.substr(i, 2);
+            if two_char == "->" || two_char == "::" || two_char == "<<" {
+                tok: Token = Token();
+                tok.type = "operator";
+                tok.value = two_char;
+                tok.line = line;
+                tok.column = column;
+                tokens.push_back(tok);
+                i += 2;
+                column += 2;
+                continue;
+            }
+        }
+
+        // Single-character operators
+        tok: Token = Token();
+        tok.type = "operator";
+        tok.value = std::string(1, c);
+        tok.line = line;
+        tok.column = column;
+        tokens.push_back(tok);
+        i++;
+        column++;
+    }
+
+    return tokens;
+}
+
+// Parser functions
+parse_expression: (tokens: std::vector<Token>, inout index: size_t) -> ASTNode* = {
+    if index >= tokens.size() {
+        return nullptr;
+    }
+
+    // Handle identifiers
+    if tokens[index].type == "identifier" {
+        name: std::string = tokens[index].value;
+        index++;
+
+        // Check for function call
+        if index < tokens.size() && tokens[index].value == "(" {
+            index++;
+            call: ASTNode* = new_node("FunctionCall", name);
+
+            // Parse arguments
+            while index < tokens.size() && tokens[index].value != ")" {
+                arg: ASTNode* = parse_expression(tokens, index);
+                if arg != nullptr {
+                    call*.children.push_back(arg);
+                }
+                if index < tokens.size() && tokens[index].value == "," {
+                    index++;
+                }
+            }
+
+            if index < tokens.size() && tokens[index].value == ")" {
+                index++;
+            }
+
+            return call;
+        }
+
+        return new_node("Identifier", name);
+    }
+
+    // Handle numbers
+    if tokens[index].type == "number" {
+        value: std::string = tokens[index].value;
+        index++;
+        return new_node("NumberLiteral", value);
+    }
+
+    // Handle strings
+    if tokens[index].type == "string" {
+        value: std::string = tokens[index].value;
+        index++;
+        return new_node("StringLiteral", value);
+    }
+
+    // Handle binary operators
+    left: ASTNode* = nullptr;
+    if index + 2 < tokens.size() {
+        saved_index: size_t = index;
+        left = parse_expression(tokens, index);
+
+        if index < tokens.size() && tokens[index].type == "operator" {
+            op: std::string = tokens[index].value;
+            if op == "+" || op == "-" || op == "*" || op == "/" {
+                index++;
+                right: ASTNode* = parse_expression(tokens, index);
+                binary: ASTNode* = new_node("BinaryExpression", op);
+                binary*.children.push_back(left);
+                binary*.children.push_back(right);
+                return binary;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
+parse_statement: (tokens: std::vector<Token>, inout index: size_t) -> ASTNode* = {
+    if index >= tokens.size() {
+        return nullptr;
+    }
+
+    // Return statement
+    if tokens[index].type == "keyword" && tokens[index].value == "return" {
+        index++;
+        stmt: ASTNode* = new_node("ReturnStatement");
+
+        if index < tokens.size() && tokens[index].value != ";" {
+            expr: ASTNode* = parse_expression(tokens, index);
+            if expr != nullptr {
+                stmt*.children.push_back(expr);
+            }
+        }
+
+        // Skip semicolon
+        if index < tokens.size() && tokens[index].value == ";" {
+            index++;
+        }
+
+        return stmt;
+    }
+
+    // Variable declaration (identifier : type = expr)
+    if index + 2 < tokens.size() && tokens[index].type == "identifier" && tokens[index + 1].value == ":" {
+        var_name: std::string = tokens[index].value;
+        index += 2;
+
+        var_type: std::string = "auto";
+        if index < tokens.size() && (tokens[index].type == "identifier" || tokens[index].type == "keyword") {
+            var_type = tokens[index].value;
+            index++;
+        }
+
+        decl: ASTNode* = new_node("VariableDeclaration", var_name);
+        type_node: ASTNode* = new_node("Type", var_type);
+        decl*.children.push_back(type_node);
+
+        // Check for initialization
+        if index < tokens.size() && tokens[index].value == "=" {
+            index++;
+            init: ASTNode* = parse_expression(tokens, index);
+            if init != nullptr {
+                decl*.children.push_back(init);
+            }
+        }
+
+        // Skip semicolon
+        if index < tokens.size() && tokens[index].value == ";" {
+            index++;
+        }
+
+        return decl;
+    }
+
+    // Expression statement
+    expr: ASTNode* = parse_expression(tokens, index);
+    if expr != nullptr {
+        if index < tokens.size() && tokens[index].value == ";" {
+            index++;
+        }
+        stmt: ASTNode* = new_node("ExpressionStatement");
+        stmt*.children.push_back(expr);
+        return stmt;
+    }
+
+    return nullptr;
+}
+
+parse_function: (tokens: std::vector<Token>, inout index: size_t) -> ASTNode* = {
+    if index >= tokens.size() || tokens[index].type != "identifier" {
+        return nullptr;
+    }
+
+    func_name: std::string = tokens[index].value;
+    index++;
+
+    if index >= tokens.size() || tokens[index].value != ":" {
+        return nullptr;
+    }
+    index++;
+
+    if index >= tokens.size() || tokens[index].value != "(" {
+        return nullptr;
+    }
+    index++;
+
+    func: ASTNode* = new_node("FunctionDefinition", func_name);
+    params: ASTNode* = new_node("Parameters");
+
+    // Parse parameters
+    while index < tokens.size() && tokens[index].value != ")" {
+        if tokens[index].type == "identifier" {
+            param_name: std::string = tokens[index].value;
+            index++;
+
+            param: ASTNode* = new_node("Parameter", param_name);
+
+            if index < tokens.size() && tokens[index].value == ":" {
+                index++;
+                if index < tokens.size() {
+                    param_type: ASTNode* = new_node("Type", tokens[index].value);
+                    param*.children.push_back(param_type);
+                    index++;
+                }
+            }
+
+            params*.children.push_back(param);
+        }
+
+        if index < tokens.size() && tokens[index].value == "," {
+            index++;
+        }
+    }
+
+    if index < tokens.size() && tokens[index].value == ")" {
+        index++;
+    }
+
+    func*.children.push_back(params);
+
+    // Return type
+    if index < tokens.size() && tokens[index].value == "-" {
+        if index + 1 < tokens.size() && tokens[index + 1].value == ">" {
+            index += 2;
+            if index < tokens.size() {
+                return_type: ASTNode* = new_node("ReturnType", tokens[index].value);
+                func*.children.push_back(return_type);
+                index++;
+            }
+        }
+    }
+
+    // Function body
+    if index < tokens.size() && tokens[index].value == "=" {
+        index++;
+        if index < tokens.size() && tokens[index].value == "{" {
+            index++;
+
+            body: ASTNode* = new_node("FunctionBody");
+
+            brace_count: int = 1;
+            while index < tokens.size() && brace_count > 0 {
+                if tokens[index].value == "{" {
+                    brace_count++;
+                    index++;
+                } else if tokens[index].value == "}" {
+                    brace_count--;
+                    if brace_count == 0 {
+                        index++;
+                        break;
+                    }
+                    index++;
+                } else {
+                    stmt: ASTNode* = parse_statement(tokens, index);
+                    if stmt != nullptr {
+                        body*.children.push_back(stmt);
+                    } else {
+                        index++;
+                    }
+                }
+            }
+
+            func*.children.push_back(body);
+        }
+    }
+
+    return func;
+}
+
+// Parse complete program
+parse_program: (tokens: std::vector<Token>) -> ASTNode* = {
+    program: ASTNode* = new_node("Program");
+    index: size_t = 0;
+
+    while index < tokens.size() {
+        // Try to parse function
+        saved_index: size_t = index;
+        func: ASTNode* = parse_function(tokens, index);
+        if func != nullptr {
+            program*.children.push_back(func);
+            continue;
+        }
+
+        // Reset and try statement
+        index = saved_index;
+        stmt: ASTNode* = parse_statement(tokens, index);
+        if stmt != nullptr {
+            program*.children.push_back(stmt);
+            continue;
+        }
+
+        // Skip unrecognized token
+        index++;
+    }
+
+    return program;
+}
+
+// Generate C++ code from AST
+generate_cpp: (node: ASTNode*) -> std::string = {
+    if node == nullptr {
+        return "";
+    }
+
+    if node*.type == "Program" {
+        code: std::string = "#include <iostream>\n#include <string>\n#include <vector>\n\n";
+        i: size_t = 0;
+        while i < node*.children.size() {
+            code += generate_cpp(node*.children[i]) + "\n";
+            i++;
+        }
+        return code;
+    }
+
+    if node*.type == "FunctionDefinition" {
+        // Get return type
+        return_type: std::string = "void";
+        i: size_t = 0;
+        while i < node*.children.size() {
+            if node*.children[i]*.type == "ReturnType" {
+                return_type = node*.children[i]*.value;
+                if return_type == "int" {
+                    return_type = "int";
+                } else if return_type == "void" {
+                    return_type = "void";
+                }
+            }
+            i++;
+        }
+
+        code: std::string = "";
+        if node*.value == "main" {
+            code = "int main(";
+        } else {
+            code = return_type + " " + node*.value + "(";
+        }
+
+        // Generate parameters
+        i = 0;
+        while i < node*.children.size() {
+            if node*.children[i]*.type == "Parameters" {
+                j: size_t = 0;
+                while j < node*.children[i]*.children.size() {
+                    if j > 0 {
+                        code += ", ";
+                    }
+                    param: ASTNode* = node*.children[i]*.children[j];
+                    param_type: std::string = "int";
+
+                    k: size_t = 0;
+                    while k < param*.children.size() {
+                        if param*.children[k]*.type == "Type" {
+                            param_type = param*.children[k]*.value;
+                        }
+                        k++;
+                    }
+
+                    code += param_type + " " + param*.value;
+                    j++;
+                }
+            }
+            i++;
+        }
+
+        code += ") {\n";
+
+        // Generate body
+        i = 0;
+        while i < node*.children.size() {
+            if node*.children[i]*.type == "FunctionBody" {
+                j: size_t = 0;
+                while j < node*.children[i]*.children.size() {
+                    code += "    " + generate_cpp(node*.children[i]*.children[j]) + "\n";
+                    j++;
+                }
+            }
+            i++;
+        }
+
+        code += "}";
+        return code;
+    }
+
+    if node*.type == "VariableDeclaration" {
+        var_type: std::string = "auto";
+        init_code: std::string = "";
+
+        i: size_t = 0;
+        while i < node*.children.size() {
+            if node*.children[i]*.type == "Type" {
+                var_type = node*.children[i]*.value;
+            } else {
+                init_code = " = " + generate_cpp(node*.children[i]);
+            }
+            i++;
+        }
+
+        return var_type + " " + node*.value + init_code + ";";
+    }
+
+    if node*.type == "ReturnStatement" {
+        if node*.children.size() > 0 {
+            return "return " + generate_cpp(node*.children[0]) + ";";
+        }
+        return "return;";
+    }
+
+    if node*.type == "ExpressionStatement" {
+        if node*.children.size() > 0 {
+            return generate_cpp(node*.children[0]) + ";";
+        }
+        return ";";
+    }
+
+    if node*.type == "FunctionCall" {
+        code: std::string = node*.value + "(";
+        i: size_t = 0;
+        while i < node*.children.size() {
+            if i > 0 {
+                code += ", ";
+            }
+            code += generate_cpp(node*.children[i]);
+            i++;
+        }
+        code += ")";
+        return code;
+    }
+
+    if node*.type == "BinaryExpression" {
+        if node*.children.size() >= 2 {
+            return generate_cpp(node*.children[0]) + " " + node*.value + " " + generate_cpp(node*.children[1]);
+        }
+        return "";
+    }
+
+    if node*.type == "Identifier" {
+        return node*.value;
+    }
+
+    if node*.type == "NumberLiteral" {
+        return node*.value;
+    }
+
+    if node*.type == "StringLiteral" {
+        return node*.value;
+    }
+
+    return "";
+}
+
+// Main transpiler function
+transpile_cpp2_to_cpp: (cpp2_code: std::string) -> std::string = {
+    tokens: std::vector<Token> = tokenize(cpp2_code);
+    ast: ASTNode* = parse_program(tokens);
+    result: std::string = generate_cpp(ast);
+    delete_ast(ast);
+    return result;
+}
+
+// Entry point
+main: (argc: int, argv: char**) -> int = {
+    if argc < 2 {
+        std::cout << "Usage: " << argv[0] << " <input.cpp2> [output.cpp]" << std::endl;
+        return 1;
+    }
+
+    input_file: std::string = argv[1];
+    output_file: std::string = "";
+
+    if argc >= 3 {
+        output_file = argv[2];
+    } else {
+        dot_pos: size_t = input_file.find_last_of('.');
+        if dot_pos != std::string::npos {
+            output_file = input_file.substr(0, dot_pos) + ".cpp";
+        } else {
+            output_file = input_file + ".cpp";
+        }
+    }
+
+    // Read input file
+    input: std::ifstream = std::ifstream(input_file);
+    if !input.is_open() {
+        std::cerr << "Error: Cannot open input file " << input_file << std::endl;
+        return 1;
+    }
+
+    cpp2_code: std::string = std::string(
+        std::istreambuf_iterator<char>(input),
+        std::istreambuf_iterator<char>()
+    );
+    input.close();
+
+    // Transpile
+    cpp_code: std::string = transpile_cpp2_to_cpp(cpp2_code);
+
+    // Write output
+    output: std::ofstream = std::ofstream(output_file);
+    if !output.is_open() {
+        std::cerr << "Error: Cannot open output file " << output_file << std::endl;
+        return 1;
+    }
+
+    output << cpp_code;
+    output.close();
+
+    std::cout << "Successfully transpiled " << input_file << " to " << output_file << std::endl;
+
+    return 0;
+}

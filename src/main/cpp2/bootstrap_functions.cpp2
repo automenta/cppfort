@@ -1,0 +1,269 @@
+// Bootstrap compiler with proper Cpp2 function syntax
+// Demonstrates self-hosting capability with function body emission
+
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <cctype>
+
+// Simple tokenize function
+tokenize_simple: (input: std::string) -> std::vector<std::string> = {
+    tokens: std::vector<std::string> = ();
+    current: std::string = "";
+    i: int = 0;
+
+    while i < input.size() {
+        c: char = input[i];
+
+        if c == ' ' || c == '\n' || c == '\t' {
+            if !current.empty() {
+                tokens.push_back(current);
+                current = "";
+            }
+        } else if c == ':' || c == '=' || c == '(' || c == ')' ||
+                  c == '{' || c == '}' || c == ';' || c == ',' ||
+                  c == '-' || c == '>' || c == '+' || c == '*' {
+            if !current.empty() {
+                tokens.push_back(current);
+                current = "";
+            }
+            tokens.push_back(std::string(1, c));
+        } else {
+            current += c;
+        }
+        i++;
+    }
+
+    if !current.empty() {
+        tokens.push_back(current);
+    }
+
+    return tokens;
+}
+
+// Parse a function and generate C++ code
+parse_and_generate_function: (tokens: std::vector<std::string>, inout index: int) -> std::string = {
+    if index >= tokens.size() {
+        return "";
+    }
+
+    // Get function name
+    func_name: std::string = tokens[index];
+    index++;
+
+    // Skip ':'
+    if index < tokens.size() && tokens[index] == ":" {
+        index++;
+    }
+
+    // Skip '('
+    if index < tokens.size() && tokens[index] == "(" {
+        index++;
+    }
+
+    // Parse parameters
+    params: std::string = "";
+    while index < tokens.size() && tokens[index] != ")" {
+        if tokens[index] == "," {
+            params += ", ";
+        } else if tokens[index] == ":" {
+            // Parameter type follows
+            index++;
+            if index < tokens.size() {
+                param_type: std::string = tokens[index];
+                if params.size() > 0 && params[params.size() - 1] != ' ' {
+                    param_name: std::string = tokens[index - 2];
+                    // Remove param name from params string
+                    pos: int = params.rfind(param_name);
+                    if pos != std::string::npos {
+                        params = params.substr(0, pos);
+                    }
+                    params += param_type + " " + param_name;
+                }
+            }
+        } else if tokens[index] != ":" && tokens[index - 1] != ":" {
+            params += tokens[index];
+        }
+        index++;
+    }
+
+    // Skip ')'
+    if index < tokens.size() && tokens[index] == ")" {
+        index++;
+    }
+
+    // Parse return type
+    return_type: std::string = "void";
+    if index + 1 < tokens.size() && tokens[index] == "-" && tokens[index + 1] == ">" {
+        index += 2;
+        if index < tokens.size() {
+            return_type = tokens[index];
+            index++;
+        }
+    }
+
+    // Skip '='
+    while index < tokens.size() && tokens[index] != "=" {
+        index++;
+    }
+    if index < tokens.size() && tokens[index] == "=" {
+        index++;
+    }
+
+    // Skip '{'
+    if index < tokens.size() && tokens[index] == "{" {
+        index++;
+    }
+
+    // Collect function body
+    body: std::string = "";
+    brace_count: int = 1;
+    in_var_decl: bool = false;
+    var_name: std::string = "";
+
+    while index < tokens.size() && brace_count > 0 {
+        token: std::string = tokens[index];
+
+        if token == "{" {
+            brace_count++;
+            body += "{\n";
+        } else if token == "}" {
+            brace_count--;
+            if brace_count > 0 {
+                body += "}\n";
+            }
+        } else if token == ";" {
+            body += ";\n";
+            in_var_decl = false;
+            var_name = "";
+        } else if token == ":" && index + 1 < tokens.size() {
+            // Variable declaration
+            if index > 0 {
+                var_name = tokens[index - 1];
+                index++;
+                var_type: std::string = tokens[index];
+
+                // Remove var_name from body
+                trim_pos: int = body.rfind(var_name);
+                if trim_pos != std::string::npos {
+                    body = body.substr(0, trim_pos);
+                }
+
+                body += "    " + var_type + " " + var_name;
+                in_var_decl = true;
+            }
+        } else if token == "return" {
+            body += "    return ";
+        } else if token == "if" {
+            body += "    if ";
+        } else if token == "while" {
+            body += "    while ";
+        } else if token == "!" {
+            body += "!";
+        } else if token == "=" && !in_var_decl {
+            body += " = ";
+        } else if token == "=" && in_var_decl {
+            body += " = ";
+            in_var_decl = false;
+        } else if token == "+" || token == "-" || token == "*" || token == "/" {
+            body += " " + token + " ";
+        } else if token == "(" || token == ")" {
+            body += token;
+        } else if token == "<<" {
+            body += " << ";
+        } else if token == ">>" {
+            body += " >> ";
+        } else {
+            if body.size() > 0 && body[body.size() - 1] != ' ' &&
+               body[body.size() - 1] != '(' && body[body.size() - 1] != '\n' {
+                body += " ";
+            }
+            body += token;
+        }
+        index++;
+    }
+
+    // Generate C++ function
+    result: std::string = "";
+    if func_name == "main" {
+        result = "int main(" + params + ") {\n" + body + "}\n";
+    } else {
+        result = return_type + " " + func_name + "(" + params + ") {\n" + body + "}\n";
+    }
+
+    return result;
+}
+
+// Main transpiler
+transpile: (cpp2_code: std::string) -> std::string = {
+    tokens: std::vector<std::string> = tokenize_simple(cpp2_code);
+    output: std::string = "#include <iostream>\n#include <string>\n#include <vector>\n\n";
+    index: int = 0;
+
+    while index < tokens.size() {
+        // Look for function definitions
+        if index + 1 < tokens.size() && tokens[index + 1] == ":" {
+            func_code: std::string = parse_and_generate_function(tokens, index);
+            output += func_code + "\n";
+        } else {
+            index++;
+        }
+    }
+
+    return output;
+}
+
+// Main entry point
+main: (argc: int, argv: char**) -> int = {
+    if argc < 2 {
+        std::cout << "Usage: " << argv[0] << " <input.cpp2> [output.cpp]" << std::endl;
+        return 1;
+    }
+
+    input_file: std::string = argv[1];
+    output_file: std::string = "";
+
+    if argc >= 3 {
+        output_file = argv[2];
+    } else {
+        // Generate output filename
+        dot_pos: int = input_file.find_last_of('.');
+        if dot_pos != std::string::npos {
+            output_file = input_file.substr(0, dot_pos) + ".cpp";
+        } else {
+            output_file = input_file + ".cpp";
+        }
+    }
+
+    // Read input file
+    input: std::ifstream = std::ifstream(input_file);
+    if !input.is_open() {
+        std::cerr << "Error: Cannot open input file " << input_file << std::endl;
+        return 1;
+    }
+
+    cpp2_code: std::string = "";
+    line: std::string = "";
+    while std::getline(input, line) {
+        cpp2_code += line + "\n";
+    }
+    input.close();
+
+    // Transpile
+    cpp_code: std::string = transpile(cpp2_code);
+
+    // Write output
+    output: std::ofstream = std::ofstream(output_file);
+    if !output.is_open() {
+        std::cerr << "Error: Cannot open output file " << output_file << std::endl;
+        return 1;
+    }
+
+    output << cpp_code;
+    output.close();
+
+    std::cout << "Successfully transpiled " << input_file << " to " << output_file << std::endl;
+
+    return 0;
+}

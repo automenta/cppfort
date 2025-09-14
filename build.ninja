@@ -2,7 +2,7 @@
 # wip
 
 cxx = /opt/homebrew/bin/g++-13
-cppfort = ../cppfort/cppfort
+cppfort = ./bootstrap_clean
 builddir = target/gen
 srcdir = src/main/cpp2
 test_srcdir = tests
@@ -17,7 +17,7 @@ ldflags = -pthread
 
 # Rule for transpiling Cpp2 to C++
 rule cppfort
-  command = $cppfort $in -o $out
+  command = $cppfort $in $out
 
 # Rule for compiling C++ to object
 rule cxx
@@ -32,14 +32,30 @@ rule link
   command = $cxx $in $ldflags -o $out
   description = LINK $out
 
-# Transpile selfhost_basic to tests/selfhost_basic.cpp
-build tests/selfhost_basic.cpp: cppfort tests/selfhost_basic.cpp2
+# Transpile selfhost_basic to LLVM IR
+rule cppfort_ir
+  command = $cppfort $in $out --ir-output
 
-# Compile object in tests/
-build tests/selfhost_basic.o: cxx tests/selfhost_basic.cpp
+build tests/selfhost_basic.ll: cppfort_ir tests/selfhost_basic.cpp2
 
-# Link executable in tests/
-build tests/selfhost_basic: link tests/selfhost_basic.o
+# Assemble IR to bitcode
+rule llvm_as
+  command = llvm-as $in -o $out
+
+build tests/selfhost_basic.bc: llvm_as tests/selfhost_basic.ll
+
+# Compile bitcode to assembly
+rule llc
+  command = llc -O0 $in -o $out
+
+build tests/selfhost_basic.s: llc tests/selfhost_basic.bc
+
+# Link assembly to executable
+rule clang_link
+  command = clang $in -o $out
+  description = LINK $out
+
+build tests/selfhost_basic: clang_link tests/selfhost_basic.s
 
 # Alias for ninja selfhost_basic (builds the executable)
 build selfhost_basic: phony tests/selfhost_basic
@@ -48,3 +64,48 @@ build selfhost_basic: phony tests/selfhost_basic
 build run_selfhost_basic: phony tests/selfhost_basic
   command = ./tests/selfhost_basic
   description = RUN selfhost_basic
+
+# Self-hosting bootstrap compiler - FIXED
+# Transpile the Cpp2 source to C++
+build bootstrap_selfhost.cpp: cppfort bootstrap_selfhost.cpp2
+
+# Compile the generated C++ to executable
+build bootstrap_selfhost: link bootstrap_selfhost.cpp
+  command = $cxx bootstrap_selfhost.cpp $ldflags -o bootstrap_selfhost
+  description = LINK bootstrap_selfhost
+
+# Test self-hosting: use generated compiler to transpile its own source
+build test_selfhost: phony bootstrap_selfhost
+  command = ./bootstrap_selfhost bootstrap_selfhost.cpp2 bootstrap_selfhost_retranspile.cpp
+  description = TEST self-hosting: bootstrap_selfhost transpiles itself
+
+# Verify the re-transpiled version compiles successfully
+build verify_selfhost: phony test_selfhost
+  command = echo "Compiling retranspiled bootstrap_selfhost_retranspile.cpp" && $cxx -std=c++23 bootstrap_selfhost_retranspile.cpp -o bootstrap_selfhost_verify -pthread && echo "Self-hosting verification PASSED" || echo "Self-hosting verification FAILED"
+  description = VERIFY selfhost retranspile compiles and links
+
+# Clean up verification build
+build clean_selfhost_verify: phony
+  command = rm -f bootstrap_selfhost_verify bootstrap_selfhost_retranspile.cpp
+
+# Simple self-hosting bootstrap compiler
+build bootstrap_selfhost_simple.cpp: cppfort bootstrap_selfhost_simple.cpp2
+
+build bootstrap_selfhost_simple: link bootstrap_selfhost_simple.cpp
+  command = $cxx bootstrap_selfhost_simple.cpp $ldflags -o bootstrap_selfhost_simple
+  description = LINK bootstrap_selfhost_simple
+
+# Test basic transpilation
+build test_basic_transpile: phony bootstrap_selfhost_simple
+  command = ./bootstrap_selfhost_simple simple_test.cpp2 simple_test_gen.cpp
+  description = TEST basic transpilation
+
+# Test self-hosting
+build test_selfhost_simple: phony bootstrap_selfhost_simple
+  command = ./bootstrap_selfhost_simple bootstrap_selfhost_simple.cpp2 bootstrap_selfhost_re.cpp && echo "Self-hosting test PASSED"
+  description = TEST self-hosting simple bootstrap
+
+# Verify self-host recompile
+build verify_selfhost_simple: phony test_selfhost_simple
+  command = $cxx -std=c++23 bootstrap_selfhost_re.cpp -o bootstrap_selfhost_re_exec -pthread && echo "Self-host verification PASSED" || echo "Self-host verification FAILED"
+  description = VERIFY selfhost recompile

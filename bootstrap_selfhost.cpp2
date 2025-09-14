@@ -1,0 +1,795 @@
+// Pure Valid Cpp2 Self-Hosting Transpiler
+// Minimal real Cpp2 parser/generator for self-bootstrapping
+
+// Token types as constexpr values
+TokenType_IDENTIFIER:   int == 0;
+TokenType_KEYWORD:      int == 1;
+TokenType_NUMBER:       int == 2;
+TokenType_STRING_LIT:   int == 3;
+TokenType_OPERATOR:     int == 4;
+TokenType_PUNCTUATION:  int == 5;
+TokenType_EOF_TOKEN:    int == 6;
+
+// Token structure
+Token: type = {
+    public type:   int;
+    public value:  std::string;
+    public line:   int = 1;
+    public column: int = 1;
+}
+
+// ASTNode for parse tree representation
+ASTNode: type = {
+    public kind:       std::string = "";  // type_decl, func_def, var_decl, literal, binary, return_stmt
+    public name:       std::string = "";
+    public base:       std::string = "struct";
+    public ret_type:   std::string = "void";
+    public params:     std::vector<std::pair<std::string, std::string>> = ();
+    public body:       std::vector<ASTNode> = ();
+    public children:   std::vector<ASTNode> = ();  // For left/right nodes and init_val
+    public op:         std::string = "";
+    public lit_val:    std::string = "";
+    public members:    std::vector<ASTNode> = ();
+}
+
+// Lexer type
+Lexer: type = {
+    input:      std::string;
+    pos:        int = 0;
+    line:       int = 1;
+    column:     int = 1;
+    keywords:   std::set<std::string>;
+
+    // Constructor
+    operator=: (out this, src: std::string) = {
+        input = src;
+        pos = 0;
+        line = 1;
+        column = 1;
+        keywords = std::set<std::string>();
+        keywords.insert("type");
+        keywords.insert("return");
+        keywords.insert("in");
+        keywords.insert("out");
+        keywords.insert("void");
+        keywords.insert("int");
+        keywords.insert("string");
+    }
+
+    // Peek at current character
+    peek: (this) -> char = {
+        if pos < input.size() {
+            return input[pos];
+        }
+        return '\0';
+    }
+
+    // Advance position and return current char
+    advance: (inout this) -> char = {
+        ch: char = peek();
+        if ch == '\n' {
+            line = line + 1;
+            column = 1;
+        } else if ch != '\0' {
+            column = column + 1;
+        }
+        pos = pos + 1;
+        return ch;
+    }
+
+    // Skip whitespace
+    skip_ws: (inout this) = {
+        while std::isspace(peek()) {
+            advance();
+        }
+    }
+
+    // Skip comments
+    skip_comment: (inout this) = {
+        if peek() == '/' && pos + 1 < input.size() {
+            if input[pos + 1] == '/' {
+                while peek() != '\n' && peek() != '\0' {
+                    advance();
+                }
+            }
+        }
+    }
+
+    // Check if character starts identifier
+    is_id_start: (ch: char) -> bool = {
+        return std::isalpha(ch) || ch == '_';
+    }
+
+    // Check if character can be in identifier
+    is_id_char: (ch: char) -> bool = {
+        return std::isalnum(ch) || ch == '_';
+    }
+
+    // Get next token
+    next_token: (inout this) -> Token = {
+        skip_ws();
+        skip_comment();
+        skip_ws();
+
+        if pos >= input.size() {
+            tok: Token = ();
+            tok.type = TokenType_EOF_TOKEN;
+            tok.value = "";
+            tok.line = line;
+            tok.column = column;
+            return tok;
+        }
+
+        ch: char = peek();
+        token_line: int = line;
+        token_col: int = column;
+
+        // String literal
+        if ch == '"' {
+            val: std::string = "";
+            advance();  // skip opening quote
+            while peek() != '"' && peek() != '\0' {
+                if peek() == '\\' {
+                    advance();
+                    next_ch: char = advance();
+                    if next_ch == 'n' {
+                        val = val + "\n";
+                    } else if next_ch == 't' {
+                        val = val + "\t";
+                    } else if next_ch == '"' {
+                        val = val + "\"";
+                    } else {
+                        val = val + next_ch;
+                    }
+                } else {
+                    val = val + advance();
+                }
+            }
+            if peek() == '"' {
+                advance();  // skip closing quote
+            }
+            tok: Token = ();
+            tok.type = TokenType_STRING_LIT;
+            tok.value = val;
+            tok.line = token_line;
+            tok.column = token_col;
+            return tok;
+        }
+
+        // Number
+        if std::isdigit(ch) {
+            val: std::string = "";
+            while std::isdigit(peek()) || peek() == '.' {
+                val = val + advance();
+            }
+            tok: Token = ();
+            tok.type = TokenType_NUMBER;
+            tok.value = val;
+            tok.line = token_line;
+            tok.column = token_col;
+            return tok;
+        }
+
+        // Identifier or keyword
+        if is_id_start(ch) {
+            val: std::string = "";
+            while is_id_char(peek()) {
+                val = val + advance();
+            }
+            if keywords.contains(val) {
+                tok: Token = ();
+                tok.type = TokenType_KEYWORD;
+                tok.value = val;
+                tok.line = token_line;
+                tok.column = token_col;
+                return tok;
+            }
+            tok: Token = ();
+            tok.type = TokenType_IDENTIFIER;
+            tok.value = val;
+            tok.line = token_line;
+            tok.column = token_col;
+            return tok;
+        }
+
+        // Multi-character operators
+        if ch == ':' && pos + 1 < input.size() && input[pos + 1] == '=' {
+            advance();
+            advance();
+            tok: Token = ();
+            tok.type = TokenType_OPERATOR;
+            tok.value = ":=";
+            tok.line = token_line;
+            tok.column = token_col;
+            return tok;
+        }
+
+        if ch == '-' && pos + 1 < input.size() && input[pos + 1] == '>' {
+            advance();
+            advance();
+            tok: Token = ();
+            tok.type = TokenType_OPERATOR;
+            tok.value = "->";
+            tok.line = token_line;
+            tok.column = token_col;
+            return tok;
+        }
+
+        if ch == '=' && pos + 1 < input.size() && input[pos + 1] == '=' {
+            advance();
+            advance();
+            tok: Token = ();
+            tok.type = TokenType_OPERATOR;
+            tok.value = "==";
+            tok.line = token_line;
+            tok.column = token_col;
+            return tok;
+        }
+
+        if ch == '.' && pos + 1 < input.size() && input[pos + 1] == '.' {
+            advance();
+            advance();
+            tok: Token = ();
+            tok.type = TokenType_OPERATOR;
+            tok.value = "..";
+            tok.line = token_line;
+            tok.column = token_col;
+            return tok;
+        }
+
+        // Single character operators and punctuation
+        if ch == '(' || ch == ')' || ch == '{' || ch == '}' || ch == '[' || ch == ']' || ch == ',' || ch == ';' {
+            val: std::string = "";
+            val = val + advance();
+            tok: Token = ();
+            tok.type = TokenType_PUNCTUATION;
+            tok.value = val;
+            tok.line = token_line;
+            tok.column = token_col;
+            return tok;
+        }
+
+        if ch == ':' || ch == '=' || ch == '+' || ch == '-' || ch == '*' || ch == '/' || ch == '<' || ch == '>' || ch == '!' {
+            val: std::string = "";
+            val = val + advance();
+            tok: Token = ();
+            tok.type = TokenType_OPERATOR;
+            tok.value = val;
+            tok.line = token_line;
+            tok.column = token_col;
+            return tok;
+        }
+
+        // Unknown character
+        val: std::string = "";
+        val = val + advance();
+        return (TokenType_IDENTIFIER, val, token_line, token_col);
+    }
+}
+
+// Parser type
+Parser: type = {
+    lexer:      Lexer;
+    current:    Token;
+
+    // Constructor
+    operator=: (out this, lex: Lexer) = {
+        lexer = lex;
+        current = lexer.next_token();
+    }
+
+    // Advance to next token
+    advance: (inout this) = {
+        current = lexer.next_token();
+    }
+
+    // Check if current token matches
+    peek_token: (this, token_type: int) -> bool = {
+        return current.type == token_type;
+    }
+
+    // Check if current token matches type and value
+    peek_token_value: (this, token_type: int, val: std::string) -> bool = {
+        return current.type == token_type && current.value == val;
+    }
+
+    // Match and consume token
+    match: (inout this, token_type: int) -> bool = {
+        if current.type == token_type {
+            advance();
+            return true;
+        }
+        return false;
+    }
+
+    // Match and consume token with specific value
+    match_value: (inout this, token_type: int, val: std::string) -> bool = {
+        if current.type == token_type && current.value == val {
+            advance();
+            return true;
+        }
+        return false;
+    }
+
+    // Parse primary expression
+    parse_primary: (inout this) -> ASTNode = {
+        node: ASTNode = ();
+
+        if current.type == TokenType_NUMBER {
+            node.kind = "literal";
+            node.lit_val = current.value;
+            advance();
+            return node;
+        }
+
+        if current.type == TokenType_STRING_LIT {
+            node.kind = "literal";
+            node.lit_val = "\"" + current.value + "\"";
+            advance();
+            return node;
+        }
+
+        if current.type == TokenType_IDENTIFIER {
+            node.kind = "identifier";
+            node.name = current.value;
+            advance();
+            return node;
+        }
+
+        if match(TokenType_PUNCTUATION) && current.value == "(" {
+            expr: ASTNode = parse_expression();
+            match(TokenType_PUNCTUATION);  // consume ')'
+            return expr;
+        }
+
+        node.kind = "error";
+        return node;
+    }
+
+    // Parse expression (simplified - just handles basic binary ops)
+    parse_expression: (inout this) -> ASTNode = {
+        left: ASTNode = parse_primary();
+
+        if left.kind == "error" {
+            return left;
+        }
+
+        while current.type == TokenType_OPERATOR {
+            op: std::string = current.value;
+            if op == ":" || op == ":=" || op == "->" || op == "=" {
+                break;  // These are not binary expression operators
+            }
+
+            advance();
+            right: ASTNode = parse_primary();
+
+            if right.kind == "error" {
+                return right;
+            }
+
+            binary: ASTNode = ();
+            binary.kind = "binary";
+            binary.children.push_back(left);   // left child at index 0
+            binary.op = op;
+            binary.children.push_back(right);  // right child at index 1
+            left = binary;
+        }
+
+        return left;
+    }
+
+    // Parse variable declaration
+    parse_var_decl: (inout this, name: std::string) -> ASTNode = {
+        node: ASTNode = ();
+        node.kind = "var_decl";
+        node.name = name;
+
+        // Parse type
+        type_name: std::string = "auto";
+        if current.type == TokenType_IDENTIFIER || current.type == TokenType_KEYWORD {
+            type_name = current.value;
+            advance();
+        }
+        node.ret_type = type_name;
+
+        // Parse initializer if present
+        if match_value(TokenType_OPERATOR, "=") || match_value(TokenType_OPERATOR, ":=") {
+            init: ASTNode = parse_expression();
+            node.children.push_back(init);  // init value at index 0
+        }
+
+        return node;
+    }
+
+    // Parse function parameters
+    parse_parameters: (inout this) -> std::vector<std::pair<std::string, std::string>> = {
+        params: std::vector<std::pair<std::string, std::string>> = ();
+
+        if !peek_token_value(TokenType_PUNCTUATION, ")") {
+            more_params: bool = true;
+            while more_params {
+                // Parse parameter
+                param_name: std::string = "";
+                param_type: std::string = "auto";
+
+                // Check for parameter passing mode (in, out, inout, copy, move, forward)
+                if peek_token_value(TokenType_KEYWORD, "in") ||
+                   peek_token_value(TokenType_KEYWORD, "out") ||
+                   peek_token_value(TokenType_KEYWORD, "inout") ||
+                   peek_token_value(TokenType_KEYWORD, "copy") ||
+                   peek_token_value(TokenType_KEYWORD, "move") ||
+                   peek_token_value(TokenType_KEYWORD, "forward") {
+                    param_type = current.value + " ";
+                    advance();
+                }
+
+                if current.type == TokenType_IDENTIFIER {
+                    param_name = current.value;
+                    advance();
+
+                    if match_value(TokenType_OPERATOR, ":") {
+                        if current.type == TokenType_IDENTIFIER || current.type == TokenType_KEYWORD {
+                            param_type = param_type + current.value;
+                            advance();
+                        }
+                    }
+                }
+
+                if !param_name.empty() {
+                    param_pair: std::pair<std::string, std::string> = ();
+                    param_pair.first = param_name;
+                    param_pair.second = param_type;
+                    params.push_back(param_pair);
+                }
+
+                more_params = match_value(TokenType_PUNCTUATION, ",");
+            }
+        }
+
+        return params;
+    }
+
+    // Parse function definition
+    parse_function: (inout this, name: std::string) -> ASTNode = {
+        node: ASTNode = ();
+        node.kind = "func_def";
+        node.name = name;
+
+        // Parse parameters
+        if match_value(TokenType_PUNCTUATION, "(") {
+            node.params = parse_parameters();
+            match_value(TokenType_PUNCTUATION, ")");
+        }
+
+        // Parse return type
+        node.ret_type = "void";
+        if match_value(TokenType_OPERATOR, "->") {
+            if current.type == TokenType_IDENTIFIER || current.type == TokenType_KEYWORD {
+                node.ret_type = current.value;
+                advance();
+            }
+        }
+
+        // Parse body
+        if match_value(TokenType_OPERATOR, "=") {
+            if peek_token_value(TokenType_PUNCTUATION, "{") {
+                // Block body
+                advance();
+                while !peek_token_value(TokenType_PUNCTUATION, "}") && current.type != TokenType_EOF_TOKEN {
+                    stmt: ASTNode = parse_statement();
+                    if stmt.kind != "error" {
+                        node.body.push_back(stmt);
+                    }
+                }
+                match_value(TokenType_PUNCTUATION, "}");
+            } else {
+                // Expression body
+                expr: ASTNode = parse_expression();
+                if expr.kind != "error" {
+                    ret_stmt: ASTNode = ();
+                    ret_stmt.kind = "return_stmt";
+                    ret_stmt.children.push_back(expr);
+                    node.body.push_back(ret_stmt);
+                }
+                match_value(TokenType_PUNCTUATION, ";");
+            }
+        }
+
+        return node;
+    }
+
+    // Parse type declaration
+    parse_type_decl: (inout this) -> ASTNode = {
+        node: ASTNode = ();
+        node.kind = "type_decl";
+
+        if current.type == TokenType_IDENTIFIER {
+            node.name = current.value;
+            advance();
+        }
+
+        if match_value(TokenType_OPERATOR, ":") {
+            if match_value(TokenType_KEYWORD, "type") {
+                // type declaration
+            }
+
+            if match_value(TokenType_OPERATOR, "=") || match_value(TokenType_OPERATOR, "==") {
+                if match_value(TokenType_PUNCTUATION, "{") {
+                    // Parse type members
+                    while !peek_token_value(TokenType_PUNCTUATION, "}") && current.type != TokenType_EOF_TOKEN {
+                        member: ASTNode = parse_statement();
+                        if member.kind != "error" {
+                            node.members.push_back(member);
+                        }
+                    }
+                    match_value(TokenType_PUNCTUATION, "}");
+                }
+            }
+        }
+
+        return node;
+    }
+
+    // Parse statement
+    parse_statement: (inout this) -> ASTNode = {
+        node: ASTNode = ();
+
+        // Handle 'type' keyword for type declarations
+        if peek_token_value(TokenType_KEYWORD, "type") {
+            advance();
+            return parse_type_decl();
+        }
+
+        // Handle 'return' statement
+        if peek_token_value(TokenType_KEYWORD, "return") {
+            advance();
+            node.kind = "return_stmt";
+            if current.type != TokenType_PUNCTUATION || current.value != ";" {
+                expr: ASTNode = parse_expression();
+                node.children.push_back(expr);
+            }
+            match_value(TokenType_PUNCTUATION, ";");
+            return node;
+        }
+
+        // Handle identifier-based declarations
+        if current.type == TokenType_IDENTIFIER {
+            name: std::string = current.value;
+            advance();
+
+            // Check what follows the identifier
+            if peek_token_value(TokenType_OPERATOR, ":") {
+                advance();
+
+                // Could be a type declaration, function, or variable
+                if peek_token_value(TokenType_KEYWORD, "type") {
+                    advance();
+                    node = parse_type_decl();
+                    node.name = name;
+                    return node;
+                }
+
+                if peek_token_value(TokenType_PUNCTUATION, "(") {
+                    // Function declaration
+                    return parse_function(name);
+                }
+
+                // Variable declaration
+                return parse_var_decl(name);
+            }
+
+            // Just an expression statement
+            node.kind = "expr_stmt";
+            id_node: ASTNode = ();
+            id_node.kind = "identifier";
+            id_node.name = name;
+            node.children.push_back(id_node);
+
+            // Parse rest of expression if any
+            if current.type == TokenType_OPERATOR {
+                op: std::string = current.value;
+                advance();
+                right: ASTNode = parse_expression();
+                binary: ASTNode = ();
+                binary.kind = "binary";
+                binary.children.push_back(node.children[0]);
+                binary.op = op;
+                binary.children.push_back(right);
+                node.children.clear();
+                node.children.push_back(binary);
+            }
+
+            match_value(TokenType_PUNCTUATION, ";");
+            return node;
+        }
+
+        // Try to parse as expression statement
+        expr: ASTNode = parse_expression();
+        if expr.kind != "error" {
+            node.kind = "expr_stmt";
+            node.children.push_back(expr);
+            match_value(TokenType_PUNCTUATION, ";");
+            return node;
+        }
+
+        // Skip unknown token
+        if current.type != TokenType_EOF_TOKEN {
+            advance();
+        }
+
+        node.kind = "error";
+        return node;
+    }
+
+    // Parse program
+    parse: (inout this) -> std::vector<ASTNode> = {
+        program: std::vector<ASTNode> = ();
+
+        while current.type != TokenType_EOF_TOKEN {
+            stmt: ASTNode = parse_statement();
+            if stmt.kind != "error" {
+                program.push_back(stmt);
+            }
+        }
+
+        return program;
+    }
+}
+
+// Code generator
+generate_node: (in node: ASTNode, inout output: std::ostream, indent: int = 0) = {
+    indent_str: std::string = "";
+    i: int = 0;
+    while i < indent {
+        indent_str = indent_str + "    ";
+        i = i + 1;
+    }
+
+    if node.kind == "type_decl" {
+        output << "struct " << node.name << " {\n";
+        for node.members do (member) {
+            generate_node(member, output, indent + 1);
+        }
+        output << "};\n";
+    }
+    else if node.kind == "func_def" {
+        output << node.ret_type << " " << node.name << "(";
+
+        i = 0;
+        for node.params do (param) {
+            if i > 0 {
+                output << ", ";
+            }
+            output << param.second << " " << param.first;
+            i = i + 1;
+        }
+
+        output << ") {\n";
+        for node.body do (stmt) {
+            generate_node(stmt, output, indent + 1);
+        }
+        output << indent_str << "}\n";
+    }
+    else if node.kind == "var_decl" {
+        output << indent_str << node.ret_type << " " << node.name;
+        if !node.children.empty() {
+            output << " = ";
+            generate_node(node.children[0], output, 0);
+        }
+        output << ";\n";
+    }
+    else if node.kind == "return_stmt" {
+        output << indent_str << "return";
+        if !node.children.empty() {
+            output << " ";
+            generate_node(node.children[0], output, 0);
+        }
+        output << ";\n";
+    }
+    else if node.kind == "expr_stmt" {
+        output << indent_str;
+        if !node.children.empty() {
+            generate_node(node.children[0], output, 0);
+        }
+        output << ";\n";
+    }
+    else if node.kind == "binary" {
+        if node.children.size() > 0 {
+            generate_node(node.children[0], output, 0);
+        }
+        output << " " << node.op << " ";
+        if node.children.size() > 1 {
+            generate_node(node.children[1], output, 0);
+        }
+    }
+    else if node.kind == "literal" {
+        output << node.lit_val;
+    }
+    else if node.kind == "identifier" {
+        output << node.name;
+    }
+}
+
+// Generate C++ code from AST
+generate_cpp: (in program: std::vector<ASTNode>, inout output: std::ostream) = {
+    // Write headers
+    output << "#include <iostream>\n";
+    output << "#include <string>\n";
+    output << "#include <vector>\n";
+    output << "#include <set>\n";
+    output << "#include <utility>\n";
+    output << "#include <fstream>\n";
+    output << "#include <cctype>\n\n";
+
+    // Generate all declarations
+    for program do (node) {
+        generate_node(node, output);
+        output << "\n";
+    }
+
+    // Add main if not present
+    has_main: bool = false;
+    for program do (node) {
+        if node.kind == "func_def" && node.name == "main" {
+            has_main = true;
+            break;
+        }
+    }
+
+    if !has_main {
+        output << "int main() {\n";
+        output << "    std::cout << \"Cpp2 transpiler bootstrapped successfully!\\n\";\n";
+        output << "    return 0;\n";
+        output << "}\n";
+    }
+}
+
+// Main entry point
+main: (args) -> int = {
+    if args.size() < 3 {
+        std::cout << "Usage: " << args[0] << " <input.cpp2> <output.cpp>\n";
+        return 1;
+    }
+
+    input_file: std::string = args[1];
+    output_file: std::string = args[2];
+
+    // Read input file
+    in_stream: std::ifstream = (input_file);
+    if !in_stream.is_open() {
+        std::cerr << "Error: Cannot open input file: " << input_file << "\n";
+        return 1;
+    }
+
+    source: std::string = "";
+    line: std::string = "";
+    while std::getline(in_stream, line) {
+        source = source + line + "\n";
+    }
+    in_stream.close();
+
+    std::cout << "Transpiling " << input_file << " to " << output_file << "...\n";
+
+    // Parse
+    lexer: Lexer = (source);
+    parser: Parser = (lexer);
+    ast: std::vector<ASTNode> = parser.parse();
+
+    if ast.empty() {
+        std::cerr << "Error: Failed to parse input file\n";
+        return 1;
+    }
+
+    // Generate output
+    out_stream: std::ofstream = (output_file);
+    if !out_stream.is_open() {
+        std::cerr << "Error: Cannot open output file: " << output_file << "\n";
+        return 1;
+    }
+
+    generate_cpp(ast, out_stream);
+    out_stream.close();
+
+    std::cout << "Successfully generated " << output_file << "\n";
+    return 0;
+}

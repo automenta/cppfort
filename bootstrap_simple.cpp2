@@ -1,0 +1,132 @@
+// Minimal Cpp2 Self-Hosting Bootstrap Transpiler
+// Simplified version that works within Cpp2 constraints
+
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <cctype>
+
+// Token types
+TokenType_ID:    int == 0;
+TokenType_OP:    int == 1;
+TokenType_NUM:   int == 2;
+TokenType_EOF:   int == 3;
+
+// Main transpiler
+transpile: (input: std::string) -> std::string = {
+    output: std::string = "#include <iostream>\n\n";
+
+    // Very basic parsing - just echo with minimal transformation
+    pos: int = 0;
+
+    while pos < cpp2::unchecked_narrow<int>(input.size()) {
+        ch: char = input[pos];
+
+        // Skip whitespace
+        if std::isspace(ch) {
+            output = output + ch;
+            pos = pos + 1;
+        }
+        // Handle identifiers
+        else if std::isalpha(ch) || ch == '_' {
+            id: std::string = "";
+            while pos < cpp2::unchecked_narrow<int>(input.size()) && (std::isalnum(input[pos]) || input[pos] == '_') {
+                id = id + input[pos];
+                pos = pos + 1;
+            }
+
+            // Simple keyword mapping
+            if id == "main" {
+                output = output + "int main";
+            } else if id == "type" {
+                output = output + "struct";
+            } else if id == "return" {
+                output = output + "return";
+            } else {
+                output = output + id;
+            }
+        }
+        // Handle operators and punctuation
+        else if ch == ':' {
+            if pos + 1 < cpp2::unchecked_narrow<int>(input.size()) && input[pos + 1] == '=' {
+                output = output + " =";
+                pos = pos + 2;
+            } else {
+                output = output + ch;
+                pos = pos + 1;
+            }
+        }
+        else if ch == '-' {
+            if pos + 1 < cpp2::unchecked_narrow<int>(input.size()) && input[pos + 1] == '>' {
+                output = output + " ";
+                pos = pos + 2;
+            } else {
+                output = output + ch;
+                pos = pos + 1;
+            }
+        }
+        else {
+            output = output + ch;
+            pos = pos + 1;
+        }
+    }
+
+    return output;
+}
+
+// File operations
+read_file: (path: std::string) -> std::string = {
+    file: std::ifstream = (path);
+    if !file.is_open() {
+        std::cerr << "Error: Cannot open " << path << "\n";
+        return "";
+    }
+
+    content: std::string = "";
+    line: std::string = "";
+    while std::getline(file, line) {
+        content = content + line + "\n";
+    }
+    file.close();
+
+    return content;
+}
+
+write_file: (path: std::string, content: std::string) = {
+    file: std::ofstream = (path);
+    if !file.is_open() {
+        std::cerr << "Error: Cannot write to " << path << "\n";
+        return;
+    }
+
+    file << content;
+    file.close();
+}
+
+// Main entry point
+main: (args) -> int = {
+    if cpp2::unchecked_narrow<int>(args.size()) < 3 {
+        std::cout << "Usage: " << args[0] << " <input.cpp2> <output.cpp>\n";
+        return 1;
+    }
+
+    input_path: std::string = args[1];
+    output_path: std::string = args[2];
+
+    std::cout << "Transpiling " << input_path << " to " << output_path << "...\n";
+
+    // Read input
+    source: std::string = read_file(input_path);
+    if source.empty() {
+        return 1;
+    }
+
+    // Transpile
+    result: std::string = transpile(source);
+
+    // Write output
+    write_file(output_path, result);
+
+    std::cout << "Done!\n";
+    return 0;
+}
