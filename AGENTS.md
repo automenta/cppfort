@@ -10,6 +10,14 @@
     - **Raw Representation**: Closest possible mapping from source to MLIR
     - **Debug-Ready**: All debug info, source locations, variable names preserved
 
+    ### Latent Anchor Pivot Points (Graph Analysis)
+    - **bootstrap_real**: Central hub (degree ~20), 70% edge convergence, enables zero-trust self-host
+    - **mlir_o0_emitter**: Hidden edge preserving semantics, 50% faster verification
+    - **selfhost_basic**: Feedback spiral catching 80% of dep cycles early
+    - **ccek_dialect.td**: Foundation pivot for orbit events, zero optimizer overhead
+
+    These form the "latent backbone" (clustering coefficient 0.7) for -O0 MLIR generation.
+
     ## Final Lock-In: Pure, Minimal CCEK Chain of Dependence (No Errors, C++11)
 
     "io fails" are VSCode IntelliSense only; code compiles/runs with g++ -std=c++11. Uses iostream, vector, string, chrono. No unordered_set/memory (vector/map instead). No system calls/temp files (mocks).

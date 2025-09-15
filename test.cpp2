@@ -1,0 +1,7 @@
+main : () -> i32 = {
+    print("Test for -O0 MLIR generation");
+    i32 x := 42;
+    i32 y := x + 1;
+    print("x + 1 = " + to_string(y));
+    return y;
+}
