@@ -1,9 +1,0 @@
-// stage2_alt_fixed.cpp2
-// Fixed Stage2 alternative Cpp2 compiler implementation
-
-#include <iostream>
-
-main: () -> int = {
-    std::cout << "Stage2 Alternative Compiler\n";
-    return 0
-}

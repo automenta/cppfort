@@ -1,0 +1,5 @@
+main : () -> i32 = {
+    // Simple main for stage1 parsing test
+    print(\"Hello, Cpp2!\");
+    return 42;
+}

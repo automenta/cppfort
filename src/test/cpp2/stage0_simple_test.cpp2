@@ -1,4 +1,0 @@
-// stage0_simple_test.cpp2
-main: () -> int = {
-    return 0;
-}

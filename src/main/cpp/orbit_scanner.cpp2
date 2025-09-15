@@ -1,0 +1,153 @@
+// orbit_scanner.cpp2 - Wide Swift Orbit Scanner (lexer-free)
+// Reuse trikeshed ISAMCursor, verbatim; borrow cppfront orbits for stage0k
+// Generate events from coroutine contexts, channel to stream
+
+#include "trikeshed.h2"  // ISAMCursor, verbatim, CoroutineContext, OrbitEvent, _v
+#include <string_view>
+#include <optional>
+#include <cstddef>
+#include <functional>
+
+export module orbit_scanner;
+
+using namespace trikeshed;
+
+// Stub Cursor for .cpp2 (transpile to C++ struct)
+Cursor := struct {
+    size: fn i32() -> i32,
+    get: fn i32 -> RowVec,
+    colIdx: Vect02[TypeMemento, string],
+    scalars: Vect0r[Scalar],
+    writeISAM: fn string -> bool
+};
+
+// Stub CoroutineContext if not in trikeshed.h2
+CoroutineContext := struct {
+    elements: map[CoroutineContextKey, any]
+};
+
+// MainOrbitParser (cppfront-style: direct match, no lexer)
+MainOrbitParser := struct {
+    stream: string_view,
+    pos: size_t := 0,
+    
+    parseMainOrbit: fn() -> optional[OrbitEvent] {
+        skipWS();
+        if !match("main :") { return none; }
+        
+        // Params: assume ()
+        skipWS(); match(":");
+        string params := parseParams();  // "()"
+        
+        // -> type
+        skipWS(); if !match("->") { return none; }
+        skipWS();
+        string retType := parseUntil(" =");  // "i32"
+        
+        // = { body }
+        skipWS(); match("=");
+        skipWS(); if !match("{") { return none; }
+        
+        CoroutineContext ctx := CoroutineContext{ .elements := { {RecordBoundary{}, any("main_open:" ~ params ~ "->" ~ retType)} } };
+        OrbitEvent openEv := OrbitEvent{ .kind := "open_orbit", .name := "main", .params := _v(params, retType), .context := ctx };
+        
+        // Body: find matching }
+        size_t braceDepth := 1;
+        size_t bodyStart := pos;
+        while pos < stream.size() && braceDepth > 0 {
+            if stream[pos] == '{' { braceDepth += 1; }
+            else if stream[pos] == '}' { braceDepth -= 1; }
+            pos += 1;
+        }
+        string body := string(stream[bodyStart .. pos-1]);
+        
+        CoroutineContext closeCtx := CoroutineContext{ .elements := { {Ordering{}, any("main_close")} } };
+        OrbitEvent closeEv := OrbitEvent{ .kind := "close_orbit", .name := "main", .params := _v("body_len", to_string(pos - bodyStart)), .context := closeCtx };
+        
+        // Verbatim log to ISAMCursor
+        Cursor isam := ISAMCursor_from_file("events.isam");  // Placeholder
+        // TODO: write openEv, closeEv to isam via verbatim
+        
+        // Hybrid Cpp1 fallback: if 'int main(', parse verbatim C++
+        if body.find("int main(") != npos {
+            openEv.params := _v("hybrid_cpp1_fallback");
+        }
+        
+        return openEv;  // Chain to yield events
+    }
+    
+    private:
+        skipWS: fn() {
+            while pos < stream.size() && isspace(stream[pos]) { pos += 1; }
+        }
+        
+        match: fn string_view -> bool {
+            if stream.substr(pos, s.size()) == s {
+                pos += s.size();
+                return true;
+            }
+            return false;
+        }
+        
+        parseParams: fn() -> string {
+            if match("(") {
+                size_t end := stream.find(")", pos);
+                string p := string(stream.substr(pos, end - pos));
+                pos := end + 1;
+                return p;
+            }
+            return "()";
+        }
+        
+        parseUntil: fn string -> string {
+            size_t end := stream.find(s, pos);
+            string t := string(stream.substr(pos, end - pos));
+            pos := end;
+            return t;
+        }
+};
+
+// Update WideOrbitScanner::parseStream
+fn WideOrbitScanner::parseStream(input: string) -> Cursor {
+    MainOrbitParser parser := MainOrbitParser{ .stream := input };
+    optional[OrbitEvent] evOpt := parser.parseMainOrbit();
+    if !evOpt { return Cursor{}; }
+    
+    OrbitEvent ev := *evOpt;
+    
+    // Generate C++ from events (IR backward: events -> verbatim C++)
+    string cppOut := generateCppFromOrbit(ev);
+    
+    // For build: stub write, return event cursor
+    return createEventCursor(ev);
+}
+
+fn generateCppFromOrbit(ev: OrbitEvent) -> string {
+    // cppfront borrow: orbits to C++ main()
+    return "int main() { // " ~ ev.kind ~ " " ~ ev.name ~ "\n  verbatim { printf(\"Parsed orbits\"); }\n  return 42;\n}";
+}
+
+private fn createEventCursor(ev: OrbitEvent) -> Cursor {
+    // Single event cursor for ISAM logging
+    return Cursor{
+        .size := fn() -> i32 { 1 },
+        .get := [ev](i32 i) -> RowVec {
+            if i != 0 { throw out_of_range("single"); }
+            return RowVec{
+                .size := fn() -> i32 { 1 },
+                .get := [ev](i32 j) -> Pai2[any, CellMeta] {
+                    if j != 0 { throw out_of_range("single"); }
+                    CellMeta meta := fn() -> CoroutineContext { CoroutineContext{}; };
+                    return Pai2[any, CellMeta]::create(any(ev), meta);
+                }
+            };
+        },
+        .colIdx := Vect02[TypeMemento, string]{ .first := 1, .second := [](i32) -> Pai2[TypeMemento, string] { return Pai2[TypeMemento, string]::create(TypeMemento{}, "event"); } },
+        .scalars := Vect0r[Scalar]{ .first := 1, .second := [](i32) -> Scalar { return createScalar(TypeMemento{}, "OrbitEvent"); } },
+        .writeISAM := [](string fn) { writeISAM(Cursor{}, fn); }
+    };
+}
+
+export WideOrbitScanner makeScanner() -> WideOrbitScanner {
+    return WideOrbitScanner{};
+}

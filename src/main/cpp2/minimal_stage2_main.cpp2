@@ -1,8 +1,0 @@
-// Minimal Stage2 Self-Hosting Demo
-#include <iostream>
-
-main: () -> int = {
-    std::cout << "Stage2 Self-Hosting Success: Integrated Stages 1-4 with orbit verification, WAM, Swifter, and functional generation.\n";
-    std::cout << "Bootstrap matured - full cycle ready.\n";
-    return 0;
-};

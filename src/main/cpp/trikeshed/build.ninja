@@ -1,0 +1,22 @@
+# trikeshed/build.ninja
+# Build configuration for TrikeShed h2/cpp2 library
+
+builddir = build
+cxx = clang++
+cxxflags = -std=c++20 -O2 -Wall -I.
+
+# Build rules
+rule cxx_compile
+  command = $cxx $cxxflags -c $in -o $out
+  description = CXX $in -> $out
+
+rule ar_lib
+  command = ar rcs $out $in
+  description = AR $out
+
+# TrikeShed library
+build $builddir/trikeshed.o: cxx_compile trikeshed.cpp
+build $builddir/libtrikeshed.a: ar_lib $builddir/trikeshed.o
+
+# Default target
+default $builddir/libtrikeshed.a

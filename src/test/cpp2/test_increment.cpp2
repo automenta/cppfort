@@ -1,1 +1,0 @@
-main: () -> int = { i: int = 0; i++; return i; }

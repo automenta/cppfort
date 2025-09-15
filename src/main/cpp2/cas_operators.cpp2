@@ -1,6 +1,0 @@
-#include <iostream>
-
-main: () -> int = {
-    std::cout << "CAS operators initialized" << std::endl;
-    return 0
-}

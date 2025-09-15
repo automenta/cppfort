@@ -1,52 +1,34 @@
-// 2b_orbit.cpp2 - Binary/Bridge Orbit Specialization
-// Delta from C++17: Binary compatibility, ABI stability, interop
-// Expansions: Foreign function interfaces, binary serialization, cross-language interop
+// 2b_orbit.cpp2
+// Famous orbits implementation - borrow from cppfront
+// 2-bit orbit for basic scoping (e.g., function orbit)
 
-#include <iostream>
-#include <vector>
-#include <string>
+export module orbits.2b_orbit;
 
-using std::string;
-using std::vector;
-using std::cout;
-using std::endl;
+import std;
+import trikeshed;
+import orbit_scanner;
 
-get_binary_serialization_support: () -> bool = {
-    // Check for binary serialization capabilities
-    return true; // 2b has binary serialization
+using namespace trikeshed;
+
+// Basic orbit combinator
+struct Orbit2B {
+    std::string name;
+    std::function<void(CoroutineContext)> open;
+    std::function<void(CoroutineContext)> close;
+};
+
+// Parse simple main() orbit
+OrbitEvent parseMainOrbit(const std::string& code) {
+    // Placeholder: detect \"main : () -> i32 = { ... }\"
+    // Generate events without lexer
+    OrbitEvent ev{ .kind = \"open_orbit\", .name = \"main\" };
+    return ev;
 }
 
-get_ffi_interface_support: () -> bool = {
-    // Check for FFI capabilities
-    return true; // 2b has FFI support
-}
-
-get_abi_stability_guarantees: () -> bool = {
-    // Check for ABI stability
-    return true; // 2b provides ABI stability
-}
-
-main: () -> int = {
-    bridge_name: string = "2b_orbit";
-    bridge_energy: double = 2.0;
-    
-    bridge_features: vector<string> = ("ffi_interface", "binary_serialization", "abi_stability");
-    binary_compat: vector<string> = ("stable_abi_guarantees", "backward_compatibility", "forward_compatibility");
-    
-    cout << "Binary Bridge Orbit: " << bridge_name << endl;
-    cout << "Energy Level: " << bridge_energy << endl;
-    cout << "Bridge Features: " << bridge_features.size() << endl;
-    cout << "Binary Compatibility: " << binary_compat.size() << endl;
-    
-    if get_binary_serialization_support() {
-        cout << "✅ Binary Serialization: Available" << endl;
-    }
-    if get_ffi_interface_support() {
-        cout << "✅ FFI Interface: Available" << endl;
-    }
-    if get_abi_stability_guarantees() {
-        cout << "✅ ABI Stability: Guaranteed" << endl;
-    }
-    
-    return 0;
+export Orbit2B createMainOrbit() {
+    return Orbit2B{
+        .name = \"main\",
+        .open = [](CoroutineContext ctx) { /* log open */ },
+        .close = [](CoroutineContext ctx) { /* log close */ }
+    };
 }

@@ -1,0 +1,32 @@
+// wide_buffer.cpp2
+// Wide buffer for scanner events - efficient lexer-free buffering
+
+export module wide_buffer;
+
+import std;
+import trikeshed;
+
+using namespace trikeshed;
+
+// Wide buffer abstraction for stream processing
+struct WideBuffer {
+    ByteBuffer data;
+    int position = 0;
+    
+    void append(const std::string& chunk) {
+        // TODO: Efficient append without copying
+    }
+    
+    std::optional<std::byte> peek() {
+        // Peek next byte for pattern matching
+        return {};
+    }
+    
+    void advance() {
+        position++;
+    }
+};
+
+export WideBuffer createWideBuffer() {
+    return WideBuffer{};
+}

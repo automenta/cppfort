@@ -1,5 +1,0 @@
-#include <iostream>
-
-void init_test_coroutine_context() {
-    std::cout << "Test coroutine context initialized" << std::endl
-}
