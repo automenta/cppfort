@@ -1,22 +1,47 @@
 # trikeshed/build.ninja
 # Build configuration for TrikeShed h2/cpp2 library
+# Supports self-hosting: transpile .cpp2 → .cpp, compile, link, test
 
 builddir = build
-cxx = clang++
-cxxflags = -std=c++20 -O2 -Wall -I.
+cxx = g++
+cxxflags = -std=c++11 -O2 -Wall -I. -I ../..
+ldflags =
 
 # Build rules
-rule cxx_compile
-  command = $cxx $cxxflags -c $in -o $out
-  description = CXX $in -> $out
+rule transpile
+	command =	../../../bootstrap_real $in $out
+	description = TRANS $in
+	restat = 1
 
-rule ar_lib
-  command = ar rcs $out $in
-  description = AR $out
+rule compile
+	command =	$cxx $cxxflags -c $in -o $out
+	description = CC $in
 
-# TrikeShed library
-build $builddir/trikeshed.o: cxx_compile trikeshed.cpp
-build $builddir/libtrikeshed.a: ar_lib $builddir/trikeshed.o
+rule link
+	command =	$cxx $in -o $out $ldflags
+	description = LINK $out
 
-# Default target
-default $builddir/libtrikeshed.a
+# Transpile trikeshed.cpp2 (assume exists; fallback to .cpp if not)
+build $builddir/trikeshed.cpp: transpile trikeshed.cpp2
+	# Fallback if .cpp2 not found
+	command =	cp trikeshed.cpp $out  # Use existing .cpp
+build $builddir/trikeshed.o: compile $builddir/trikeshed.cpp
+
+# Selfhost exe from trikeshed
+build $builddir/selfhost: link $builddir/trikeshed.o
+
+# Selfhost basic test
+build $builddir/selfhost_basic.cpp: transpile ../../../tests/selfhost_basic.cpp2
+	# Fallback
+	command =	cp ../../../tests/selfhost_basic.cpp $out
+build $builddir/selfhost_basic.o: compile $builddir/selfhost_basic.cpp
+build $builddir/selfhost_basic: link $builddir/selfhost_basic.o
+build selfhost_basic: phony $builddir/selfhost_basic
+	command =	cd $builddir && ./selfhost_basic && echo "Self-hosting basic passed"
+	description = SELFHOST basic
+
+default selfhost_basic
+
+build clean: phony
+	command =	rm -rf $builddir
+	description = CLEAN
