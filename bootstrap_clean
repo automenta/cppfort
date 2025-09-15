@@ -1,4 +1,4 @@
 #!/bin/bash
-# Minimal cpp2 transpiler stub for testing
-echo "// Stub transpiled from cpp2" > /dev/null
-exit 0
+# Stage0k bootstrap transpiler - uses bootstrap_real
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+"$SCRIPT_DIR/bootstrap_real" "$@"

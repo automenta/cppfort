@@ -1,0 +1,1 @@
+test_couchdb_comprehensive.o: test_couchdb_comprehensive.cpp

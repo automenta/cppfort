@@ -1,0 +1,4 @@
+main: () -> int = {
+    print: \"Hello pure Cpp2 with g++-13\";
+    return 0;
+};

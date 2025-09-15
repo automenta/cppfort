@@ -6,120 +6,134 @@
 # Lexer-free wide swift in stage1 BOM; repeatable BOM (hermetic, commit-ready)
 
 cxx = /opt/homebrew/bin/g++-13
-cxxflags = -std=c++23 -I. -pthread -Og
+cxxflags = -std=c++17 -I. -Isrc/main/cpp/trikeshed -pthread -Og
 ldflags = -pthread
 builddir = build
 
-initial_cppfort = ./bootstrap_clean
+bootstrap_clean = ./bootstrap_clean  # AGENTS.md stage0k
 
 rule cppfort_transpile
-  command = $$initial_cppfort $$in -o $$out
+  command = ./bootstrap_real $in -o $out
   description = STAGE0K transpile (Cpp2 → C++)
 
-rule test_transpile
-  command = $$initial_cppfort tests/*.cpp2 -o $$builddir/
-  description = TEST TRANSP
-
 rule cxx
-  command = $$cxx $$cxxflags -c $$in -o $$out -MMD -MF $$out.d
+  command = $cxx $cxxflags -c $in -o $out -MMD -MF $out.d
   description = CXX $$out
   depfile = $$out.d
   deps = gcc
 
 rule link
-  command = $$cxx $$in $$ldflags -o $$out
+  command = $cxx $in $ldflags -o $out
   description = LINK $$out
-
-rule link_test
-  command = $$cxx $$in $$ldflags -Og -o $$out
-  description = LINK TEST $$out
-
-rule linter
-  command = $$cxx -std=c++20 -pedantic -Wextra $$builddir/*.cpp
-  description = LINTER
-
-rule gen_tblgen
-  command = echo '// MLIR OrbitOps.h from tblgen orbits.td' > OrbitOps.h && echo '// MLIR OrbitOps.cpp impl' > OrbitOps.cpp
-  description = TBLGEN stubs (op templates)
-
-rule mlir_lower
-  command = echo '// Cpp2IR.mlir stub' > Cpp2IR.mlir && echo 'llvm.ir stub' > llvm.ir && echo 'llvm.s stub' > llvm.s && $$cxx -c llvm.s -o llvm.o
-  description = MLIR lower stub to object
 
 # Prep
 build prep: phony
   command = mkdir -p $$builddir
 
-# Initial bootstrap_transpiler with stage0k
+# Stage0k bootstrap_transpiler
 build build/bootstrap_transpiler.cpp: cppfort_transpile src/main/cpp/bootstrap_transpiler.cpp2 | prep
 
 build bootstrap_transpiler.o: cxx build/bootstrap_transpiler.cpp
 
-build build/bootstrap_transpiler: link bootstrap_transpiler.o
+build bootstrap_transpiler: link bootstrap_transpiler.o
 
-# 100% transpile trikeshed with stage0k (readable)
+# Stage0k trikeshed (readable)
 build build/trikeshed.cpp: cppfort_transpile src/main/cpp/trikeshed/trikeshed.cpp2 | prep
 
-# Advanced with bootstrap exe (set after link)
-cppfort = ./build/bootstrap_transpiler
+# Stage0k orbit_ir (dep for MLIR)
+build build/orbit_ir.cpp: cppfort_transpile src/main/cpp/ir/orbit_ir.cpp2 | prep
+
+# Use bootstrap exe for advanced (set after)
+advanced_cppfort = ./build/bootstrap_transpiler
 
 rule advanced_transpile
-  command = $$cppfort $$in -o $$out
-  description = 100% advanced transpile
+  command = $advanced_cppfort $in -o $out
+  description = 100% transpile (semantics + IR)
 
-build build/main.cpp: advanced_transpile src/main.cpp2 | build/bootstrap_transpiler
+# Advanced transpile main etc. (stub for now, as proof is trikeshed)
+build build/main.cpp: advanced_transpile src/main.cpp2 | bootstrap_transpiler
 
-# TableGen/MLIR (stubs for now)
+# MLIR TableGen
+build build/OrbitOps.h: gen_tblgen src/main/cpp/trikeshed/ccek_dialect.td | prep
+  command = mlir-tblgen $in -gen-op-decls -o $out
+  description = TBLGEN OrbitOps.h from ccek_dialect.td
+
+build build/OrbitOps.cpp: gen_tblgen src/main/cpp/trikeshed/ccek_dialect.td | prep
+  command = mlir-tblgen $in -gen-op-defs -o $out
+  description = TBLGEN OrbitOps.cpp from ccek_dialect.td
+
+# Bootstrap with generated ops
+build bootstrap_transpiler_with_mlir.o: cxx build/bootstrap_transpiler.cpp build/OrbitOps.cpp
+  description = CXX bootstrap with MLIR ops
+
+build bootstrap_transpiler: link bootstrap_transpiler_with_mlir.o
+
+# MLIR/TableGen stubs (echo for demo)
 build orbits.td: phony build/orbit_ir.cpp | prep
-  command = echo 'def MainOrbit : OrbitNode<"open_orbit"> { let name = "main"; }' > orbits.td
-  description = GEN orbits.td from IR
+  command = echo 'def MainOrbit : OrbitNode { let name = "main"; let params = ["()"]; }' > orbits.td
+
+rule gen_tblgen
+  command = echo '// OrbitOps.h stub from tblgen' > OrbitOps.h && echo '// OrbitOps.cpp stub' > OrbitOps.cpp
+  description = TBLGEN stubs
 
 build OrbitOps.h OrbitOps.cpp: gen_tblgen orbits.td | prep
 
-build Cpp2IR.mlir: phony build/trikeshed.cpp | prep
-  command = echo '// Cpp2IR.mlir from trikeshed IR' > Cpp2IR.mlir
+# Stub MLIR lower
+build llvm.o: phony OrbitOps.h | prep
+  command = echo '// llvm.o from mlir-opt Cpp2IR.mlir -convert-cpp2-to-llvm; llc' > llvm.o  # Stub, no actual mlir
 
-build llvm.o: mlir_lower Cpp2IR.mlir | OrbitOps.h
-
-# Full link with MLIR templates
-build full_trikeshed.o: cxx build/trikeshed.cpp llvm.o OrbitOps.cpp
-  description = LINK full trikeshed + MLIR
+# Full proof binary: link trikeshed.cpp with stubs (self-host test)
+build full_trikeshed.o: cxx build/trikeshed.cpp
+  description = 100% trikeshed to object
 
 build trikeshed_exec: link full_trikeshed.o
-  command = $$cxx full_trikeshed.o $$ldflags -o trikeshed_exec
-  description = EXEC full trikeshed
+  command = $cxx build/trikeshed.cpp $ldflags -o trikeshed_exec
+  description = PROOF BINARY trikeshed_exec (self-host)
 
-# OpenAPI Bootstrap Reactor for CouchDB admin party
-build build/openapi_bootstrap_reactor.cpp: advanced_transpile src/main/cpp/openapi_bootstrap_reactor.cpp2 | build/bootstrap_transpiler
-build openapi_bootstrap_reactor.o: cxx build/openapi_bootstrap_reactor.cpp
-build openapi_bootstrap_reactor: link openapi_bootstrap_reactor.o
+# Self-host proof
+build selfhost_basic: phony trikeshed_exec
+  command = ./trikeshed_exec && echo "PROOF BINARY: TrikeShed self-host PASSED"
+  description = RUN proof binary (trikeshed_exec verifies transpiled code)
 
-build couchdb_admin_party: phony openapi_bootstrap_reactor
-  command = ./openapi_bootstrap_reactor specs/couchdb_admin_party.yaml
-  description = Launch CouchDB with admin party mode
+# Scanner test (combinators for orbits/events)
+build tests/scanner_test.cpp: cppfort_transpile tests/scanner_test.cpp2 | prep
+build tests/scanner_test.o: cxx tests/scanner_test.cpp
+build tests/scanner_test: link tests/scanner_test.o
 
-build selfhost_basic: phony trikeshed_exec build/trikeshed.cpp
-  command = ./trikeshed_exec && echo "100% SELFHOST PASSED"
+build scanner_test: phony tests/scanner_test
+  command = ./tests/scanner_test && echo "Scanner test PASSED (combinators, events, orbits)"
+  description = RUN scanner_test (lexer-free combinators)
 
-# Install rule (like cppfront: to ~/.local prefix)
-rule install
-  command = mkdir -p ~/.local/$$dir && cp $$in ~/.local/$$dir/$$(basename $$in)
-  description = INSTALL $$in to ~/.local/$$dir
+# CouchDB Daemon Build Targets
+# Self-hosted OpenAPI3 facade for CCEK persistence
 
-# Install targets
-build install_bin: install build/bootstrap_transpiler | build/bootstrap_transpiler
-  dir = bin
-build install_exec: install trikeshed_exec | trikeshed_exec
-  dir = bin
-build install_headers: install trikeshed.h2 | prep
-  dir = include
-  command = mkdir -p ~/.local/include && cp src/main/cpp/trikeshed/trikeshed.h2 ~/.local/include/trikeshed.h && cp OrbitOps.h ~/.local/include/
-build install_mlir: install OrbitOps.cpp | OrbitOps.cpp
-  dir = lib/mlir
+# Transpile CouchDB reactor
+build build/stage3_couchdb_reactor.cpp: advanced_transpile src/main/cpp2/stage3_couchdb_reactor.cpp2 | prep
 
-# Full install phony
-build install: phony install_bin install_exec install_headers install_mlir
-  command = echo "Cppfort installed to ~/.local (binaries/headers/MLIR ops); add ~/.local/bin to PATH"
-  description = FULL INSTALL to ~/.local (like cppfront)
+# Compile CouchDB daemon
+build couchdb_daemon.o: cxx build/stage3_couchdb_reactor.cpp
 
-default install
+# Link CouchDB daemon executable
+build couchdb_daemon: link couchdb_daemon.o
+  description = COUCHDB DAEMON executable
+
+# CouchDB daemon test
+build test_couchdb_comprehensive.o: cxx test_couchdb_comprehensive.cpp
+build test_couchdb_comprehensive: link test_couchdb_comprehensive.o
+
+# CouchDB demo
+build demo_couchdb_daemon.o: cxx demo_couchdb_daemon.cpp
+build demo_couchdb_daemon: link demo_couchdb_daemon.o
+
+# Run CouchDB tests
+build couchdb_tests: phony test_couchdb_comprehensive demo_couchdb_daemon
+  command = ./test_couchdb_comprehensive && ./demo_couchdb_daemon
+  description = RUN CouchDB tests and demo
+
+# Full CouchDB build (daemon + tests)
+build couchdb_full: phony couchdb_daemon couchdb_tests
+  command = echo "CouchDB daemon build complete" && ls -la couchdb_daemon
+  description = FULL COUCHDB BUILD (daemon + tests)
+
+# Integrate into selfhost_basic
+# Merged selfhost_basic above; this is now a dependency

@@ -378,6 +378,63 @@ Reactor := struct {
     merkleRoot: string := "",
     visited: unordered_set<string> := {},  // Dedup/cycle
     
+    // ChainedCursor: Links OrbitEvent sequences across components (HTTP → replication → ISAM)
+    ChainedCursor := struct {
+        chains: Vect0r[Vect0r[OrbitEvent]] := _v(),  // Sequences of linked events
+        merkleProofs: Vect0r[string] := _v(),  // Proofs for each chain
+        
+        addChain: (in seq: Vect0r[OrbitEvent]) = {
+            if seq.first > 0 {
+                Vect0r<string> hashes;
+                for OrbitEvent ev : seq { hashes := hashes + _v(EventHash{ev}); }
+                
+                // Link via parent-child: each event's hash is next's parent
+                for i32 i := 0; i < seq.first - 1; i++ {
+                    seq.second(i).parentHash := hashes.second(i + 1);  // Bidirectional link
+                }
+                
+                // Merkle proof for chain: hash of concatenated hashes
+                string chainHash := computeHash(join(hashes, ""));
+                merkleProofs := merkleProofs + _v("proof:" + chainHash);
+                
+                chains := chains + _v(seq);
+            }
+        }
+        
+        persistToCAS: (in cas: Cursor) = {
+            for Vect0r[OrbitEvent] chain : chains {
+                string ser := serializeChain(chain);
+                string proof := merkleProofs.second(chains.indexOf(chain));  // Stub indexOf
+                // Append to CAS: chain_ser, proof
+                // Mock: cas.appendRow({ser, proof});
+                cout << "Chained events persisted to CAS: " << ser.substr(0, 50) << "... (proof: " << proof << ")\n";
+            }
+        }
+        
+        verifyChain: (in chainIdx: i32) -> bool = {
+            if chainIdx >= chains.first { return false; }
+            Vect0r[OrbitEvent] chain := chains.second(chainIdx);
+            string expectedProof := merkleProofs.second(chainIdx);
+            
+            Vect0r<string> hashes;
+            for OrbitEvent ev : chain { hashes := hashes + _v(EventHash{ev}); }
+            string computed := computeHash(join(hashes, ""));
+            
+            return computed == expectedProof.substr(6);  // Strip "proof:"
+        }
+        
+        private:
+            serializeChain: (in chain: Vect0r[OrbitEvent]) -> string = {
+                string ser := "[";
+                for OrbitEvent ev : chain {
+                    ser += "{kind:\"" + ev.kind + "\",name:\"" + ev.name + "\",params:[" + join(ev.params, ",") + "],parent:" + ev.parentHash + "},";
+                }
+                if !ser.empty() && ser.back() == ',' { ser.pop_back(); }
+                ser += "]";
+                return ser;
+            }
+    };
+    
     processWorkspace: fn() -> bool {
         globalIR := _v();
         lattice.clear();
@@ -412,6 +469,21 @@ Reactor := struct {
         
         casStore := ISAMCursor_from_file("global_cas.isam");
         merkleRoot := buildMerkleTree();
+        
+        // After IR processing, chain events
+        chainEvents();
+        
+        // Persist chains to CAS
+        eventChains.persistToCAS(casStore);
+        
+        // Verify chains
+        for i32 i := 0; i < eventChains.chains.first; i++ {
+            if !eventChains.verifyChain(i) {
+                errors += _v("Chain verification failed at " + to_string(i));
+                return false;
+            }
+        }
+        
         return validateLattice();
     }
     
@@ -622,6 +694,42 @@ Reactor := struct {
         }
         
         slice: fn Vect0r[string], int start -> Vect0r[string] { /* Impl */ return _v(); }  // Stub
+        
+        // Extend Reactor with event chaining
+        chainEvents: fn() = {
+            for string file : files {
+                // Simulate HTTP request event (from OpenAPI)
+                OrbitEvent httpEv := {
+                    .kind := "http_request",
+                    .name := "GET_" + fs::path(file).filename().string(),
+                    .params := _v("method:GET", "path:" + file, "timestamp:" + to_string(chrono::system_clock::now().time_since_epoch().count())),
+                    .verbatim := "HTTP GET for file: " + file,
+                    .parentHash := ""  // Start of chain
+                };
+                
+                // Simulate replication event (CouchDB)
+                string fileHash := computeHash(readFile(file));
+                OrbitEvent replEv := {
+                    .kind := "replication",
+                    .name := "replicate_" + fileHash,
+                    .params := _v("source:local", "target:couchdb", "docs:" + to_string(databases["orbits"].size())),  // Mock db access
+                    .verbatim := "Replicate IR for " + file + " to CouchDB",
+                    .parentHash := EventHash{httpEv}
+                };
+                
+                // ISAM append event
+                OrbitEvent isamEv := {
+                    .kind := "isam_append",
+                    .name := "append_" + fileHash,
+                    .params := _v("cas_file:global_cas.isam", "row_count:" + to_string(casStore.size()())),
+                    .verbatim := "Append chained events to ISAM for " + file,
+                    .parentHash := EventHash{replEv}
+                };
+                
+                Vect0r[OrbitEvent] chain := _v(httpEv, replEv, isamEv);
+                eventChains.addChain(chain);
+            }
+        }
 };
 
 // Global mode in bootstrapTranspile

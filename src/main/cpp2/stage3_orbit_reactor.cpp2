@@ -1,0 +1,189 @@
+// Stage3 Orbit Reactor - Channelized with ISAM Cursor Integration
+// ISAM for indexed persistence: Cursor seeks in channels for lock-free lookups
+// Channels now include index_ch for cursor ops; persistence uses IsamCursor for get/seek
+
+import std;
+
+// ... (existing forward decls + new)
+IsamIndex: @struct type;
+IsamCursor: @struct type;
+
+// ===== UPDATED CHANNELIZED REACTOR WITH ISAM =====
+
+class OrbitReactor {
+public:
+    // ... (existing)
+
+private:
+    // ... (existing channels)
+    std::shared_ptr<ReactiveChannel> index_ch;  // New: For ISAM cursor operations
+    
+    // ISAM integration
+    std::unique_ptr<IsamIndex> isam_index;
+    IsamCursor persistence_cursor;  // For channelized lookups
+
+public:
+    // Updated constructor with ISAM setup
+    OrbitReactor(const std::string& storage = "/tmp/orbit_reactor.dat") : storage_path(storage),
+        persistence_cursor(nullptr) {  // Init cursor with root
+        // ... (existing init)
+        
+        // Create index channel
+        index_ch = channel_mgr->create_channel("index", "cursor_ops");
+        
+        // Setup ISAM index (capacity for orbits/persistence)
+        isam_index = std::make_unique<IsamIndex>(4096);  // 4K entries est.
+        
+        // Set index_ch handler: Process cursor seeks/inserts
+        index_ch->handler = [this](const std::any& data) {
+            if (ChannelizedOp* op = std::any_cast<ChannelizedOp>(&data)) {
+                process_index_via_channel(*op);
+            }
+            metrics.channel_messages++;
+        };
+        
+        // Add to active channels
+        active_channels.push_back(index_ch);
+        
+        // Register pure func for cursor ops
+        pure_core->register_function("cursor_seek", [this](const std::vector<std::any>& args) -> std::any {
+            if (args.size() >= 1) {
+                std::string key_str = std::any_cast<std::string>(args[0]);
+                std::span<const uint8_t> key_span(reinterpret_cast<const uint8_t*>(key_str.data()), key_str.size());
+                return cursor_seek_channelized(key_span);
+            }
+            return std::nullopt;
+        });
+    }
+    
+    // Updated bootstrap: Init ISAM with orbit keys
+    bool bootstrap_self_hosting() {
+        // ... (existing channelized init)
+        
+        // Channelized ISAM bootstrap: Insert initial orbit keys
+        ChannelizedOp index_init;
+        index_init.type = "INDEX_INIT";
+        index_init.data = "orbits_root";
+        index_init.payload = std::string("bootstrap_key");  // Dummy for index
+        index_init.target_channel = "index";
+        index_ch->send(index_init);
+        
+        // Insert sample orbit keys via channel
+        std::vector<std::string> orbit_keys = {"orbit:23", "orbit:couchdb_put", "orbit:lsmt_compact"};
+        for (const auto& key : orbit_keys) {
+            ChannelizedOp insert_op;
+            insert_op.type = "INSERT";
+            insert_op.data = key;
+            insert_op.payload = std::to_string(std::hash<std::string>{}(key));  // Offset
+            index_ch->send(insert_op);
+        }
+        
+        std::cout << "ISAM bootstrapped via index_ch: " << orbit_keys.size() << " orbit keys indexed\n";
+        
+        // ... (rest existing)
+        return true;
+    }
+    
+    // Channelized queue: Now routes to index if needed
+    void queue_operation(const std::string& operation) {
+        // ... (existing parse)
+        
+        // If op involves lookup (e.g., GET), route to index_ch first
+        if (operation.find("GET") != std::string::npos) {
+            ChannelizedOp index_op;
+            index_op.type = "SEEK";
+            index_op.data = operation.substr(4);  // Extract path/key
+            index_ch->send(index_op);
+        }
+    }
+    
+    // ISAM cursor seek (channel-mediated)
+    std::optional<std::pair<std::span<const uint8_t>, uint64_t>> cursor_seek_channelized(std::span<const uint8_t> key) {
+        // Use IsamCursor for zero-allocation seek
+        auto entry = persistence_cursor.seek(key);
+        if (entry.has_value()) {
+            auto [found_key, offset] = entry.value();
+            // Channel result for further processing
+            ChannelizedOp result_op;
+            result_op.type = "SEEK_FOUND";
+            result_op.payload = static_cast<std::any>(offset);
+            response_ch->send(result_op);
+            return entry;
+        }
+        return std::nullopt;
+    }
+
+private:
+    // New: Channelized index processing
+    void process_index_via_channel(const ChannelizedOp& op) {
+        if (op.type == "INSERT") {
+            std::string key_str = op.data;
+            uint64_t offset = std::stoull(std::any_cast<std::string>(op.payload));
+            std::span<const uint8_t> key_span(reinterpret_cast<const uint8_t*>(key_str.data()), key_str.size());
+            isam_index->insert(key_span, offset);
+            std::cout << "Indexed via channel: " << key_str << " @ " << offset << "\n";
+        } else if (op.type == "SEEK") {
+            std::string key_str = op.data;
+            std::span<const uint8_t> key_span(reinterpret_cast<const uint8_t*>(key_str.data()), key_str.size());
+            auto result = cursor_seek_channelized(key_span);
+            if (result.has_value()) {
+                // Forward to persistence_ch for value fetch
+                ChannelizedOp persist_lookup;
+                persist_lookup.type = "LOOKUP";
+                persist_lookup.data = key_str;
+                persistence_ch->send(persist_lookup);
+            }
+        } else if (op.type == "INDEX_INIT") {
+            // Init cursor with root page
+            persistence_cursor = IsamCursor(isam_index->pages);
+            std::cout << "ISAM cursor initialized via channel\n";
+        }
+    }
+    
+    // Updated persistence handler: Use cursor for gets
+    void process_persistence_via_channel(const ChannelizedOp& op) {
+        if (op.type == "LOOKUP") {  // From index seek
+            std::string key_str = op.data;
+            std::span<const uint8_t> key_span(reinterpret_cast<const uint8_t*>(key_str.data()), key_str.size());
+            
+            // First seek index via cursor
+            auto entry = persistence_cursor.seek(key_span);
+            if (entry.has_value()) {
+                auto [_, offset] = entry.value();
+                // Fetch value at offset (LSMT get)
+                auto value = persistence->get(key_span);  // Now cursor-informed
+                if (value.has_value()) {
+                    // Channel response
+                    ChannelizedOp value_op;
+                    value_op.type = "VALUE_FOUND";
+                    value_op.payload = std::string(reinterpret_cast<const char*>(value.value().data()), value.value().size());
+                    response_ch->send(value_op);
+                }
+            }
+        } else {
+            // ... (existing PUT/DELETE)
+        }
+    }
+    
+    // Updated reactor_loop: Include index_ch polling
+    void reactor_loop() {
+        // ... (existing, active_channels already includes index_ch)
+        // In the for loop over active_channels, it now polls index_ch too
+    }
+    
+    // ... (rest unchanged)
+};
+
+// ===== UPDATED MAIN WITH ISAM DEMO =====
+
+int main() {
+    // ... (existing)
+    
+    // Demo ISAM via channels
+    reactor.queue_operation("GET /mydb/doc1");  // Routes to index_ch → seek → persistence_ch → response_ch
+    reactor.queue_operation("INSERT orbit:custom {\"data\":42}");  // To index_ch
+    
+    // ... (sleep/print/stop)
+    
+    return 0;
+}

@@ -138,6 +138,38 @@ MainOrbitParser := struct {
             return none;
         }
         
+        createEventCursor: fn(OrbitEvent ev) -> Cursor {
+            return Cursor{
+                .size = fn() -> i32 { 1 },
+                .get = [ev](i32 row) -> RowVec {
+                    return RowVec{
+                        .size = fn() -> i32 { 5 },  // kind, name, params.size, verbatim.length, orbit_id
+                        .get = [ev](i32 col) -> Pai2[any, CellMeta] {
+                            any data;
+                            CellMeta meta = fn() -> CoroutineContext { return ev.context; };
+                            switch col {
+                                case 0: data = any(ev.kind);
+                                case 1: data = any(ev.name);
+                                case 2: data = any(to_string(ev.params.first));
+                                case 3: data = any(to_string(ev.verbatim.size()));
+                                case 4: data = any(ev.orbit_id);  // Compute hash
+                            }
+                            return t2(data, meta);
+                        }
+                    };
+                },
+                .colIdx = Vect02[TypeMemento, string]{ .first = 5, .second = [](i32 i) -> Pai2[TypeMemento, string] { /* Stub */ return t2(TypeMemento{}, "col" + to_string(i)); } },
+                .scalars = Vect0r[Scalar]{ .first = 5, .second = [](i32 i) -> Scalar { return createScalar(TypeMemento{}, "event_col" + to_string(i)); } },
+                .writeISAM = fn(string filename) -> bool {
+                    // Append to ISAM file (mock write)
+                    ofstream file(filename, ios::app);
+                    file << ev.kind << "," << ev.name << "," << ev.params.first << "," << ev.verbatim.length() << "," << ev.orbit_id << "\n";
+                    file.close();
+                    return true;
+                }
+            };
+        }
+        
         skipWS: fn() {
             while pos < stream.size() && (isspace(stream[pos]) || stream[pos] == '\n' || stream[pos] == '\r') { pos += 1; }
         }
