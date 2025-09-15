@@ -36,7 +36,8 @@ struct FileChannel;
 //==============================================================================
 
 // TypeMemento interface - marker for type metadata
-struct TypeMemento {
+class TypeMemento {
+public:
     virtual int networkSize();
     virtual ~TypeMemento() = default;
 };
@@ -44,6 +45,7 @@ struct TypeMemento {
 // Pai2 interface - pair abstraction
 template<typename F, typename S>
 struct Pai2 {
+public:
     F first;
     S second;
     static Pai2<F, S> create(F f, S s);
@@ -441,8 +443,8 @@ typealias Cursor = Series<RowVec>
   compile time. The combine function creates a top list of blocks (an Array or vararg of Series) and a sequential index
   of the lengths to redirect a lookup into. the Joined columns or combined Series being immutable, the lookups can
   behave like B+Tree but the block size makes no attempt at uniformity or balancing nodes. A chunked list iterator could
-  approximate the layout of a B+Tree cheaply. 
-    
+  approximate the layout of a B+Tree cheaply.
+
 
 
 

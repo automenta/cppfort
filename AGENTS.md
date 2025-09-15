@@ -39,5 +39,9 @@ YOU ARE WORKING BACKWARD FROM THE IR, THEN THE C++
 
 The first target is main parsing main()
 
-a single SHORT ninjabuild will ensure a repeatable BOM at commit time. 
+a single SHORT ninjabuild will ensure a repeatable BOM at commit time.
+
+## Self-Hosting Claims
+
+Any claim of self-hosting needs a commit and a clean ninja file not confusing the end product.
 

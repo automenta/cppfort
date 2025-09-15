@@ -7,6 +7,7 @@
 #include <optional>
 #include <cstddef>
 #include <functional>
+#include "../ir/orbit_ir.cpp2"  // New IR
 
 export module orbit_scanner;
 
@@ -30,55 +31,115 @@ CoroutineContext := struct {
 MainOrbitParser := struct {
     stream: string_view,
     pos: size_t := 0,
+    events: Vect0r[OrbitEvent] := _v(),  // In-memory collection for tests
     
-    parseMainOrbit: fn() -> optional[OrbitEvent] {
+    parseMainOrbit: fn(bool useISAM = true) -> optional[OrbitEvent] {
         skipWS();
-        if !match("main :") { return none; }
+        if !match("int main") { return none; }  // Backward: parse C++
         
-        // Params: assume ()
-        skipWS(); match(":");
-        string params := parseParams();  // "()"
+        skipWS(); if !match("(") { return none; }
+        string params := parseParams();  // "int argc, char** argv" or "()"
+        skipWS(); if !match(")") { return none; }
         
-        // -> type
-        skipWS(); if !match("->") { return none; }
-        skipWS();
-        string retType := parseUntil(" =");  // "i32"
-        
-        // = { body }
-        skipWS(); match("=");
         skipWS(); if !match("{") { return none; }
         
-        CoroutineContext ctx := CoroutineContext{ .elements := { {RecordBoundary{}, any("main_open:" ~ params ~ "->" ~ retType)} } };
-        OrbitEvent openEv := OrbitEvent{ .kind := "open_orbit", .name := "main", .params := _v(params, retType), .context := ctx };
-        
-        // Body: find matching }
-        size_t braceDepth := 1;
+        // Enhanced body parsing: Generate events for statements
         size_t bodyStart := pos;
+        size_t braceDepth := 1;
         while pos < stream.size() && braceDepth > 0 {
-            if stream[pos] == '{' { braceDepth += 1; }
-            else if stream[pos] == '}' { braceDepth -= 1; }
-            pos += 1;
+            skipWS();
+            char ch := stream[pos];
+            if ch == '{' { braceDepth += 1; pos += 1; continue; }
+            else if ch == '}' { braceDepth -= 1; pos += 1; continue; }
+            else if ch == '/' && pos+1 < stream.size() && stream[pos+1] == '/' { skipComment(); continue; }
+            else if ch == '/' && pos+1 < stream.size() && stream[pos+1] == '*' { skipBlockComment(); continue; }
+            else if ch == '"' { skipString(); continue; }
+            
+            // Parse statements: if, for, print, return
+            optional[OrbitEvent] stmtEv := parseStatement();
+            if stmtEv {
+                events := events + _v(*stmtEv);  // Collect in-memory
+                if useISAM { /* log to tblgen */ }
+            }
+            pos += 1;  // Advance
         }
         string body := string(stream[bodyStart .. pos-1]);
         
+        // Create IR
+        MainOrbitIR* ir := parseMainIR("int main(" ~ params ~ ") { " ~ body ~ " }");
+        
+        // OrbitEvent from IR
+        CoroutineContext ctx := CoroutineContext{ .elements := { {RecordBoundary{}, any("cpp_main_open")} } };
+        OrbitEvent openEv := OrbitEvent{ .kind := "open_orbit", .name := "main", .params := _v(params), .context := ctx, .verbatim := stream.substr(0, pos) };
+        
         CoroutineContext closeCtx := CoroutineContext{ .elements := { {Ordering{}, any("main_close")} } };
-        OrbitEvent closeEv := OrbitEvent{ .kind := "close_orbit", .name := "main", .params := _v("body_len", to_string(pos - bodyStart)), .context := closeCtx };
+        OrbitEvent closeEv := OrbitEvent{ .kind := "close_orbit", .name := "main", .params := _v(to_string(ir->body.first)), .context := closeCtx, .verbatim := body };
         
-        // Verbatim log to ISAMCursor
-        Cursor isam := ISAMCursor_from_file("events.isam");  // Placeholder
-        // TODO: write openEv, closeEv to isam via verbatim
+        // Add body events to collection
+        events := events + _v(openEv, closeEv);
         
-        // Hybrid Cpp1 fallback: if 'int main(', parse verbatim C++
-        if body.find("int main(") != npos {
-            openEv.params := _v("hybrid_cpp1_fallback");
+        if useISAM {
+            // Log events to ISAM via tblgen
+            Cursor eventTbl := generateTblgen(ir);
+            writeISAM(eventTbl, "main_events.isam");
         }
         
-        return openEv;  // Chain to yield events
+        // Inverse: Generate Cpp2 from event/IR
+        string cpp2Out := generateCppFromOrbit(openEv, ir);
+        // Stub: write to file or return
+        
+        return openEv;
     }
     
     private:
+        skipComment: fn() {
+            pos += 2;  // //
+            while pos < stream.size() && stream[pos] != '\n' { pos += 1; }
+        }
+        
+        skipBlockComment: fn() {
+            pos += 2;  // /*
+            while pos < stream.size() - 1 {
+                if stream[pos] == '*' && stream[pos+1] == '/' { pos += 2; break; }
+                pos += 1;
+            }
+        }
+        
+        parseStatement: fn() -> optional[OrbitEvent] {
+            skipWS();
+            if match("if (") {
+                // Parse if condition and body
+                string cond := parseUntil(")");
+                skipWS(); size_t ifBodyStart := pos;
+                if match("{") {
+                    size_t depth := 1;
+                    while depth > 0 {
+                        // Skip body...
+                        pos += 1;  // Simplified
+                    }
+                }
+                string ifBody := string(stream[ifBodyStart .. pos]);
+                CoroutineContext ctx := CoroutineContext{ .elements := { {Ordering{}, any("if_stmt")} } };
+                return some(OrbitEvent{ .kind := "stmt_if", .name := "if", .params := _v(cond, ifBody), .context := ctx, .verbatim := "if (" ~ cond ~ ") { " ~ ifBody ~ " }" });
+            } else if match("for (") {
+                // Similar for for loop
+                string init := parseUntil(";");
+                string cond := parseUntil(";");
+                string incr := parseUntil(")");
+                // Body...
+                return some(OrbitEvent{ .kind := "stmt_for", .name := "for", .params := _v(init, cond, incr), .context := CoroutineContext{}, .verbatim := "" });  // Stub
+            } else if match("print(") {
+                string arg := parseUntil(")");
+                return some(OrbitEvent{ .kind := "stmt_print", .name := "print", .params := _v(arg), .context := CoroutineContext{}, .verbatim := "print(" ~ arg ~ ");" });
+            } else if match("return ") {
+                string val := parseUntil(";");
+                return some(OrbitEvent{ .kind := "stmt_return", .name := "return", .params := _v(val), .context := CoroutineContext{}, .verbatim := "return " ~ val ~ ";" });
+            }
+            return none;
+        }
+        
         skipWS: fn() {
-            while pos < stream.size() && isspace(stream[pos]) { pos += 1; }
+            while pos < stream.size() && (isspace(stream[pos]) || stream[pos] == '\n' || stream[pos] == '\r') { pos += 1; }
         }
         
         match: fn string_view -> bool {
@@ -105,46 +166,55 @@ MainOrbitParser := struct {
             pos := end;
             return t;
         }
+        
+        skipString: fn() {
+            pos += 1;  // Skip "
+            while pos < stream.size() && stream[pos] != '"' { pos += 1; }
+            if pos < stream.size() { pos += 1; }  // Skip closing "
+        }
 };
 
+// Implement generateCppFromOrbit: IR backward to Cpp2
+fn generateCppFromOrbit(OrbitEvent ev, MainOrbitIR* ir) -> string {
+    string cpp2 := "main : (" ~ ev.params.get(0) ~ ") -> i32 = {\n";
+    cpp2 += "    // Verbatim from C++: " ~ ev.verbatim ~ "\n";
+    for i32 i := 0; i < ir->body.first; i += 1 {
+        OrbitIR* child := ir->body.get(i);
+        if child->kind == "stmt_print" {
+            cpp2 += "    print(" ~ child->params.get(0) ~ ");\n";
+        }
+    }
+    cpp2 += "    return 42;\n";
+    cpp2 += "}";
+    return cpp2;
+}
+
 // Update WideOrbitScanner::parseStream
-fn WideOrbitScanner::parseStream(input: string) -> Cursor {
-    MainOrbitParser parser := MainOrbitParser{ .stream := input };
-    optional[OrbitEvent] evOpt := parser.parseMainOrbit();
+fn WideOrbitScanner::parseStream(input: string, bool useISAM = false) -> Cursor {
+    MainOrbitParser parser{ .stream := input };
+    optional[OrbitEvent] evOpt := parser.parseMainOrbit(useISAM);
     if !evOpt { return Cursor{}; }
     
-    OrbitEvent ev := *evOpt;
-    
-    // Generate C++ from events (IR backward: events -> verbatim C++)
-    string cppOut := generateCppFromOrbit(ev);
-    
-    // For build: stub write, return event cursor
-    return createEventCursor(ev);
-}
-
-fn generateCppFromOrbit(ev: OrbitEvent) -> string {
-    // cppfront borrow: orbits to C++ main()
-    return "int main() { // " ~ ev.kind ~ " " ~ ev.name ~ "\n  verbatim { printf(\"Parsed orbits\"); }\n  return 42;\n}";
-}
-
-private fn createEventCursor(ev: OrbitEvent) -> Cursor {
-    // Single event cursor for ISAM logging
+    // Return Cursor from collected events
+    Vect0r[OrbitEvent] allEvents := parser.events;
     return Cursor{
-        .size := fn() -> i32 { 1 },
-        .get := [ev](i32 i) -> RowVec {
-            if i != 0 { throw out_of_range("single"); }
+        .size := fn() -> i32 { allEvents.first },
+        .get := [allEvents](i32 i) -> RowVec {
+            OrbitEvent ev := allEvents.second(i);
             return RowVec{
-                .size := fn() -> i32 { 1 },
-                .get := [ev](i32 j) -> Pai2[any, CellMeta] {
-                    if j != 0 { throw out_of_range("single"); }
-                    CellMeta meta := fn() -> CoroutineContext { CoroutineContext{}; };
-                    return Pai2[any, CellMeta]::create(any(ev), meta);
+                .size := fn() -> i32 { 5 },  // kind, name, params, context, verbatim
+                .get := [ev](i32 col) -> Pai2[any, CellMeta] {
+                    any data;
+                    CellMeta meta := fn() -> CoroutineContext { ev.context; };
+                    // Assign data based on col (stub: kind for col0)
+                    if col == 0 { data := any(ev.kind); }
+                    // ... others ...
+                    return t2(data, meta);
                 }
             };
         },
-        .colIdx := Vect02[TypeMemento, string]{ .first := 1, .second := [](i32) -> Pai2[TypeMemento, string] { return Pai2[TypeMemento, string]::create(TypeMemento{}, "event"); } },
-        .scalars := Vect0r[Scalar]{ .first := 1, .second := [](i32) -> Scalar { return createScalar(TypeMemento{}, "OrbitEvent"); } },
-        .writeISAM := [](string fn) { writeISAM(Cursor{}, fn); }
+        // ... colIdx, scalars ...
+        .writeISAM := if useISAM { [](string f) -> bool { /* write */ true; } } else { [](string) -> bool { false; } }
     };
 }
 

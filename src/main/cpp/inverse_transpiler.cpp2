@@ -1,0 +1,94 @@
+// inverse_transpiler.cpp2 - Backward: ISAM Events -> Cpp2 (via IR)
+// Immutable trikeshed use: Load ISAMCursor, reconstruct orbits to Cpp2 syntax
+
+#include "../trikeshed/trikeshed.h2"
+#include "ir/orbit_ir.cpp2"
+#include "orbit_scanner.cpp2"  // For generateCppFromOrbit
+
+export module inverse_transpiler;
+
+using namespace trikeshed;
+
+// Load events from ISAM, generate Cpp2
+fn transpileInverse(string isamFile) -> string {
+    Cursor eventCursor := ISAMCursor_from_file(isamFile);
+    if eventCursor.size()() == 0 { return ""; }
+    
+    // Assume first row is open_orbit, last close
+    RowVec openRow := eventCursor.get(0)();
+    Pai2[any, CellMeta] openCell := openRow.get(0);  // kind cell
+    string kind := any_cast[string](openCell.first);
+    if kind != "open_orbit" { return ""; }
+    
+    // Extract event data (stub: assume structure)
+    OrbitEvent ev := reconstructEventFromRow(openRow);
+    
+    // Get IR from tblgen (assume loaded)
+    MainOrbitIR* ir := reconstructIRFromCursor(eventCursor);
+    
+    // Generate Cpp2
+    string cpp2 := generateCppFromOrbit(ev, ir);
+    
+    // Write Cpp2 to file (stub)
+    ofstream out("inverse_main.cpp2");
+    out << cpp2;
+    
+    return cpp2;
+}
+
+private:
+// Reconstruct OrbitEvent from RowVec (assumes cols: kind, name, params, context, verbatim)
+fn reconstructEventFromRow(RowVec row) -> OrbitEvent {
+    string kind := any_cast[string](row.get(0).first);
+    string name := any_cast[string](row.get(1).first);
+    Vect0r[string] params := extractParams(row.get(2).first);  // Stub extract
+    CoroutineContext ctx := extractContext(row.get(3).first);
+    string verbatim := any_cast[string](row.get(4).first);
+    
+    return OrbitEvent{ .kind := kind, .name := name, .params := params, .context := ctx, .verbatim := verbatim };
+}
+
+// Stub: extract params from any (Vect0r serialization)
+fn extractParams(any paramData) -> Vect0r[string] {
+    // Deserialize from ISAM any (stub: hardcoded for main)
+    return _v("()");
+}
+
+// Stub: extract context
+fn extractContext(any ctxData) -> CoroutineContext {
+    return CoroutineContext{ .elements := { {RecordBoundary{}, ctxData} } };
+}
+
+// Reconstruct IR tree from event Cursor
+fn reconstructIRFromCursor(Cursor events) -> MainOrbitIR* {
+    // Assume events[0] open, events[1..n-1] body stmts, events[n] close
+    int numEvents := events.size()();
+    RowVec openRow := events.get(0)();
+    OrbitEvent openEv := reconstructEventFromRow(openRow);
+    
+    MainOrbitIR* ir := MainOrbitIR::create(openEv.params.get(0), openEv.verbatim);
+    
+    // Add children from body events
+    for i32 i := 1; i < numEvents - 1; i += 1 {
+        RowVec bodyRow := events.get(i)();
+        OrbitEvent bodyEv := reconstructEventFromRow(bodyRow);
+        // Create child IR (stub: print if kind=="stmt_print")
+        if bodyEv.kind == "stmt_print" {
+            OrbitIR* child := new OrbitIR;
+            child->kind := "stmt_print";
+            child->name := "print";
+            child->params := bodyEv.params;
+            child->verbatim := bodyEv.verbatim;
+            ir->children := ir->children + _v(child);  // Append
+        }
+    }
+    
+    return ir;
+}
+
+// Entry: Transpile main from events.isam
+export fn mainInverse() -> i32 {
+    string cpp2 := transpileInverse("main_events.isam");
+    print("Generated Cpp2: " ~ cpp2);
+    return 0;
+}

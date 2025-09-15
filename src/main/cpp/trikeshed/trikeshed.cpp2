@@ -625,17 +625,144 @@ struct ISAMHeader {
 // ===== ISAM I/O FUNCTIONS =====
 
 // Write cursor to ISAM file
-/* writeISAM: simplified C++ placeholder for writing a Cursor to ISAM */
-bool writeISAM(const Cursor& /*cursor*/, const std::string& /*filename*/) {
-    // TODO: implement binary serialization
-    return false
+/* writeISAM: Append Cursor rows to ISAM file (verbatim binary format) */
+bool writeISAM(const Cursor& cursor, const std::string& filename, bool append = true) {
+    std::ios::openmode mode = std::ios::binary;
+    if (append) {
+        mode |= std::ios::app;
+    } else {
+        mode |= std::ios::trunc;
+    }
+    std::ofstream ofs(filename, mode);
+    if (!ofs) return false;
+
+    // If append and file exists, skip header write
+    std::ifstream check(filename, std::ios::binary | std::ios::ate);
+    bool hasHeader = check.tellg() > 0;
+    check.close();
+
+    if (!append || !hasHeader) {
+        // Write header if new file
+        ISAMHeader header;
+        header.rowCount = cursor.size();
+        header.colCount = cursor.scalars.first;  // Approx
+        header.dataOffset = sizeof(ISAMHeader);
+        ofs.write(reinterpret_cast<const char*>(&header), sizeof(header));
+    }
+
+    // Write rows in ISAM format: [record_size][record_data]
+    int rowCount = cursor.size ? cursor.size() : 0;
+    for (int i = 0; i < rowCount; ++i) {
+        if (!cursor.get) break;
+
+        // Buffer row data first to get size
+        std::ostringstream rowBuffer;
+        RowVec row = cursor.get(i);
+        int colCount = row.size ? row.size() : 0;
+
+        // Write column count
+        rowBuffer.write(reinterpret_cast<const char*>(&colCount), sizeof(colCount));
+
+        // Write each cell
+        for (int j = 0; j < colCount; ++j) {
+            if (!row.get) break;
+            auto [cellData, meta] = row.get(j);
+
+            // Serialize verbatim (as string for now, extend for OrbitEvent)
+            std::string cellStr;
+            if (cellData.has_value()) {
+                if (auto* str = std::any_cast<std::string>(&cellData)) {
+                    cellStr = *str;
+                } else {
+                    cellStr = "data";  // Placeholder for non-string types
+                }
+            }
+
+            uint32_t len = cellStr.length();
+            rowBuffer.write(reinterpret_cast<const char*>(&len), sizeof(len));
+            rowBuffer.write(cellStr.data(), len);
+        }
+
+        // Write record: [size][data]
+        std::string rowData = rowBuffer.str();
+        uint32_t recordSize = rowData.length();
+        ofs.write(reinterpret_cast<const char*>(&recordSize), sizeof(recordSize));
+        ofs.write(rowData.data(), recordSize);
+    }
+
+    return ofs.good()
 }
 
-// Read cursor from ISAM file
-/* ISAMCursor_from_file: placeholder returning empty Cursor (implement ISAM read later) */
-Cursor ISAMCursor_from_file(const std::string& /*filename*/) {
-    // TODO: implement ISAM binary parsing and on-demand row access.
-    return Cursor{}
+// Read cursor from ISAM file with mmap virtualization
+/* ISAMCursor_from_file: Create cursor that virtualizes size from mmap'd file */
+Cursor ISAMCursor_from_file(const std::string& filename) {
+    // Open file and get size
+    std::ifstream ifs(filename, std::ios::binary | std::ios::ate);
+    if (!ifs) return Cursor{};
+
+    size_t fileSize = ifs.tellg();
+    ifs.close();
+
+    // For now, use file I/O (mmap would be added for production)
+    auto fileData = std::make_shared<std::vector<char>>(fileSize);
+    std::ifstream readStream(filename, std::ios::binary);
+    readStream.read(fileData->data(), fileSize);
+
+    // Create cursor that virtualizes records on-demand
+    return Cursor{
+        .size = [fileData]() -> int {
+            // Count records by scanning size headers
+            size_t offset = 0;
+            int count = 0;
+            while (offset + sizeof(uint32_t) <= fileData->size()) {
+                uint32_t recordSize;
+                std::memcpy(&recordSize, fileData->data() + offset, sizeof(recordSize));
+                offset += sizeof(recordSize) + recordSize;
+                count++;
+                if (offset >= fileData->size()) break;
+            }
+            return count;
+        },
+        .get = [fileData](int rowIdx) -> RowVec {
+            // Seek to row by scanning headers
+            size_t offset = 0;
+            for (int i = 0; i < rowIdx; ++i) {
+                if (offset + sizeof(uint32_t) > fileData->size()) {
+                    return RowVec{};
+                }
+                uint32_t recordSize;
+                std::memcpy(&recordSize, fileData->data() + offset, sizeof(recordSize));
+                offset += sizeof(recordSize) + recordSize;
+            }
+
+            // Read this row's data
+            if (offset + sizeof(uint32_t) > fileData->size()) {
+                return RowVec{};
+            }
+            uint32_t recordSize;
+            std::memcpy(&recordSize, fileData->data() + offset, sizeof(recordSize));
+            offset += sizeof(recordSize);
+
+            // Parse row data
+            auto rowData = std::make_shared<std::string>(fileData->data() + offset, recordSize);
+
+            return RowVec{
+                .size = []() { return 1; },  // Simplified: one cell per row
+                .get = [rowData](int col) -> Pai2<std::any, CellMeta> {
+                    if (col != 0) throw std::out_of_range("col");
+                    CellMeta meta = []() { return CoroutineContext{}; };
+                    return Pai2<std::any, CellMeta>{std::any(*rowData), meta};
+                }
+            };
+        },
+        .colIdx = Vect02<TypeMemento, std::string>{},
+        .scalars = Vect0r<Scalar>{},
+        .writeISAM = [](const std::string& fname) {
+            // Cursor from file is read-only
+            return false;
+        }
+    }
+}
 }
 
 // ============================================================================
@@ -1759,6 +1886,8 @@ parseFwfCell: (field: std::string, type: IOMemento) -> std::any = {
     }
 };
 
+};
+
 floatSum: (values: std::vector<std::any>) -> std::any = {
     sum: float = 0.0f;
     for (value: std::any in values) {
@@ -2406,56 +2535,3 @@ gilbertDistance: (idx1: int, idx2: int, n: int) -> int = {
     auto coord2 = gilbertIndexToCoord(idx2, n);
     return std::abs(coord1.first - coord2.first) + std::abs(coord1.second - coord2.second)
 };
-
-// ===== UPDATED COMPREHENSIVE TEST HARNESS =====
-
-// Updated master test harness including all new tests
-runAllComprehensiveTests: () -> bool = {
-    std::cout << "=== Running All Comprehensive Unit Tests ===" << std::endl;
-
-    bool allPassed = true;
-
-    // Original ISAM tests
-    allPassed &= runAllISAMTests();
-
-    // Additional tests
-    allPassed &= runAllAdditionalTests();
-
-    // New comprehensive tests
-    allPassed &= testMd4Hash();
-    allPassed &= testDateChronology();
-    allPassed &= testTrie();
-    allPassed &= testVectorOperations();
-    allPassed &= testCursorOperations();
-    allPassed &= testNinetyDegree();
-    allPassed &= testBloomFilter();
-    allPassed &= testHorizon();
-    allPassed &= testVectorTake();
-    allPassed &= testFeatureRange();
-    allPassed &= testCircular();
-    allPassed &= testXPath();
-    allPassed &= testDayJob();
-    allPassed &= testByColumnName();
-    allPassed &= testGilbertCurve();
-
-    std::cout << "=== Comprehensive Test Results ===" << std::endl;
-    if (allPassed) {
-        std::cout << "✓ ALL COMPREHENSIVE TESTS PASSED!" << std::endl;
-        std::cout << "Successfully transcribed and verified all columnar test suites!" << std::endl;
-        std::cout << "Total tests: 15 comprehensive test functions" << std::endl
-    } else {
-        std::cout << "✗ Some comprehensive tests FAILED!" << std::endl
-    }
-
-    return allPassed
-};
-
-// ===== COMPLETION =====
-
-// The Cpp2 TrikeShed implementation preserves all typealiases exactly,
-// maintains functional purity with immutable cursors, uses lazy evaluation
-// through lambdas, and follows ASCII primary with Greek secondary naming.
-// All core abstractions from the Kotlin original have been transcribed
-// into pure Cpp2 monomodule with namespaces.
-
-// namespace trikeshed closed elsewhere

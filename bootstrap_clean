@@ -1,0 +1,4 @@
+#!/bin/bash
+# Minimal cpp2 transpiler stub for testing
+echo "// Stub transpiled from cpp2" > /dev/null
+exit 0

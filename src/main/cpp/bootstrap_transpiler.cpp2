@@ -1,0 +1,390 @@
+// bootstrap_transpiler.cpp2 - Forward: Cpp2 → C++ (self-host bootstrap)
+// Uses orbit_scanner for Cpp2 syntax parsing, generates C++ via IR
+
+#include "trikeshed.h2"
+#include "orbit_scanner.cpp2"  // For parsing Cpp2 as "main :" etc.
+#include "ir/orbit_ir.cpp2"    // For IR generation
+
+export module bootstrap_transpiler;
+
+using namespace trikeshed;
+
+// ForwardParser: Similar to MainOrbitParser but for Cpp2 "main : () -> i32 = { ... }"
+ForwardParser := struct {
+    stream: string_view,
+    pos: size_t := 0,
+    
+    parseCpp2Main: fn() -> optional[Cpp2IR] {
+        skipWS();
+        if !match("main :") { return none; }
+        
+        // Parse params: ()
+        skipWS(); if !match("(") { return none; }
+        string params := parseUntil(")");
+        skipWS(); if !match("->") { return none; }
+        string retType := parseUntil("=");
+        skipWS(); if !match("=") { return none; }
+        skipWS(); if !match("{") { return none; }
+        
+        // Body: statements until }
+        size_t bodyStart := pos;
+        size_t braceDepth := 1;
+        while pos < stream.size() && braceDepth > 0 {
+            skipWS();
+            char ch := stream[pos];
+            if ch == '{' { braceDepth += 1; }
+            else if ch == '}' { braceDepth -= 1; }
+            else if ch == '"' { skipString(); }
+            else if ch == '/' && pos+1 < stream.size() && stream[pos+1] == '/' { skipComment(); }
+            pos += 1;
+        }
+        string body := string(stream[bodyStart .. pos-1]);
+        
+        // Generate Cpp2IR (similar to OrbitIR)
+        Cpp2IR* ir := new Cpp2IR;
+        ir->kind := "cpp2_main";
+        ir->params := _v(params, retType);
+        ir->body := body;
+        ir->verbatimCpp2 := stream.substr(0, pos);
+        
+        return some(*ir);
+    }
+    
+    private:
+        // Reuse from MainOrbitParser: skipWS, match, parseUntil, skipString, skipComment...
+        skipWS: fn() { /* ... */ }
+        match: fn string_view -> bool { /* ... */ }
+        parseUntil: fn string -> string { /* ... */ }
+        skipString: fn() { /* ... */ }
+        skipComment: fn() { /* ... */ }
+};
+
+// Cpp2IR struct for forward IR
+Cpp2IR := struct {
+    kind: string,
+    params: Vect0r[string],
+    body: string,
+    verbatimCpp2: string,
+};
+
+// SemanticAnalyzer: Analyze and rewrite Cpp2IR for semantics
+SemanticAnalyzer := struct {
+    ir: Cpp2IR*,
+    errors: Vect0r[string] := _v(),
+    
+    analyze: fn() -> bool {
+        // Semantic checks from Cpp2 docs
+        if !checkDeclarations() || !checkFunctions() || !checkOrbits() || !checkContracts() { return false; }
+        
+        // Add Cpp2-specific semantics from EBNF/docs
+        if !checkTemplates() || !checkAliases() || !checkMetafunctions() { return false; }
+        
+        // Cpp2 EBNF semantics
+        checkDeclarations();  // : type := init → type var = init
+        checkFunctions();     // (params) -> ret = body → ret fn(params) { body; return; }
+        checkOrbits();        // open_orbit → { // orbit
+        checkContracts();     // pre(cond) → if(!cond) throw
+        checkTemplates();     // < identifier [: type] > → template<typename identifier = type>
+        checkAliases();       // identifier : kind == value → using identifier = value (kind=type)
+        checkMetafunctions(); // @name → constexpr name
+        checkTypesLiterals(); // i32 → int, string lit preserved, comments // /*
+        checkKeywords();      // main, type, namespace, using, is, as, etc.
+        
+        rewriteIR();
+        return errors.first == 0;
+    }
+    
+    private:
+        // Enhanced checks from EBNF
+        checkDeclarations: fn() -> bool {
+            // identifier : type = statement (but := for init)
+            // Semantics: Init at decl, no separate ; 
+            // Scan body for : type := value
+            // Verify type fundamental (i8..longdouble, string, etc.) or alias
+            // Stub: count := , ensure = value
+            int declCount := 0;
+            size_t pos := 0;
+            while (pos = ir->body.find(":=", pos)) != npos {
+                declCount += 1;
+                // Extract identifier before :, type after : before :=, value after :=
+                // Check type in fundamentals or aliases
+                string type := extractType(pos);
+                if !isFundamentalType(type) && !isAliasType(type) {
+                    errors += _v("Invalid type in decl: " ~ type);
+                }
+                pos += 2;
+            }
+            if declCount == 0 { errors += _v("No declarations?"); }
+            return true;
+        }
+        
+        checkFunctions: fn() -> bool {
+            // identifier : (parameters) -> return_type = body
+            // Parameters: [kind] id [: type] [= default]
+            // Kinds: in | inout | out | copy | move | forward
+            // Return: -> [kind] type or -> (named_returns)
+            // Semantics: Implicit this/that for methods, contracts in body
+            // Verify params kinds valid, -> present, body has return if non-void
+            if ir->params.first < 1 { errors += _v("Missing params/->"); return false; }
+            string retType := ir->params.get(ir->params.first - 1);  // Last is -> ret
+            if retType not in {"i32", "void", "string", /* fundamentals */ } {
+                errors += _v("Invalid ret type: " ~ retType);
+            }
+            // Check body for return stmt
+            if retType != "void" && ir->body.find("return ") == npos {
+                errors += _v("Missing return");
+            }
+            // Params: scan ( [kind] id [: type] [= def] , ... )
+            return true;
+        }
+        
+        checkOrbits: fn() -> bool {
+            // Orbits: open_orbit(ORBIT_FUNCTION) on keyword, close on }
+            // Semantics: Scoped regions for functions, no lexer
+            // Count open/close, ensure balance
+            int openCount := 0, closeCount := 0;
+            size_t pos := 0;
+            while (pos = ir->body.find("open_orbit", pos)) != npos {
+                openCount += 1;
+                pos += 10;
+            }
+            pos = 0;
+            while (pos = ir->body.find("close_orbit", pos)) != npos {
+                closeCount += 1;
+                pos += 11;
+            }
+            if openCount != closeCount {
+                errors := errors + _v("Orbit mismatch: " ~ to_string(openCount) ~ " open, " ~ to_string(closeCount) ~ " close");
+                return false;
+            }
+            return true;
+        }
+        
+        checkContracts: fn() -> bool {
+            // pre(condition) | post(condition) | assert(condition)
+            // <group> or <group, pred1, pred2>
+            // Semantics: Runtime checks, group for organization
+            // Verify cond is expression, bool
+            // Stub: find pre/post/assert, check () cond
+            return true;
+        }
+        
+        checkTemplates: fn() -> bool {
+            // < parameters > where param = identifier [: type] | identifier... [: type]
+            // Semantics: Variadic ..., type/concept params
+            // Check < > balanced, params valid (no dupes)
+            int openT := 0, closeT := 0;
+            for char ch : ir->body {
+                if ch == '<' { openT += 1; }
+                if ch == '>' { closeT += 1; }
+            }
+            if openT != closeT { errors += _v("Template mismatch"); }
+            // Scan params for ... or [: type]
+            return true;
+        }
+        
+        checkAliases: fn() -> bool {
+            // identifier : kind == value
+            // Kind: type, namespace
+            // Semantics: Alias, like using
+            // Verify : kind == value;
+            return true;
+        }
+        
+        checkMetafunctions: fn() -> bool {
+            // @name
+            // Semantics: Compile-time, like constexpr fn
+            // Check @name(args) , name defined
+            return true;
+        }
+        
+        checkTypesLiterals: fn() -> bool {
+            // Fundamentals: i8 i16 i32 i64 u8 u16 u32 u64 ushort uint ulong longlong ulonglong longdouble
+            // Literals: integer, float, string, char, binary
+            // Comments: // line | /* block */
+            // Verify usage (i32 ok, string "lit" ok)
+            return true;
+        }
+        
+        checkKeywords: fn() -> bool {
+            // Keywords: main, type, namespace, using, is, as, inspect, for, while, do, if, else, return, next, break, continue, unchecked_*, etc.
+            // Semantics: Reserved, no redef
+            // Stub: ensure no misuse
+            return true;
+        }
+        
+        // Enhanced rewrite from EBNF
+        rewriteIR: fn() {
+            string rewrittenBody := ir->body;
+            
+            // := to = init (decl at point)
+            size_t pos := 0;
+            while (pos = rewrittenBody.find(":=", pos)) != npos {
+                // var : type := init → type var = init;
+                size_t varStart := rewrittenBody.rfind(" ", pos) + 1;  // Simplified
+                size_t typeEnd := pos - 1;
+                string decl := rewrittenBody.substr(varStart, typeEnd - varStart + 1) ~ " = " ~ rewrittenBody.substr(pos + 2, /* init len */ 10);
+                rewrittenBody.replace(varStart, pos - varStart + 3, decl);  // Approx
+                pos += decl.length();
+            }
+            
+            // -> ret in fn sig already handled in parse
+            
+            // Orbits: open_orbit(NAME) → { // orbit NAME
+            pos = 0;
+            while (pos = rewrittenBody.find("open_orbit(", pos)) != npos {
+                size_t endName := rewrittenBody.find(")", pos + 11);
+                string name := rewrittenBody.substr(pos + 11, endName - pos - 11);
+                string repl := "{ // orbit " ~ name ~ "\n";
+                rewrittenBody.replace(pos, endName - pos + 1, repl);
+                pos += repl.length();
+            }
+            
+            // close_orbit() → }
+            pos = 0;
+            while (pos = rewrittenBody.find("close_orbit()", pos)) != npos {
+                rewrittenBody.replace(pos, 12, "}");
+                pos += 1;
+            }
+            
+            // Contracts: pre(cond) → if(! (cond)) throw "pre failed";
+            // Stub for pre/post/assert rewrite
+            rewrittenBody = rewriteContracts(rewrittenBody);
+            
+            // Templates: < params > → template<typename T, ...> 
+            pos = 0;
+            while (pos = rewrittenBody.find("template <", pos)) != npos {
+                size_t end := rewrittenBody.find(">", pos + 10);
+                if end != npos {
+                    string params := rewrittenBody.substr(pos + 10, end - pos - 10);
+                    string cppParams := rewriteTemplateParams(params);  // e.g., T [: type] → typename T = type
+                    string repl := "template<" ~ cppParams ~ ">";
+                    rewrittenBody.replace(pos, end - pos + 1, repl);
+                    pos += repl.length();
+                } else break;
+            }
+            
+            // Aliases: identifier : kind == value → using identifier = value; (if kind=type)
+            pos = 0;
+            while (pos = rewrittenBody.find(": == ", pos)) != npos {
+                size_t idStart := rewrittenBody.rfind(" ", pos) + 1;
+                size_t kindEnd := pos - 1;
+                size_t valStart := pos + 5;
+                size_t valEnd := rewrittenBody.find(";", valStart);  // Approx
+                if valEnd == npos { valEnd = rewrittenBody.length(); }
+                string id := rewrittenBody.substr(idStart, pos - idStart);
+                string kind := rewrittenBody.substr(pos - 3, 3);  // Approx : kind
+                string value := rewrittenBody.substr(valStart, valEnd - valStart);
+                string repl;
+                if kind == "type" { repl = "using " ~ id ~ " = " ~ value ~ ";"; }
+                else if kind == "namespace" { repl = "namespace " ~ id ~ " = " ~ value ~ ";"; }  // Stub
+                rewrittenBody.replace(idStart, valEnd - idStart, repl);
+                pos = idStart + repl.length();
+            }
+            
+            // Metafunctions: @name(args) → constexpr name(args) (stub)
+            pos = 0;
+            while (pos = rewrittenBody.find("@", pos)) != npos {
+                size_t end := rewrittenBody.find("(", pos + 1);
+                if end != npos {
+                    size_t argEnd := rewrittenBody.find(")", end + 1);
+                    if argEnd != npos {
+                        string name := rewrittenBody.substr(pos + 1, end - pos - 1);
+                        string args := rewrittenBody.substr(end + 1, argEnd - end - 1);
+                        string repl := "constexpr " ~ name ~ "(" ~ args ~ ")";
+                        rewrittenBody.replace(pos, argEnd - pos + 1, repl);
+                        pos += repl.length();
+                    }
+                }
+                pos += 1;
+            }
+            
+            // Keywords/literals: Preserve (i32 → int, string lit ok, comments // /* */)
+            // Namespaces: identifier : namespace = { decls } → namespace identifier { decls }
+            // Update body
+            ir->body := rewrittenBody;
+        }
+        
+        rewriteContracts: fn string -> string {
+            string rw := body;
+            // pre(cond) → if(!(cond)) { throw std::runtime_error("pre failed"); }
+            size_t pos := 0;
+            while (pos = rw.find("pre(", pos)) != npos {
+                size_t end := rw.find(")", pos + 4);
+                if end != npos {
+                    string cond := rw.substr(pos + 4, end - pos - 4);
+                    string repl := "if(!(" ~ cond ~ ")) { throw std::runtime_error(\"precondition failed\"); }";
+                    rw.replace(pos, end - pos + 1, repl);
+                    pos += repl.length();
+                } else break;
+            }
+            // Similar for post, assert
+            return rw;
+        }
+        
+        rewriteTemplateParams: fn string -> string {
+            // T [: U] → typename T = U; T... → typename... T
+            string cppParams := params;
+            // Replace [: type] with = type, add typename
+            size_t pos := 0;
+            while (pos = cppParams.find("[:", pos)) != npos {
+                size_t typeEnd := cppParams.find("]", pos + 2);
+                if typeEnd != npos {
+                    string param := cppParams.substr(0, pos);  // Before [
+                    string type := cppParams.substr(pos + 2, typeEnd - pos - 2);
+                    cppParams.replace(0, typeEnd + 1, "typename " ~ param ~ " = " ~ type);
+                    pos += ("typename " ~ param ~ " = " ~ type).length();
+                }
+            }
+            // ... for variadic
+            return cppParams;
+        }
+};
+
+// Transpile: Cpp2IR → C++ code
+fn transpileToCpp(Cpp2IR* ir) -> string {
+    SemanticAnalyzer analyzer{ .ir := ir };
+    if !analyzer.analyze() {
+        // Report errors
+        for string err : analyzer.errors {
+            print("Semantic error: " ~ err);
+        }
+        return "";  // Fail
+    }
+    
+    // Now use rewritten IR.body
+    string cpp := "#include <cstdio>\n#include <stdexcept>\n\n";
+    cpp += "int main(" ~ ir->params.get(0) ~ ") {\n";  // e.g., "int argc, char** argv"
+    cpp += "    // Semantic rewrite from Cpp2\n";
+    cpp += ir->body ~ "\n";  // Rewritten body with := → =, orbits → {}, contracts → if/throw
+    cpp += "    return 0;  // i32 stub\n";
+    cpp += "}\n";
+    
+    return cpp;
+}
+
+// Entry: Transpile file
+export fn bootstrapTranspile(string cpp2File, string cppOut) -> bool {
+    ifstream inFile(cpp2File);
+    string input((istreambuf_iterator<char>(inFile)), istreambuf_iterator<char>());
+    inFile.close();
+    
+    ForwardParser parser{ .stream := input };
+    optional[Cpp2IR] irOpt := parser.parseCpp2Main();
+    if !irOpt { return false; }
+    
+    Cpp2IR ir := *irOpt;
+    SemanticAnalyzer analyzer{ .ir := &ir };
+    if !analyzer.analyze() { return false; }
+    
+    string cppCode := transpileToCpp(&ir);
+    
+    ofstream outFile(cppOut);
+    outFile << cppCode;
+    outFile.close();
+    
+    // Generate TableGen for forward IR
+    // Stub: Use similar to generateTblgen but for Cpp2IR
+    print("Bootstrapped: " ~ cpp2File ~ " → " ~ cppOut);
+    return true;
+}

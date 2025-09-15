@@ -1,0 +1,386 @@
+// wide_scanner_fanout.cpp2 - Wide scanner with fanout/reduce coroutines and WAM blocks
+// Speculative longest match parsing with parse event generation
+
+#include "trikeshed.h2"
+#include <string_view>
+#include <vector>
+#include <coroutine>
+#include <optional>
+
+export module wide_scanner_fanout;
+
+using namespace trikeshed;
+
+// WAM block for parse events (Warren Abstract Machine style)
+struct WAMBlock {
+    string predicate;     // e.g., "orbit_open", "orbit_close", "match"
+    vector<any> args;     // Arguments for the predicate
+    size_t startPos;      // Start position in input
+    size_t endPos;        // End position (for longest match)
+    double confidence;    // Confidence score for speculative parse
+};
+
+// Parse event from coroutine
+struct ParseEvent {
+    WAMBlock wam;
+    CoroutineContext context;
+    string verbatim;      // Captured text
+};
+
+// Coroutine promise for fanout parsing
+struct FanoutPromise {
+    struct promise_type {
+        ParseEvent current_value;
+
+        auto get_return_object() {
+            return std::coroutine_handle<promise_type>::from_promise(*this);
+        }
+        auto initial_suspend() { return std::suspend_never{}; }
+        auto final_suspend() noexcept { return std::suspend_always{}; }
+        void return_void() {}
+        void unhandled_exception() {}
+
+        auto yield_value(ParseEvent event) {
+            current_value = event;
+            return std::suspend_always{};
+        }
+    };
+
+    using handle_type = std::coroutine_handle<promise_type>;
+    handle_type h;
+
+    FanoutPromise(handle_type h_) : h(h_) {}
+    ~FanoutPromise() { if (h) h.destroy(); }
+};
+
+// Wide scanner with fanout/reduce
+class WideScanner {
+    string_view input;
+    vector<FanoutPromise> fanouts;  // Active parsing coroutines
+    vector<ParseEvent> events;      // Collected events
+
+public:
+    WideScanner(string_view in) : input(in) {}
+
+    // Fanout: spawn multiple speculative parsers
+    void fanout(size_t pos) {
+        // Try different parse strategies in parallel
+        fanouts.push_back(parseOrbitDecl(pos));
+        fanouts.push_back(parseFunctionDecl(pos));
+        fanouts.push_back(parseCpp1Fallback(pos));
+        fanouts.push_back(parseExpression(pos));
+    }
+
+    // Reduce: select longest/best match
+    optional<ParseEvent> reduce() {
+        optional<ParseEvent> bestMatch;
+        size_t longestMatch = 0;
+        double bestConfidence = 0.0;
+
+        // Evaluate all fanout results
+        for (auto& fanout : fanouts) {
+            if (!fanout.h.done()) {
+                fanout.h.resume();
+                if (!fanout.h.done()) {
+                    ParseEvent event = fanout.h.promise().current_value;
+                    size_t matchLen = event.wam.endPos - event.wam.startPos;
+
+                    // Select by longest match and confidence
+                    if (matchLen > longestMatch ||
+                        (matchLen == longestMatch && event.wam.confidence > bestConfidence)) {
+                        longestMatch = matchLen;
+                        bestConfidence = event.wam.confidence;
+                        bestMatch = event;
+                    }
+                }
+            }
+        }
+
+        // Clean up completed coroutines
+        fanouts.erase(
+            std::remove_if(fanouts.begin(), fanouts.end(),
+                [](auto& f) { return f.h.done(); }),
+            fanouts.end()
+        );
+
+        return bestMatch;
+    }
+
+    // Parse orbit declaration (Cpp2 style)
+    FanoutPromise parseOrbitDecl(size_t startPos) {
+        size_t pos = startPos;
+
+        // Skip whitespace
+        while (pos < input.size() && isspace(input[pos])) pos++;
+
+        // Look for "name : "
+        size_t nameEnd = input.find(" : ", pos);
+        if (nameEnd != string::npos && nameEnd > pos) {
+            string name = string(input.substr(pos, nameEnd - pos));
+            pos = nameEnd + 3;
+
+            // Look for parameters "()"
+            if (pos < input.size() && input[pos] == '(') {
+                size_t parenEnd = input.find(')', pos);
+                if (parenEnd != string::npos) {
+                    string params = string(input.substr(pos, parenEnd - pos + 1));
+                    pos = parenEnd + 1;
+
+                    // Look for return type "-> type"
+                    while (pos < input.size() && isspace(input[pos])) pos++;
+                    if (pos + 2 < input.size() && input.substr(pos, 2) == "->") {
+                        pos += 2;
+                        while (pos < input.size() && isspace(input[pos])) pos++;
+
+                        size_t typeEnd = pos;
+                        while (typeEnd < input.size() && !isspace(input[typeEnd]) && input[typeEnd] != '=') {
+                            typeEnd++;
+                        }
+                        string retType = string(input.substr(pos, typeEnd - pos));
+
+                        // Create WAM block for orbit declaration
+                        WAMBlock wam {
+                            .predicate = "orbit_decl",
+                            .args = { any(name), any(params), any(retType) },
+                            .startPos = startPos,
+                            .endPos = typeEnd,
+                            .confidence = 0.9  // High confidence for full match
+                        };
+
+                        CoroutineContext ctx;
+                        ctx.elements[RecordBoundary{}] = any("orbit:" + name);
+
+                        co_yield ParseEvent{
+                            .wam = wam,
+                            .context = ctx,
+                            .verbatim = string(input.substr(startPos, typeEnd - startPos))
+                        };
+                    }
+                }
+            }
+        }
+
+        // No match
+        co_return;
+    }
+
+    // Parse function declaration (multiple styles)
+    FanoutPromise parseFunctionDecl(size_t startPos) {
+        size_t pos = startPos;
+
+        // Try C++ style: "type name("
+        size_t parenPos = input.find('(', pos);
+        if (parenPos != string::npos && parenPos > pos) {
+            // Backtrack to find function name
+            size_t nameStart = parenPos;
+            while (nameStart > pos && !isspace(input[nameStart - 1])) {
+                nameStart--;
+            }
+
+            if (nameStart < parenPos) {
+                string name = string(input.substr(nameStart, parenPos - nameStart));
+
+                // Find closing paren
+                size_t closePos = input.find(')', parenPos);
+                if (closePos != string::npos) {
+                    string params = string(input.substr(parenPos, closePos - parenPos + 1));
+
+                    WAMBlock wam {
+                        .predicate = "function_decl",
+                        .args = { any(name), any(params) },
+                        .startPos = startPos,
+                        .endPos = closePos + 1,
+                        .confidence = 0.7  // Medium confidence
+                    };
+
+                    CoroutineContext ctx;
+                    ctx.elements[Ordering{}] = any("function:" + name);
+
+                    co_yield ParseEvent{
+                        .wam = wam,
+                        .context = ctx,
+                        .verbatim = string(input.substr(startPos, closePos + 1 - startPos))
+                    };
+                }
+            }
+        }
+
+        co_return;
+    }
+
+    // Parse C++ fallback
+    FanoutPromise parseCpp1Fallback(size_t startPos) {
+        size_t pos = startPos;
+
+        // Look for "int main("
+        if (input.substr(pos, 9) == "int main(") {
+            size_t braceStart = input.find('{', pos);
+            if (braceStart != string::npos) {
+                // Count braces to find end
+                int braceDepth = 1;
+                size_t braceEnd = braceStart + 1;
+                while (braceEnd < input.size() && braceDepth > 0) {
+                    if (input[braceEnd] == '{') braceDepth++;
+                    else if (input[braceEnd] == '}') braceDepth--;
+                    braceEnd++;
+                }
+
+                WAMBlock wam {
+                    .predicate = "cpp1_main",
+                    .args = { any("main"), any("hybrid_fallback") },
+                    .startPos = startPos,
+                    .endPos = braceEnd,
+                    .confidence = 0.95  // Very high confidence for exact match
+                };
+
+                CoroutineContext ctx;
+                ctx.elements[RecordBoundary{}] = any("cpp1_fallback");
+
+                co_yield ParseEvent{
+                    .wam = wam,
+                    .context = ctx,
+                    .verbatim = string(input.substr(startPos, braceEnd - startPos))
+                };
+            }
+        }
+
+        co_return;
+    }
+
+    // Parse expression or statement
+    FanoutPromise parseExpression(size_t startPos) {
+        size_t pos = startPos;
+
+        // Simple expression: find semicolon or newline
+        size_t endPos = pos;
+        while (endPos < input.size() && input[endPos] != ';' && input[endPos] != '\n') {
+            endPos++;
+        }
+
+        if (endPos > pos) {
+            WAMBlock wam {
+                .predicate = "expression",
+                .args = { any(string(input.substr(pos, endPos - pos))) },
+                .startPos = startPos,
+                .endPos = endPos,
+                .confidence = 0.3  // Low confidence fallback
+            };
+
+            CoroutineContext ctx;
+
+            co_yield ParseEvent{
+                .wam = wam,
+                .context = ctx,
+                .verbatim = string(input.substr(startPos, endPos - startPos))
+            };
+        }
+
+        co_return;
+    }
+
+    // Main parse loop with fanout/reduce
+    vector<ParseEvent> parse() {
+        size_t pos = 0;
+
+        while (pos < input.size()) {
+            // Skip whitespace
+            while (pos < input.size() && isspace(input[pos])) pos++;
+            if (pos >= input.size()) break;
+
+            // Fanout: try multiple parse strategies
+            fanout(pos);
+
+            // Reduce: get best match
+            auto bestMatch = reduce();
+            if (bestMatch) {
+                events.push_back(*bestMatch);
+                pos = bestMatch->wam.endPos;
+
+                // Generate complementary events (e.g., close for open)
+                if (bestMatch->wam.predicate == "orbit_decl") {
+                    // Look for body
+                    while (pos < input.size() && isspace(input[pos])) pos++;
+                    if (pos < input.size() && input[pos] == '=') {
+                        pos++;
+                        while (pos < input.size() && isspace(input[pos])) pos++;
+                        if (pos < input.size() && input[pos] == '{') {
+                            // Parse body and generate close event
+                            size_t bodyStart = pos;
+                            int braceDepth = 1;
+                            pos++;
+                            while (pos < input.size() && braceDepth > 0) {
+                                if (input[pos] == '{') braceDepth++;
+                                else if (input[pos] == '}') braceDepth--;
+                                pos++;
+                            }
+
+                            // Generate close event
+                            WAMBlock closeWam {
+                                .predicate = "orbit_close",
+                                .args = bestMatch->wam.args,
+                                .startPos = bodyStart,
+                                .endPos = pos,
+                                .confidence = 0.9
+                            };
+
+                            CoroutineContext closeCtx;
+                            closeCtx.elements[Ordering{}] = any("close");
+
+                            events.push_back(ParseEvent{
+                                .wam = closeWam,
+                                .context = closeCtx,
+                                .verbatim = string(input.substr(bodyStart, pos - bodyStart))
+                            });
+                        }
+                    }
+                }
+            } else {
+                // No match, skip character
+                pos++;
+            }
+        }
+
+        return events;
+    }
+
+    // Convert events to ISAM cursor
+    Cursor toISAMCursor() {
+        return Cursor{
+            .size = [this]() -> int { return events.size(); },
+            .get = [this](int idx) -> RowVec {
+                if (idx < 0 || idx >= events.size()) {
+                    throw out_of_range("event index");
+                }
+                ParseEvent& event = events[idx];
+
+                return RowVec{
+                    .size = []() -> int { return 4; },  // predicate, args, pos, verbatim
+                    .get = [&event](int col) -> Pai2<any, CellMeta> {
+                        any cellData;
+                        switch (col) {
+                            case 0: cellData = any(event.wam.predicate); break;
+                            case 1: cellData = any(event.wam.args.size()); break;
+                            case 2: cellData = any(event.wam.confidence); break;
+                            case 3: cellData = any(event.verbatim); break;
+                            default: throw out_of_range("col");
+                        }
+                        CellMeta meta = [&event]() { return event.context; };
+                        return Pai2<any, CellMeta>{cellData, meta};
+                    }
+                };
+            },
+            .colIdx = Vect02<TypeMemento, string>{},
+            .scalars = Vect0r<Scalar>{},
+            .writeISAM = [this](string fname) -> bool {
+                return writeISAM(toISAMCursor(), fname);
+            }
+        };
+    }
+};
+
+// Export main parse function
+export Cursor parseWithFanout(string_view input) {
+    WideScanner scanner(input);
+    scanner.parse();
+    return scanner.toISAMCursor();
+}
