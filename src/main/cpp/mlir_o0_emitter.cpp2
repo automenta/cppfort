@@ -1,0 +1,363 @@
+// mlir_o0_emitter.cpp2 - Generate unoptimized MLIR (-O0) from Cpp2 IR
+// No optimization passes, raw representation closest to source
+// Unified with compiler graph and orbit system
+
+#pragma once
+
+#include <string>
+#include <vector>
+#include <map>
+#include <sstream>
+#include <fstream>
+#include <iostream>
+
+// Inline minimal dependencies to avoid header conflicts
+
+// Minimal Cpp2IR for MLIR generation
+struct Cpp2IR {
+    std::string kind;
+    std::vector<std::string> params;
+    std::string body;
+    std::string verbatimCpp2;
+};
+
+// Compiler graph node for unified orbits
+struct CompilerNode {
+    std::string kind;
+    std::string name;
+    std::vector<std::string> params;
+    std::string verbatim;
+    std::vector<CompilerNode> children;
+    uint64_t orbit_id = 0;
+};
+
+// Compiler graph structure
+struct CompilerGraph {
+    std::vector<CompilerNode> nodes;
+    std::map<std::string, size_t> node_ids;
+
+    void add_node(const CompilerNode& node) {
+        size_t id = nodes.size();
+        nodes.push_back(node);
+        node_ids[node.name] = id;
+
+        // Compute orbit ID hash
+        uint64_t hash = 0xCBF29CE484222325ULL;
+        for (char c : node.name) {
+            hash ^= static_cast<uint64_t>(static_cast<unsigned char>(c));
+            hash *= 0x100000001B3ULL;
+        }
+        nodes[id].orbit_id = hash;
+    }
+
+    void add_edge(const std::string& parent, const std::string& child) {
+        if (node_ids.count(parent) && node_ids.count(child)) {
+            size_t p_id = node_ids[parent];
+            size_t c_id = node_ids[child];
+            nodes[p_id].children.push_back(nodes[c_id]);
+        }
+    }
+};
+
+// MLIR-O0 Emitter: Generate unoptimized MLIR with unified orbits and graph
+class MLIRO0Emitter {
+public:
+    Cpp2IR* ir;
+    CompilerGraph graph;
+    std::stringstream output;
+    int indentLevel = 0;
+    int nextSSAValue = 0;
+    int blockCounter = 0;
+    uint64_t currentOrbitId = 0;
+    
+    emit: fn() -> string {
+        // Build compiler graph from IR
+        buildGraphFromIR();
+
+        emitModuleHeader();
+        emitFunctionOp();
+        emitModuleFooter();
+        return output.str();
+    }
+
+    buildGraphFromIR: fn() {
+        // Create unified orbit nodes
+        CompilerNode openNode;
+        openNode.kind := "open_orbit";
+        openNode.name := "main";
+        openNode.params := _v("function");
+        openNode.verbatim := ir->verbatimCpp2;
+        graph.add_node(openNode);
+        currentOrbitId := openNode.orbit_id;
+
+        // Parse body and create statement nodes
+        parseBodyToGraph();
+
+        // Close orbit node
+        CompilerNode closeNode;
+        closeNode.kind := "close_orbit";
+        closeNode.name := "main";
+        closeNode.params := _v(to_string(currentOrbitId));
+        graph.add_node(closeNode);
+
+        // Link nodes
+        graph.add_edge("main", "main_close");
+    }
+
+    parseBodyToGraph: fn() {
+        string body := ir->body;
+        size_t pos := 0;
+        i32 stmtCounter := 0;
+
+        // Extract statements and create nodes
+        while pos < body.size() {
+            // Look for print statements
+            size_t printPos := body.find("print(", pos);
+            if printPos != npos && printPos < body.size() {
+                size_t endPos := body.find(")", printPos);
+                if endPos != npos {
+                    string printArg := body.substr(printPos + 6, endPos - printPos - 6);
+
+                    CompilerNode stmtNode;
+                    stmtNode.kind := "stmt_print";
+                    stmtNode.name := "stmt_" + to_string(stmtCounter++);
+                    stmtNode.params := _v(printArg);
+                    stmtNode.verbatim := "print(" + printArg + ")";
+                    graph.add_node(stmtNode);
+
+                    pos = endPos + 1;
+                }
+            } else break;
+        }
+    }
+    
+    private:
+        indent: fn() -> string {
+            return string(indentLevel * 2, ' ');
+        }
+        
+        getNextSSA: fn() -> string {
+            return "%" + to_string(nextSSAValue++);
+        }
+        
+        getNextBlock: fn() -> string {
+            return "^bb" + to_string(blockCounter++);
+        }
+        
+        emitModuleHeader: fn() {
+            output << "// -O0 MLIR: No optimization passes applied\n";
+            output << "// Raw representation closest to source\n";
+            output << "module @cpp2_module {\n";
+            indentLevel += 1;
+        }
+        
+        emitModuleFooter: fn() {
+            indentLevel -= 1;
+            output << "}\n";
+        }
+        
+        emitFunctionOp: fn() {
+            output << indent() << "func.func @main(";
+            
+            // Emit parameters without optimization
+            if ir->params.first > 0 {
+                string paramStr := ir->params.get(0);
+                if paramStr.find("argc") != npos {
+                    output << "%arg0: i32, %arg1: !llvm.ptr<!llvm.ptr<i8>>";
+                }
+            }
+            output << ") -> i32 {\n";
+            indentLevel += 1;
+            
+            // Entry block - no optimization
+            output << indent() << getNextBlock() << ":\n";
+            indentLevel += 1;
+            
+            // Emit orbit open (unoptimized)
+            emitOrbitOpen();
+            
+            // Parse and emit body statements without optimization
+            emitBodyStatements();
+            
+            // Emit orbit close
+            emitOrbitClose();
+            
+            // Return (unoptimized)
+            output << indent() << "func.return %0 : i32\n";
+            
+            indentLevel -= 2;
+            output << indent() << "}\n";
+        }
+        
+        emitOrbitOpen: fn() {
+            string orbitId := getNextSSA();
+            // Use unified orbit ID from graph
+            output << indent() << orbitId << " = cpp2.orbit \"main\", \"function\" : index\n";
+            output << indent() << "// BEGIN ORBIT: main (id=" << currentOrbitId << ", no optimization)\n";
+            output << indent() << "// Graph nodes: " << graph.nodes.size() << "\n";
+        }
+        
+        emitOrbitClose: fn() {
+            output << indent() << "// END ORBIT: main (id=" << currentOrbitId << ")\n";
+            output << indent() << "cpp2.close_orbit %" << currentOrbitId << " : unit\n";
+        }
+        
+        emitBodyStatements: fn() {
+            // Emit statements from unified graph - no optimization
+            for CompilerNode node : graph.nodes {
+                if node.kind == "stmt_print" {
+                    emitPrintFromNode(node);
+                } else if node.kind == "stmt_assign" {
+                    emitAssignFromNode(node);
+                } else if node.kind == "stmt_return" {
+                    emitReturnFromNode(node);
+                }
+            }
+
+            // Also parse body for any missed statements
+            string body := ir->body;
+            
+            // Look for print statements (unoptimized)
+            size_t pos := 0;
+            while (pos = body.find("print(", pos)) != npos {
+                size_t endPos := body.find(")", pos);
+                if endPos != npos {
+                    string printArg := body.substr(pos + 6, endPos - pos - 6);
+                    emitPrintStatement(printArg);
+                    pos = endPos;
+                } else break;
+            }
+            
+            // Look for variable declarations (unoptimized alloca)
+            pos = 0;
+            while (pos = body.find(":=", pos)) != npos {
+                size_t varStart := body.rfind(" ", pos - 1);
+                size_t varEnd := pos - 1;
+                if varStart != npos {
+                    string varName := body.substr(varStart + 1, varEnd - varStart);
+                    size_t valEnd := body.find(";", pos);
+                    if valEnd == npos { valEnd = body.find("\n", pos); }
+                    if valEnd != npos {
+                        string value := body.substr(pos + 2, valEnd - pos - 2);
+                        emitVariableDecl(varName, value);
+                    }
+                }
+                pos += 2;
+            }
+            
+            // Look for return statement (unoptimized)
+            pos = body.find("return ");
+            if pos != npos {
+                size_t valStart := pos + 7;
+                size_t valEnd := body.find(";", valStart);
+                if valEnd == npos { valEnd = body.find("}", valStart); }
+                if valEnd != npos {
+                    string retVal := body.substr(valStart, valEnd - valStart);
+                    emitReturnStatement(retVal);
+                }
+            }
+        }
+        
+        emitPrintStatement: fn(string arg) {
+            string strVal := getNextSSA();
+            string formatStr := getNextSSA();
+
+            // Unoptimized: create string constant every time
+            output << indent() << strVal << " = llvm.mlir.addressof @str_" << nextSSAValue;
+            output << " : !llvm.ptr<!llvm.array<" << arg.length() << " x i8>>\n";
+
+            // Unoptimized: call printf directly without optimization
+            output << indent() << formatStr << " = llvm.call @printf(" << strVal << ")";
+            output << " : (!llvm.ptr<!llvm.array<" << arg.length() << " x i8>>) -> i32\n";
+
+            // Emit unified orbit statement event (unoptimized)
+            output << indent() << "cpp2.stmt " << strVal << ", \"print\" : !cpp2.event\n";
+        }
+
+        emitPrintFromNode: fn(CompilerNode node) {
+            if node.params.first > 0 {
+                emitPrintStatement(node.params.get(0));
+            }
+        }
+
+        emitAssignFromNode: fn(CompilerNode node) {
+            if node.params.first >= 2 {
+                emitVariableDecl(node.params.get(0), node.params.get(1));
+            }
+        }
+
+        emitReturnFromNode: fn(CompilerNode node) {
+            if node.params.first > 0 {
+                emitReturnStatement(node.params.get(0));
+            }
+        }
+        
+        emitVariableDecl: fn(string name, string value) {
+            string allocaVal := getNextSSA();
+            string storeVal := getNextSSA();
+            
+            // Unoptimized: always use alloca, no mem2reg
+            output << indent() << allocaVal << " = memref.alloca() : memref<1xi32>\n";
+            
+            // Unoptimized: immediate store
+            output << indent() << "affine.store " << value << ", " << allocaVal << "[0] : memref<1xi32>\n";
+            
+            // Keep debug info
+            output << indent() << "// Variable '" << name << "' = " << value << " (unoptimized)\n";
+        }
+        
+        emitReturnStatement: fn(string value) {
+            string retVal := getNextSSA();
+            
+            // Unoptimized: may have redundant loads
+            if value.find("%") == npos {
+                // Constant - no optimization, just use it
+                output << indent() << retVal << " = arith.constant " << value << " : i32\n";
+            } else {
+                // Variable - unoptimized load
+                output << indent() << retVal << " = affine.load " << value << "[0] : memref<1xi32>\n";
+            }
+        }
+};
+
+// Generate -O0 MLIR from Cpp2 file
+export fn generateMLIRO0(string cpp2File) -> string {
+    ifstream input(cpp2File);
+    string content((istreambuf_iterator<char>(input)), istreambuf_iterator<char>());
+    input.close();
+    
+    ForwardParser parser{ .stream := content };
+    optional[Cpp2IR] irOpt := parser.parseCpp2Main();
+    if !irOpt {
+        return "// Failed to parse Cpp2 file\n";
+    }
+    
+    Cpp2IR* ir := new Cpp2IR(*irOpt);
+    MLIRO0Emitter emitter{ .ir := ir };
+    string mlir := emitter.emit();
+    
+    delete ir;
+    return mlir;
+}
+
+// CLI entry point
+export fn main(i32 argc, char** argv) -> i32 {
+    if argc < 2 {
+        print("Usage: mlir_o0_emitter <input.cpp2> [output.mlir]");
+        return 1;
+    }
+    
+    string inputFile := argv[1];
+    string outputFile := argc > 2 ? argv[2] : "output_o0.mlir";
+    
+    string mlir := generateMLIRO0(inputFile);
+    
+    ofstream output(outputFile);
+    output << mlir;
+    output.close();
+    
+    print("Generated -O0 MLIR: " + outputFile);
+    print("No optimization passes applied.");
+    
+    return 0;
+}
