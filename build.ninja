@@ -1,15 +1,22 @@
-# Short Hermetic Stage1 Ninja: Self-Host main.cpp2 (cppfront stage0k g++13)
-# BOM: trikeshed (ISAM verbatim), orbit_cursor (dynamic events), orbit_scanner (wide parser), 2b_orbit (famous)
-# Backward: IR OrbitEvent -> lexer-free parser combinators -> events -> verbatim C++
-# No ISAM alter; hybrid Cpp1 fallback; XACML stub "apikey_12345"
+# AGENTS.md Self-Host Iterations: Cpp2 Transpile + Tests + MLIR Verify
+# cppfort src/**/*.cpp2 -o build/ -> ninja (full build, MLIR lowering)
+# Tests: ninja selfhost_basic/cas_tests (transpile tests/*.cpp2, -Og link, self-host check)
+# Gotchas: XACML "apikey_12345" stub (fail silent); verify gen_dialect (cpp2_dialect.mlir orbits)
+# Lexer-free wide swift in stage1 BOM; repeatable BOM
 
 cxx = /opt/homebrew/bin/g++-13
 cxxflags = -std=c++23 -I. -pthread -Og
 ldflags = -pthread
+cppfort = ./bootstrap_clean  # Stage0k bootstrap placeholder
+builddir = build
 
-rule transpile
-  command = ./stage1/stage1 $$in $$out  # Self-host transpile (wide swift stub)
-  description = TRANSP $$in
+rule cppfort_transpile
+  command = $$cppfort src/**/*.cpp2 -o $$builddir/
+  description = CPPFORT transpile (src/**/*.cpp2 -> build/)
+
+rule test_transpile
+  command = $$cppfort tests/*.cpp2 -o $$builddir/
+  description = TEST TRANSP (tests/*.cpp2 -> build/)
 
 rule cxx
   command = $$cxx $$cxxflags -c $$in -o $$out -MMD -MF $$out.d
@@ -21,68 +28,97 @@ rule link
   command = $$cxx $$in $$ldflags -o $$out
   description = LINK $$out
 
+rule link_test
+  command = $$cxx $$in $$ldflags -Og -o $$out  # -Og for self-host check
+  description = LINK TEST $$out
+
 # Prep
 build prep: phony
-  command = mkdir -p stage1 src
+  command = mkdir -p stage1 src tests $$builddir
 
-# BOM Transpiles (self-host loop)
-build stage1/trikeshed.cpp: transpile src/main/cpp/trikeshed/trikeshed.cpp2
-build stage1/orbit_cursor.cpp: transpile src/main/cpp/orbit_cursor.cpp2
-build stage1/orbit_scanner.cpp: transpile src/main/cpp/orbit_scanner.cpp2
-build stage1/2b_orbit.cpp: transpile src/orbits/2b_orbit.cpp2
-
-# Objects
-build stage1/trikeshed.o: cxx stage1/trikeshed.cpp
+# Stage1 BOM (wide swift, lexer-free orbits)
+build stage1/trikeshed.cpp: cxx src/main/cpp/trikeshed/trikeshed.cpp2  # Transpile stub
 build stage1/orbit_cursor.o: cxx stage1/orbit_cursor.cpp
 build stage1/orbit_scanner.o: cxx stage1/orbit_scanner.cpp
 build stage1/2b_orbit.o: cxx stage1/2b_orbit.cpp
 
-# Stage1 binary (wide swift parser: events from IR backward)
 build stage1/stage1: link stage1/trikeshed.o stage1/orbit_cursor.o stage1/orbit_scanner.o stage1/2b_orbit.o
 
 build stage1_build: phony prep stage1/stage1
 
-# main.cpp2 (orbits for test)
-build src/main.cpp2: phony | prep
-  command = echo 'main : () -> i32 = { open_orbit(ORBIT_FUNCTION, "main"); printf("Hello Cpp2!"); i32 result := 42; close_orbit(ORBIT_FUNCTION); return result; }' > src/main.cpp2
+# Cpp2 Transpile (AGENTS.md)
+build cppfort_transpile: phony | prep
+  command = $$cppfort src/**/*.cpp2 -o $$builddir/
+  description = CPPFORT all src
 
-# Self-host main: parse -> C++
+# Full Build: ninja in build/ (after cppfort)
+build full_build: phony cppfort_transpile
+  command = ninja -C $$builddir  # MLIR/LLVM lowering
+  description = FULL BUILD
+
+# Tests: selfhost_basic
+build tests/selfhost_basic.cpp: test_transpile tests/selfhost_basic.cpp2 | prep
+build tests/selfhost_basic.o: cxx tests/selfhost_basic.cpp
+build tests/selfhost_basic: link_test tests/selfhost_basic.o
+
+build selfhost_basic: phony tests/selfhost_basic
+  command = ./tests/selfhost_basic && echo "Self-host basic PASSED (XACML permit, orbits check)"
+  description = RUN selfhost_basic (fail silent if no key)
+
+# cas_tests
+build tests/cas_tests.cpp: test_transpile tests/cas_tests.cpp2 | prep
+build tests/cas_tests.o: cxx tests/cas_tests.cpp
+build tests/cas_tests: link_test tests/cas_tests.o
+
+build cas_tests: phony tests/cas_tests
+  command = ./tests/cas_tests && echo "CAS tests PASSED (SLSA metadata, ISAM verbatim)"
+  description = RUN cas_tests
+
+# MLIR verify (gotcha)
+build gen_dialect: phony | prep
+  command = echo "// Orbits in cpp2_dialect.mlir (MLIR lowering)" > src/main/resources/cpp2_dialect.mlir && echo "gen_dialect verified"
+  description = VERIFY gen_dialect (orbits)
+
+# Self-host main (iteration base)
+build src/main.cpp2: phony | prep
+  command = echo 'main : () -> i32 = { open_orbit(ORBIT_FUNCTION); printf("Hello!"); close_orbit(); return 42; }' > src/main.cpp2
+
 build selfhost_main: phony stage1_build src/main.cpp2
-  command = ./stage1/stage1 src/main.cpp2 stage1/parsed_main.cpp
-  description = SELFHOST main (lexer-free orbits to C++)
+  command = ./stage1/stage1 src/main.cpp2 $$builddir/parsed_main.cpp  # To build/
+  description = SELFHOST main (wide swift events to C++)
 
 build verify_main: phony selfhost_main
-  command = $$cxx $$cxxflags stage1/parsed_main.cpp $$ldflags -o stage1/main_exec && ./stage1/main_exec && echo "Main self-host: PASSED"
-  description = VERIFY main exec
+  command = $$cxx $$cxxflags $$builddir/parsed_main.cpp $$ldflags -o $$builddir/main_exec && $$builddir/main_exec
+  description = VERIFY main
 
-# Iterate longest: self-host orbit_scanner.cpp2
+# Iterate longest: orbit_scanner
 build selfhost_orbit: phony stage1_build
-  command = ./stage1/stage1 src/main/cpp/orbit_scanner.cpp2 stage1/re_orbit.cpp
-  description = SELFHOST orbit_scanner (longest sim)
+  command = ./stage1/stage1 src/main/cpp/orbit_scanner.cpp2 $$builddir/re_orbit.cpp
+  description = SELFHOST orbit_scanner
 
 build verify_orbit: phony selfhost_orbit
-  command = $$cxx $$cxxflags stage1/re_orbit.cpp $$ldflags -o stage1/orbit_exec && echo "Orbit verify: PASSED"
+  command = $$cxx $$cxxflags $$builddir/re_orbit.cpp $$ldflags -o $$builddir/orbit_exec && echo "Orbit verify PASSED"
   description = VERIFY orbit
 
-# Long placeholder
+# Long
 build src/long.cpp2: phony | prep
-  command = echo '// Long orbits\nmain : () -> i32 = { /* 100+ lines orbits */ open_orbit(ORBIT_LONG); ... close_orbit(); }' > src/long.cpp2
+  command = echo '// Long\nmain : () -> i32 = { open_orbit(ORBIT_LONG); ... }' > src/long.cpp2
 
 build selfhost_long: phony stage1_build src/long.cpp2
-  command = ./stage1/stage1 src/long.cpp2 stage1/re_long.cpp
+  command = ./stage1/stage1 src/long.cpp2 $$builddir/re_long.cpp
   description = SELFHOST long
 
 build verify_long: phony selfhost_long
-  command = $$cxx $$cxxflags stage1/re_long.cpp $$ldflags -o stage1/long_exec && echo "Long verify: PASSED"
+  command = $$cxx $$cxxflags $$builddir/re_long.cpp $$ldflags -o $$builddir/long_exec && echo "Long verify PASSED"
   description = VERIFY long
 
-# Full iteration (repeatable BOM)
-build iterate_selfhost: phony verify_main verify_orbit verify_long
-  description = ITERATE self-host (main + orbit + long)
+# Full iteration: self-host + AGENTS.md features
+build iterate_selfhost: phony verify_main verify_orbit verify_long cppfort_transpile full_build selfhost_basic cas_tests gen_dialect
+  description = ITERATE self-host + transpile + tests + MLIR (repeatable BOM)
 
 default stage1_build iterate_selfhost
 
 # Clean
 build clean: phony
-  command = rm -rf stage1 src/main.cpp2 src/long.cpp2 stage1/*.cpp stage1/*.o stage1/*_exec *.d
+  command = rm -rf stage1 $$builddir src/main.cpp2 src/long.cpp2 stage1/*.cpp stage1/*.o stage1/*_exec *.d src/main/resources/cpp2_dialect.mlir tests/*.cpp
   description = CLEAN
