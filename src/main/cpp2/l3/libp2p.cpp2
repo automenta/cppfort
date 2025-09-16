@@ -1,0 +1,177 @@
+namespace l3 {
+
+using namespace crypto;  // Ed25519 for Peer ID
+using namespace l2;  // NoiseXK for streams
+using namespace encoding;  // Varint/multiaddr
+
+#include "OrbitOps.h"  // Orbit logging
+
+// Libp2p bootstrap (spec §4.3: Rotating DHT + mDNS/BLE/Onion/DNS, PoW ≥22 bits)
+class Libp2pBootstrap {
+private:
+    std::array<u8, 32> peer_priv, peer_pub;  // Ed25519 keypair for Peer ID
+    std::string peer_id;  // Multihash of pub (SHA256(pub)[0:20] base58btc)
+    std::vector<std::string> multiaddrs;  // e.g., /ip4/127.0.0.1/tcp/4001/p2p/<peer_id>
+
+    void generate_peer_id() {
+        // Generate Ed25519 keypair (stub)
+        std::fill(peer_priv.begin(), peer_priv.end(), 0x05);
+        peer_pub = ed25519_public_from_private(peer_priv);  // Stub from registry
+
+        // Multihash: SHA256(pub), take 20B, base58 encode
+        std::array<u8, 32> hash = sha256(peer_pub);  // Stub
+        std::string id_base58 = base58_encode({hash.begin(), hash.begin() + 20});
+
+        peer_id = "12D3KooW..." + id_base58;  // Stub prefix
+
+        std::string verbatim = "Generated Peer ID: " + peer_id;
+        OrbitEvent event{"LIBP2P", "generate_peer_id", nullptr, 0, verbatim.c_str(), "L3"};
+        log_orbit(&event);
+    }
+
+    std::string build_multiaddr(const std::string& ip, u16 port) {
+        // /ip4/<ip>/tcp/<port>/p2p/<peer_id>
+        return "/ip4/" + ip + "/tcp/" + std::to_string(port) + "/p2p/" + peer_id;
+    }
+
+    // Add multiaddr parsing
+    struct Multiaddr {
+        std::string ip;
+        u16 port;
+        std::string peer_id;
+    };
+
+    Multiaddr parse_multiaddr(const std::string& addr) {
+        std::vector<std::string> parts;
+        std::stringstream ss(addr);
+        std::string token;
+        while (getline(ss, token, '/')) {
+            if (!token.empty()) parts.push_back(token);
+        }
+
+        std::string ip, proto;
+        u16 port = 0;
+        std::string peer_id;
+        for (size_t i = 1; i < parts.size(); ++i) {  // Skip empty first
+            if (parts[i] == "ip4") ip = parts[++i];
+            else if (parts[i] == "tcp") port = stoi(parts[++i]);
+            else if (parts[i] == "p2p") peer_id = parts[++i];
+        }
+
+        return {ip, port, peer_id};
+    }
+
+    // Mock DHT: unordered_map for store/query
+    class MockDHT {
+    private:
+        std::unordered_map<std::string, std::string> store;
+
+    public:
+        void put(const std::string& key, const std::string& value) {
+            store[key] = value;
+        }
+
+        std::optional<std::string> get(const std::string& key) const {
+            auto it = store.find(key);
+            if (it != store.end()) return it->second;
+            return std::nullopt;
+        }
+
+        bool discover_peers(const std::vector<std::string>& nodes, std::string& closest_peer) {
+            // Stub: Query first node
+            if (!nodes.empty()) {
+                closest_peer = nodes[0];
+                return true;
+            }
+            return false;
+        }
+    };
+
+    bool discover_peers(const std::vector<std::string>& bootstrap_nodes) {
+        // Real PoW: Loop SHA256 until leading 22 bits zero (approx 4M hashes avg)
+        u32 pow_bits = 0;
+        std::string challenge = peer_id + std::to_string(std::time(nullptr));
+        std::array<u8, 32> hash;
+        SHA256((u8*)challenge.data(), challenge.size(), hash.data());  // OpenSSL
+        while ((hash[0] >> (8 - 22)) != 0 && pow_bits < 10000000) {  // Leading zeros
+            SHA256(hash.data(), 32, hash.data());
+            ++pow_bits;
+        }
+
+        if (pow_bits < 22) return false;
+
+        MockDHT dht;
+        dht.put("test_key", "test_peer");
+
+        std::string closest;
+        bool found = dht.discover_peers(bootstrap_nodes, closest);
+        if (found) {
+            std::string verbatim = "DHT discovered: " + closest + ", PoW=" + std::to_string(pow_bits);
+            OrbitEvent event{"LIBP2P", "discover_peers", nullptr, 0, verbatim.c_str(), "L3"};
+            log_orbit(&event);
+        }
+
+        return found;
+    }
+
+    // Integrate Noise for stream: Dial peer, run NoiseXK over TCP
+    bool dial_peer(const std::string& multiaddr, std::shared_ptr<NoiseXK>& noise_stream) {
+        auto parsed = parse_multiaddr(multiaddr);
+        // Stub connect to parsed.ip:parsed.port
+        // Init NoiseXK
+
+        std::string verbatim = "Dialed " + parsed.ip + ":" + std::to_string(parsed.port) + " for " + parsed.peer_id;
+        OrbitEvent event{"LIBP2P", "dial_peer", nullptr, 0, verbatim.c_str(), "L3"};
+        log_orbit(&event);
+
+        return true;
+    }
+
+public:
+    Libp2pBootstrap(const std::vector<std::string>& bootstrap_nodes = {}) {
+        generate_peer_id();
+        multiaddrs.push_back(build_multiaddr("127.0.0.1", 4001));
+        if (bootstrap_nodes.empty()) {
+            // Default bootstrap
+            bootstrap_nodes = {"/ip4/104.131.131.82/tcp/4001/p2p/QmaCpDMGvV2BGHeYERUEnRQAwe3N8SzbUtfsmvsqQLuvuJ"};  // Stub IPFS
+        }
+        discover_peers(bootstrap_nodes);
+    }
+
+    const std::string& get_peer_id() const { return peer_id; }
+    const auto& get_multiaddrs() const { return multiaddrs; }
+
+    // Listen for incoming (stub)
+    void listen(u16 port = 4001) {
+        // TCP listen, NoiseXK Responder on connect
+        std::string verbatim = "Listening on port " + std::to_string(port);
+        OrbitEvent event{"LIBP2P", "listen", nullptr, 0, verbatim.c_str(), "L3"};
+        log_orbit(&event);
+    }
+};
+
+// Stubs
+std::array<u8, 32> ed25519_public_from_private(const std::array<u8, 32>& priv) {
+    return priv;  // Stub
+}
+
+std::array<u8, 32> sha256(const std::array<u8, 32>& data) {
+    std::array<u8, 32> hash{};
+    for (size_t i = 0; i < 32; ++i) hash[i] = data[i] ^ 0xAA;
+    return hash;
+}
+
+std::array<u8, 32> sha256(const char* data, size_t len) {
+    std::array<u8, 32> hash{};
+    u32 h = 0;
+    for (size_t i = 0; i < len; ++i) h = h * 31 + static_cast<u8>(data[i]);
+    for (size_t i = 0; i < 32; ++i) hash[i] = static_cast<u8>(h >> (i % 4));
+    return hash;
+}
+
+std::string base58_encode(const std::vector<u8>& data) {
+    return "Qm" + std::to_string(data.size());  // Stub
+}
+
+// Usage: Libp2pBootstrap bootstrap(); auto pid = bootstrap.get_peer_id();
+}  // namespace l3

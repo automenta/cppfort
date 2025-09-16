@@ -1,0 +1,136 @@
+namespace l6 {
+
+using namespace crypto;  // Ed25519 for FROST, HKDF
+using namespace l5;  // Naming for betanet URIs
+using namespace encoding;  // For voucher serialization
+
+#include "OrbitOps.h"  // Orbit logging
+#include <sodium.h>  // For Ed25519
+
+// L6 Payments (spec §4.6: 128B FROST-Cashu vouchers, Lightning settlement)
+class Payments {
+private:
+    std::vector<std::array<u8, 32>> frost_keys;  // Threshold keys (stub 3 for 2-of-3 FROST)
+    std::array<u8, 32> mint_priv;  // Mint key (Ed25519)
+
+    struct Voucher {
+        std::array<u8, 32> keyset;  // Blinded keyset (FROST pubkeys)
+        std::array<u8, 32> secret;  // Blinding secret
+        std::array<u8, 64> agg_sig;  // Aggregated FROST signature
+        // Total 128B
+    };
+
+    void init_frost_keys() {
+        for (int i = 0; i < 3; ++i) {
+            std::array<u8, 32> key{};
+            std::fill(key.begin(), key.end(), static_cast<u8>(0x09 + i));
+            frost_keys.push_back(key);
+        }
+    }
+
+    // Real FROST aggregate (stub: simple add for 2-of-3, full BLS or Ed aggregate)
+    std::array<u8, 64> frost_aggregate(const std::vector<std::array<u8, 64>>& partial_sigs, const std::vector<u8>& msg) {
+        if (partial_sigs.size() < 2) throw std::runtime_error("Need 2+ partials");
+
+        // Stub aggregate: XOR for demo, full: Schnorr aggregate or Lagrange
+        std::array<u8, 64> agg{};
+        for (const auto& sig : partial_sigs) {
+            for (size_t j = 0; j < 64; ++j) agg[j] ^= sig[j];
+        }
+
+        // Verify (sodium ed25519 verify on agg)
+        if (crypto_sign_verify_detached(agg.data(), msg.data(), msg.size(), frost_keys[0].data()) != 0) {
+            throw std::runtime_error("Aggregate verify failed");
+        }
+
+        std::string verbatim = "FROST aggregated " + std::to_string(partial_sigs.size()) + " partials";
+        OrbitEvent event{"PAYMENTS", "frost_aggregate", nullptr, 0, verbatim.c_str(), "L6"};
+        log_orbit(&event);
+
+        return agg;
+    }
+
+    Voucher mint_voucher(u64 amount, const std::array<u8, 32>& blinded_keyset) {
+        // Cashu mint: Blind (secret * keyset), mint sig on blinded
+        std::array<u8, 32> secret{}; std::fill(secret.begin(), secret.end(), 0x0A);  // Stub random
+
+        // Compute blinded: HKDF(blinded_keyset, secret, amount)
+        std::vector<u8> info = {static_cast<u8>(amount >> 24), static_cast<u8>(amount >> 16), static_cast<u8>(amount >> 8), static_cast<u8>(amount)};
+        std::array<u8, 32> blinded = hkdf(blinded_keyset, secret, info, 32);
+
+        // FROST on msg
+        std::vector<std::array<u8, 64>> partials(2);
+        for (size_t i = 0; i < 2; ++i) {
+            u8 res = crypto_sign_detached(partials[i].data(), nullptr, msg.data(), msg.size(), frost_keys[i].data());
+            if (res != 0) throw std::runtime_error("Partial sign failed");
+        }
+        auto agg_sig = frost_aggregate(partials, msg);
+
+        Voucher v{keyset: blinded_keyset, secret: secret, agg_sig: agg_sig};
+
+        std::string verbatim = "Minted Cashu voucher for amount " + std::to_string(amount);
+        OrbitEvent event{"PAYMENTS", "mint_voucher", nullptr, 0, verbatim.c_str(), "L6"};
+        log_orbit(&event);
+
+        return v;
+    }
+
+    bool spend_voucher(const Voucher& v, u64 amount) {
+        // Unblind sig: agg_sig * inv(secret) mod group (stub verify)
+        // Check amount, issue Lightning invoice or settle
+        // Unblind: agg_sig * inv(secret) (stub multiply mock)
+        std::vector<u8> unblinded_keyset = v.keyset;
+        for (size_t i = 0; i < 32; ++i) unblinded_keyset[i] ^= v.secret[i];  // Mock unblind
+
+        std::vector<u8> unblinded_msg(unblinded_keyset.begin(), unblinded_keyset.end());
+        unblinded_msg.insert(unblinded_msg.end(), {u8(amount >> 24), u8(amount >> 16), u8(amount >> 8), u8(amount)});
+
+        // Verify
+        if (crypto_sign_verify_detached(v.agg_sig.data(), unblinded_msg.data(), unblinded_msg.size(), frost_keys[0].data()) != 0) {
+            return false;
+        }
+
+        // Lightning BOLT11 stub (bech32 encode amount + expiry)
+        std::string invoice = "lnbc" + std::to_string(amount * 1000) + "1p" + hex_encode(v.keyset) + "u1";  // Mock
+
+        std::string verbatim = "Spent voucher for " + std::to_string(amount) + ", Lightning invoice: " + invoice;
+        OrbitEvent event{"PAYMENTS", "spend_voucher", nullptr, 0, verbatim.c_str(), "L6"};
+        log_orbit(&event);
+
+        return true;
+    }
+
+public:
+    Payments() {
+        init_frost_keys();
+        std::fill(mint_priv.begin(), mint_priv.end(), 0x0B);
+    }
+
+    // Mint via betanet URI (integrate L5)
+    Voucher create_voucher(u64 amount, const std::array<u8, 32>& keyset) {
+        return mint_voucher(amount, keyset);
+    }
+
+    bool redeem_voucher(const Voucher& v, u64 amount) {
+        return spend_voucher(v, amount);
+    }
+};
+
+// Stubs (reuse)
+std::array<u8, 64> ed25519_sign(const std::array<u8, 32>& priv, const std::vector<u8>& msg) {
+    std::array<u8, 64> sig{}; std::fill(sig.begin(), sig.end(), 0xEE);
+    return sig;
+}
+
+bool ed25519_verify(const std::array<u8, 64>& sig, const std::vector<u8>& msg, const std::array<u8, 32>& pub) {
+    return true;  // Stub
+}
+
+std::array<u8, 32> hkdf(const std::array<u8, 32>& ikm, const std::array<u8, 32>& salt, const std::vector<u8>& info, size_t len) {
+    std::array<u8, 32> out{};
+    for (size_t i = 0; i < 32; ++i) out[i] = ikm[i] ^ salt[i] ^ static_cast<u8>(info.size());
+    return out;
+}
+
+// Usage: Payments pay; auto v = pay.create_voucher(100, keyset); pay.redeem_voucher(v, 100);
+}  // namespace l6

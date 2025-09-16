@@ -37,17 +37,27 @@ using std::pair;
 using std::hash;
 using std::chrono::system_clock;
 
-// Add djb2 hash function for deterministic Merkle computations
-unsigned long djb2Hash(const string& str) {
-    unsigned long h = 5381;
-    for (char c : str) {
-        h = ((h << 5) + h) + static_cast<unsigned char>(c);  // h * 33 + c
+// Add SHA-256 for Merkle computations (EVP_sha256)
+std::string sha256(const std::string& input) {
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int digest_len;
+    EVP_MD_CTX *mdctx = EVP_MD_CTX_new();
+    if (EVP_DigestInit_ex(mdctx, EVP_sha256(), NULL) != 1 ||
+        EVP_DigestUpdate(mdctx, input.c_str(), input.length()) != 1 ||
+        EVP_DigestFinal_ex(mdctx, digest, &digest_len) != 1) {
+        EVP_MD_CTX_free(mdctx);
+        return "merkle_error";
     }
-    return h;
+    EVP_MD_CTX_free(mdctx);
+    std::stringstream ss;
+    for (unsigned int i = 0; i < digest_len; i++) {
+        ss << std::hex << std::setw(2) << std::setfill('0') << (int)digest[i];
+    }
+    return ss.str();
 }
 
 string computeMerkle(const string& data) {
-    return "merkle:" + std::to_string(djb2Hash(data));
+    return "merkle:" + sha256(data);
 }
 
 // Stub for unique_ptr/make_unique in C++11 (use raw pointers for simplicity)
@@ -275,21 +285,125 @@ struct CCEKGraph {
 };
 
 // Protocol handlers (simplified mocks)
-struct QUICHandler {
-    string endpoint;
-    bool isConnected = false;
-    QUICHandler(string ep) : endpoint(ep) { connect(); }
-    bool connect() { isConnected = true; cout << "QUIC connected\n"; return true; }
-    bool sendData(const string& data) {
-        vector<string> params = {endpoint, std::to_string(data.size()), "RFC9000_QUIC"};
-        OrbitEvent e("quic_sync", "data_transfer", params, "QUIC send");
-        logOrbitEvent(e);
-        cout << "QUIC sent " << data.size() << " bytes\n";
-        return true;
-    }
-    optional<string> receiveData() { return "QUIC_ACK"; }
-    string attestConnection() { return "merkle:quic"; }
-};
+  // QUIC Packet structures (MLIR-inspired modular)
+  enum class QuicPacketType { INITIAL, HANDSHAKE, ZERO_RTT, ONE_RTT, RETRY };
+  using ConnectionId = std::vector<uint8_t>;
+  struct QuicHeader {
+      QuicPacketType type;
+      uint32_t version;
+      ConnectionId destinationConnectionId;
+      ConnectionId sourceConnectionId;
+      uint64_t packetNumber;
+      QuicHeader() : type(QuicPacketType::INITIAL), version(1), packetNumber(0) {}
+  };
+  struct QuicPacket {
+      QuicHeader header;
+      std::vector<std::string> frames;  // Simplified frames
+      std::vector<uint8_t> payload;
+      QuicPacket(const std::string& data) {
+          // Stub: Parse data to header/payload
+          payload.assign(data.begin(), data.end());
+      }
+      QuicPacket() = default;
+      QuicPacket(const QuicHeader& h, const std::vector<uint8_t>& p) : header(h), payload(p) {}
+  };
+
+  // MLIR-style passes for QUIC pipeline
+  class QuicPass {
+  public:
+      virtual ~QuicPass() = default;
+      virtual QuicPacket process(QuicPacket packet) = 0;
+  };
+
+  class HeaderParsePass : public QuicPass {
+  public:
+      QuicPacket process(QuicPacket packet) override {
+          // Simulate async delay (coroutine stub)
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
+          packet.header.packetNumber++;
+          return packet;
+      }
+  };
+
+  enum class Role { CLIENT, SERVER };
+  class CryptoPass : public QuicPass {
+      Role role;
+  public:
+      CryptoPass(Role r) : role(r) {}
+      QuicPacket process(QuicPacket packet) override {
+          // Simple XOR encryption
+          for (auto& byte : packet.payload) {
+              byte ^= 0xAA;
+          }
+          return packet;
+      }
+  };
+
+  class FlowControlPass : public QuicPass {
+      uint64_t window = 64 * 1024;  // Bytes
+  public:
+      QuicPacket process(QuicPacket packet) override {
+          if (packet.payload.size() > window) {
+              throw std::runtime_error("Flow control violation");
+          }
+          window -= packet.payload.size();
+          window = std::max(window, 0ULL);
+          return packet;
+      }
+  };
+
+  // CCEK-style context and orchestrator
+  struct QuicContext {
+      std::vector<std::unique_ptr<QuicPass>> passes;
+      QuicContext() {
+          passes.emplace_back(std::make_unique<HeaderParsePass>());
+          passes.emplace_back(std::make_unique<CryptoPass>(Role::CLIENT));
+          passes.emplace_back(std::make_unique<FlowControlPass>());
+      }
+  };
+
+  class QuicPipelineOrchestrator {
+      QuicContext context;
+  public:
+      QuicPipelineOrchestrator() = default;
+      QuicPacket execute(QuicPacket packet) {
+          for (auto& pass : context.passes) {
+              packet = pass->process(packet);
+          }
+          return packet;
+      }
+  };
+
+  struct QUICHandler {
+      std::string endpoint;
+      bool isConnected = false;
+      QuicPipelineOrchestrator pipeline;
+      QUICHandler(std::string ep) : endpoint(ep) { connect(); }
+      bool connect() { isConnected = true; std::cout << "QUIC connected\n"; return true; }
+      bool sendData(const std::string& data) {
+          QuicPacket packet(data);
+          try {
+              QuicPacket processed = pipeline.execute(packet);
+              // Log processed payload size
+              std::cout << "QUIC processed " << processed.payload.size() << " bytes\n";
+          } catch (const std::exception& e) {
+              std::cout << "QUIC pipeline error: " << e.what() << "\n";
+              return false;
+          }
+          std::vector<std::string> params = {endpoint, std::to_string(data.size()), "RFC9000_QUIC"};
+          OrbitEvent e("quic_sync", "data_transfer", params, "QUIC send via MLIR passes");
+          logOrbitEvent(e);
+          return true;
+      }
+      std::optional<std::string> receiveData() {
+          // Stub: Simulate receive with pipeline
+          QuicPacket recvPacket("QUIC_ACK");
+          QuicPacket processed = pipeline.execute(recvPacket);
+          std::string ack(processed.payload.begin(), processed.payload.end());
+          return ack;
+      }
+      std::string attestConnection() { return "merkle:quic"; }
+  };
 
 struct HTTPHandler {
     string baseUrl;
@@ -611,12 +725,12 @@ struct CouchDBReactor {
         }
 
         // Post-replication verification (loop closure)
-        string repAttFinal = attestEvent("replicate_complete:" + repId);
+        string repAttFinal = attestEvent("replicate_complete:" + repId);  // Now SHA256
         cout << "Replication chain attested: " << repAttFinal << "\n";
         return OpenAPIResponse(200, "application/json", json);
     }
 
-    // Attest event
+    // Attest event with SHA-256 Merkle
     string attestEvent(const string& event) {
         string merkle = computeMerkle(event);
         cout << "SLSA4 attest: " << merkle << "\n";
@@ -746,7 +860,7 @@ struct CouchDBReactor {
         }
         
         // Attest loaded format (SLSA for ReactorTransition)
-        string loadAtt = attestEvent("orc_verify:" + formatType + ":" + loadedMerkle);
+        string loadAtt = attestEvent("orc_verify:" + formatType + ":" + loadedMerkle);  // SHA256
         cout << "Loaded format attested: " << loadAtt << "\n";
         
         // Schema evolution stub: Simulate appending new op to ISAMCursor (e.g., from loaded dialect)
@@ -813,7 +927,7 @@ struct CouchDBReactor {
         }
         
         // Attest final load (SLSA for ReactorTransition)
-        string finalLoadAtt = attestEvent("orc_final_verify:" + formatType + ":" + loadedMerkle);
+        string finalLoadAtt = attestEvent("orc_final_verify:" + formatType + ":" + loadedMerkle);  // SHA256
         cout << "Final loaded format attested: " << finalLoadAtt << "\n";
     }
 

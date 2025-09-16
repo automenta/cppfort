@@ -1,0 +1,246 @@
+namespace gates {
+
+using namespace l1;  // For AS, PathValidator
+using namespace encoding;  // u48_be, etc.
+using namespace crypto;    // For Ed25519 SIG
+
+#include <chrono>
+#include <unordered_set>
+#include <unordered_map>
+#include <mutex>
+
+// Token bucket (leaky: rate 100/sec, burst 10)
+class TokenBucket {
+private:
+    std::mutex mutex_;
+    double tokens_ = 10.0;  // Initial burst
+    double rate_ = 100.0;   // Tokens/sec
+    std::chrono::steady_clock::time_point last_refill_;
+    
+public:
+    TokenBucket() : last_refill_(std::chrono::steady_clock::now()) {}
+    
+    bool acquire() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto now = std::chrono::steady_clock::now();
+        double elapsed = std::chrono::duration<double>(now - last_refill_).count();
+        tokens_ += elapsed * rate_;
+        if (tokens_ > 10.0) tokens_ = 10.0;
+        last_refill_ = now;
+        
+        if (tokens_ >= 1.0) {
+            tokens_ -= 1.0;
+            return true;
+        }
+        return false;
+    }
+};
+
+// Duplicate cache: (FLOW,TS) -> expiry (2h TTL)
+class DuplicateCache {
+private:
+    std::mutex mutex_;
+    std::unordered_map<std::pair<u32, u64>, std::chrono::steady_clock::time_point, pair_hash> cache_;  // pair_hash stub
+    
+    struct pair_hash {
+        std::size_t operator()(const std::pair<u32, u64>& p) const {
+            return std::hash<u32>()(p.first) ^ std::hash<u64>()(p.second);
+        }
+    };
+    
+public:
+    bool is_duplicate(u32 flow, u64 ts) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto key = std::make_pair(flow, ts);
+        auto it = cache_.find(key);
+        if (it != cache_.end()) {
+            auto now = std::chrono::steady_clock::now();
+            if (now < it->second) return true;  // Still valid
+            cache_.erase(it);  // Expired
+        }
+        return false;
+    }
+    
+    void add(u32 flow, u64 ts) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto expiry = std::chrono::steady_clock::now() + std::chrono::hours(2);
+        cache_[{flow, ts}] = expiry;
+    }
+};
+
+// HTX Control Message (CBOR map for non-SCION transition)
+struct HTXControl {
+    u32 prev_as;
+    u32 next_as;
+    u48_be ts;           // Timestamp
+    u32 flow_id;         // FLOW for dedup
+    u32 nonce;           // 32-bit random
+    std::vector<u8> sig; // 64B Ed25519 over map (excl sig)
+    
+    // Signing message: CBOR-encoded map without sig (major 5, keys 0-4)
+    std::vector<u8> signing_message() const {
+        std::vector<u8> cbor;
+        cbor.push_back(0xA5);  // Map with 5 items (indefinite keys)
+        
+        // Key 0: prev_as (u32 major 4)
+        cbor.push_back(0x00);  // Key 0
+        cbor.push_back(0x1A);  // u32
+        u8 prev_buf[4]; u32_be(prev_as).encode(prev_buf);
+        cbor.insert(cbor.end(), prev_buf, prev_buf+4);
+        
+        // Key 1: next_as
+        cbor.push_back(0x01);
+        cbor.push_back(0x1A);
+        u8 next_buf[4]; u32_be(next_as).encode(next_buf);
+        cbor.insert(cbor.end(), next_buf, next_buf+4);
+        
+        // Key 2: ts (u48_be major 4, custom tag or bytes)
+        cbor.push_back(0x02);
+        cbor.push_back(0x58);  // Bytes(6)
+        cbor.push_back(0x06);
+        u8 ts_buf[6]; ts.encode(ts_buf);
+        cbor.insert(cbor.end(), ts_buf, ts_buf+6);
+        
+        // Key 3: flow_id
+        cbor.push_back(0x03);
+        cbor.push_back(0x1A);
+        u8 flow_buf[4]; u32_be(flow_id).encode(flow_buf);
+        cbor.insert(cbor.end(), flow_buf, flow_buf+4);
+        
+        // Key 4: nonce
+        cbor.push_back(0x04);
+        cbor.push_back(0x1A);
+        u8 nonce_buf[4]; u32_be(nonce).encode(nonce_buf);
+        cbor.insert(cbor.end(), nonce_buf, nonce_buf+4);
+        
+        // End map
+        return cbor;
+    }
+    
+    // Sign with Ed25519 (stub)
+    void sign(const std::vector<u8>& privkey) {
+        auto msg = signing_message();
+        sig.resize(64);
+        // Stub: crypto_sign_ed25519_keypair or detached
+        // Actual: ed25519_sign_detached(sig.data(), msg.data(), msg.size(), privkey.data())
+        std::fill(sig.begin(), sig.end(), 0xAA);  // Mock sig
+    }
+    
+    // Verify sig
+    bool verify(const std::vector<u8>& pubkey) const {
+        auto msg = signing_message();
+        return ed25519_verify(pubkey, msg, sig);  // From l1/path.cpp2
+    }
+    
+    // CBOR encode full map (incl sig as key 5: bytes(64))
+    std::vector<u8> encode_cbor() const {
+        auto base = signing_message();
+        // Append key 5: sig
+        base.push_back(0x05);  // Key 5
+        base.push_back(0x58);  // Bytes
+        base.push_back(0x40);  // 64
+        base.insert(base.end(), sig.begin(), sig.end());
+        return base;
+    }
+};
+
+// HTX Gateway: Tunnelled transition for non-SCION (L2 over L1)
+class HTXGateway {
+private:
+    l0::MediaSocket* socket_;  // L0 transport
+    u64 stream_id = 2;         // Control stream ID=2
+    std::unordered_map<u32, HTXControl> pending_transitions_;  // FLOW -> control
+    TokenBucket rate_limiter_;
+    DuplicateCache dup_cache_;
+    std::vector<u8> gateway_pubkey_;  // Stub for verify
+    
+public:
+    // Config for private-link only
+    bool private_link_only = true;  // From env or config (e.g., getenv("BETANET_PRIVATE_LINK"))
+    
+    HTXGateway(l0::MediaSocket* sock) : socket_(sock) {
+        if (private_link_only && !getenv("BETANET_PRIVATE_LINK")) {
+            throw std::runtime_error("Legacy headers prohibited on public nets; use private-link");
+        }
+    }
+    
+    // Send tunnelled transition: CBOR control on stream 2
+    bool send_transition(u32 prev_as, u32 next_as, u32 flow, u32 nonce, const std::vector<u8>& privkey) {
+        if (!rate_limiter_.acquire()) return false;  // Rate-limited
+        
+        HTXControl ctrl{prev_as, next_as, u48_be(/* current ts */ std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count()), flow, nonce, {}};
+        ctrl.sign(privkey);
+        dup_cache_.add(flow, ctrl.ts.value());  // Cache outgoing for self-reject?
+        
+        // Prefix: Varint stream_id(2) + u24_be len + CBOR
+        std::vector<u8> packet;
+        Varint(stream_id).encode(packet.data());
+        u8 len_buf[3]; u24_be(static_cast<u32>(ctrl.encode_cbor().size())).encode(len_buf);
+        packet.insert(packet.end(), len_buf, len_buf+3);
+        packet.insert(packet.end(), ctrl.encode_cbor().begin(), ctrl.encode_cbor().end());
+        
+        ssize_t sent = socket_->send(packet.data(), packet.size());
+        if (sent > 0) {
+            pending_transitions_[flow] = ctrl;
+            return true;
+        }
+        return false;
+    }
+    
+    // Receive/validate transition on stream 2
+    std::optional<HTXControl> recv_transition() {
+        u8 buf[1024];
+        ssize_t len = socket_->recv(buf, sizeof(buf));
+        if (len < 10) return std::nullopt;  // Min varint + u24 + map
+        
+        size_t offset = 0;
+        auto [id, id_size] = Varint::decode(buf);
+        offset += id_size;
+        if (id != stream_id) return std::nullopt;
+        
+        u24_be len_be(buf + offset);
+        offset += 3;
+        size_t cbor_len = len_be.value();
+        if (offset + cbor_len > static_cast<size_t>(len)) return std::nullopt;
+        
+        // Parse CBOR map (stub: assume keys 0-5 present)
+        const u8* cbor = buf + offset;
+        // Decode: prev_as = read_u32(cbor+2), etc. (full CBOR parser needed)
+        // Stub: Mock parse
+        HTXControl ctrl;
+        ctrl.prev_as = *(u32*)(cbor + 2);  // Offset guess
+        ctrl.next_as = *(u32*)(cbor + 6);
+        ctrl.ts = u48_be::decode(cbor + 10);
+        ctrl.flow_id = *(u32*)(cbor + 16);
+        ctrl.nonce = *(u32*)(cbor + 20);
+        ctrl.sig.assign(cbor + 24, cbor + 88);  // 64B
+        
+        // Verify sig (assume pubkey from registry or config)
+        std::vector<u8> pubkey(32, 0xBB);  // Stub
+        if (!ctrl.verify(pubkey)) return std::nullopt;
+        
+        // TS validation: ±300s (5min) from now
+        auto now_ts = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        u64 ctrl_ts = ctrl.ts.value();
+        if (std::abs(static_cast<long long>(now_ts - ctrl_ts)) > 300) {
+            return std::nullopt;  // Invalid TS
+        }
+        
+        // Duplicate rejection
+        if (dup_cache_.is_duplicate(ctrl.flow_id, ctrl_ts)) {
+            return std::nullopt;  // Dup
+        }
+        
+        // Rate limit on recv (optional)
+        if (!rate_limiter_.acquire()) return std::nullopt;
+        
+        dup_cache_.add(ctrl.flow_id, ctrl_ts);
+        pending_transitions_.erase(ctrl.flow_id);
+        return ctrl;
+    }
+};
+
+// Usage: HTXGateway gw(&socket); gw.send_transition(prev, next, flow, nonce, priv);
+}  // namespace gates

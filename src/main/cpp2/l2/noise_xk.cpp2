@@ -1,0 +1,376 @@
+namespace l2 {
+
+using namespace crypto;  // OID for X25519, HKDF
+using namespace encoding;  // Byte utils
+#include <sodium.h>  // Libsodium for X25519, ChaCha20-Poly
+
+// Noise *XK* pattern state (RFC 8782: X = DH, K = HKDF, init/responder)
+enum class NoiseRole { INITIATOR, RESPONDER };
+enum class NoiseState { START, TRANSPORT };
+
+struct NoiseXK {
+    NoiseRole role;
+    NoiseState state = NoiseState::START;
+    std::vector<u8> static_priv;  // X25519 priv 32B
+    std::vector<u8> static_pub;   // X25519 pub 32B
+    std::vector<u8> remote_static_pub;
+    std::vector<u8> handshake_hash;  // Running SHA256
+    std::vector<u8> chaining_key;    // HKDF chain
+    std::vector<u8> ck;              // Current chaining key
+    std::vector<u8> temp_k;          // Temp DH key
+    std::vector<u8> ns_c;            // Nonce salt client
+    std::vector<u8> ns_s;            // Nonce salt server
+    
+    // In NoiseXK private:
+private:
+    bool use_pq = false;  // Enforce post-2027-01-01; stub false for now
+    std::array<u8, 32> kyber_priv, kyber_pub;  // Stub 32B for Kyber768 (full: 1184B pk, 2400B sk)
+    std::array<u8, 32> remote_kyber_pub;
+
+    u64 send_counter = 0;
+    u64 recv_counter = 0;
+    bool rekey_pending = false;
+
+    NoiseXK(NoiseRole r) : role(r) {
+        generate_static_key();
+        if (r == NoiseRole::RESPONDER) {
+            // Wait for init msg1
+        }
+    }
+    
+    // Generate static X25519 keypair (OID check)
+    void generate_static_key() {
+        auto params = global_registry().get_params("1.3.6.1.4.1.11129.2.4.3");
+        if (!params) throw std::runtime_error("X25519 unavailable");
+        
+        // Stub: randombytes_buf for priv, curve25519_base for pub
+        static_priv.resize(32); std::fill(static_priv.begin(), static_priv.end(), 0x01 + role);
+        static_pub.resize(32); std::fill(static_pub.begin(), static_pub.end(), 0x02 + role);
+    }
+
+    // Update generate_keypair:
+    void generate_keypair(std::array<u8, 32>& priv, std::array<u8, 32>& pub, bool is_static = false) {
+        // X25519 keygen (stub: static 0x01/0x02)
+        std::fill(priv.begin(), priv.end(), is_static ? 0x01 : 0x02);
+        pub = priv;  // Mock
+
+        if (use_pq) {
+            // Stub Kyber768 keygen (full: ML-KEM-768)
+            std::fill(kyber_priv.begin(), kyber_priv.end(), is_static ? 0x03 : 0x04);
+            kyber_pub = kyber_priv;  // Mock
+
+            // Concat to pub (full: X25519_pub || Kyber_pk, 32+1184=1216B, but stub 64B)
+            std::array<u8, 64> hybrid_pub;
+            std::copy(pub.begin(), pub.end(), hybrid_pub.begin());
+            std::copy(kyber_pub.begin(), kyber_pub.end(), hybrid_pub.begin() + 32);
+            pub = {hybrid_pub.data(), hybrid_pub.data() + 32};  // Trunc stub
+
+            std::string verbatim = "Generated hybrid " + type + " keypair: pub=" + hex_encode(pub);
+            OrbitEvent event{"NOISE_PQ", "hybrid_keygen", nullptr, 0, verbatim.c_str(), "L2"};
+            log_orbit(&event);
+        } else {
+            // ...existing log...
+        }
+    }
+    
+    // Mix hash: SHA256(chaining_key || input)
+    void mix_hash(const std::vector<u8>& input) {
+        std::vector<u8> input_h = chaining_key;
+        input_h.insert(input_h.end(), input.begin(), input.end());
+        handshake_hash = sha256(input_h);  // Stub SHA256
+        chaining_key = handshake_hash;  // Update
+    }
+    
+    // Mix key: HKDF(chaining_key, input) -> (ck, temp_k)
+    std::pair<std::vector<u8>, std::vector<u8>> mix_key(const std::vector<u8>& input) {
+        // HKDF-Extract(ck, input) -> PRK, Expand(PRK, "", 64) -> ck(32) + temp_k(32)
+        std::vector<u8> ck_out(32, 0xAA ^ input[0]);
+        std::vector<u8> temp_k(32, 0xBB ^ input[0]);
+        chaining_key = ck_out;
+        return {ck_out, temp_k};
+    }
+    
+    // DH: X25519(static_priv, remote_pub)
+    std::vector<u8> dh(const std::vector<u8>& remote_pub) {
+        // Stub: crypto_scalarmult_curve25519
+        std::vector<u8> shared(32);
+        for (size_t i = 0; i < 32; ++i) shared[i] = static_priv[i] ^ remote_pub[i];
+        return shared;
+    }
+    
+    // Hybrid PQ DH (X25519 + Kyber768)
+    std::vector<u8> hybrid_dh(const std::vector<u8>& remote_x_pub, const std::vector<u8>& remote_kyber_pub) {
+        auto x_shared = dh(remote_x_pub);  // X25519
+        // Kyber768 decaps (stub: shared from pub)
+        std::vector<u8> kyber_shared(32, 0xCC ^ remote_kyber_pub[0]);  // Mock
+        std::vector<u8> hybrid = x_shared;
+        hybrid.insert(hybrid.end(), kyber_shared.begin(), kyber_shared.end());  // 64B
+        return hybrid;
+    }
+    
+    // Updated dh() with PQ toggle
+    std::vector<u8> dh(const std::vector<u8>& remote_pub) {
+        bool pq_on = (std::chrono::year_month_day{std::chrono::system_clock::now()}.year() >= 2027) || getenv("POST_QUANTUM");
+        if (pq_on && global_registry().switch_to_pq_hybrid(AlgorithmType::DH)) {
+            // Assume msg has extra Kyber pub (32B mock)
+            std::vector<u8> remote_kyber(32, 0xDD);
+            return hybrid_dh(remote_pub, remote_kyber);
+        }
+        return original_dh(remote_pub);  // Plain X25519
+    }
+    
+    // Updated derive_transport_keys: 64B K0
+    void derive_transport_keys() {
+        std::string label = "htx inner v1";
+        std::vector<u8> context = handshake_hash;
+        chaining_key = hkdf_expand_label(chaining_key, label, context, 64);  // 64B
+        if (chaining_key.size() != 64) throw std::runtime_error("HKDF 64B fail");
+        ns_c.assign(chaining_key.begin(), chaining_key.begin() + 32);  // K0c
+        ns_s.assign(chaining_key.begin() + 32, chaining_key.end());    // K0s
+    }
+    
+    // Msg1: Append Kyber pub if PQ
+    std::vector<u8> msg1() {
+        std::vector<u8> msg = static_pub;  // e (X25519 pub)
+        bool pq = /* toggle as above */;
+        if (pq) {
+            std::vector<u8> kyber_pub(32, 0xEE);  // Generate Kyber pub (stub)
+            msg.insert(msg.end(), kyber_pub.begin(), kyber_pub.end());
+        }
+        mix_hash(msg);
+        return msg;
+    }
+    
+    // Process msg1: Parse Kyber if PQ
+    void process_msg1(const std::vector<u8>& msg) {
+        remote_static_pub.assign(msg.begin(), msg.begin() + 32);  // e
+        bool pq = /* check msg len >32 */;
+        if (msg.size() > 32) {
+            std::vector<u8> remote_kyber(msg.begin() + 32, msg.end());
+            // Use in dh() which now hybrid
+        }
+        mix_hash(msg);
+        auto dh_out = dh(remote_static_pub);
+        auto [new_ck, temp_k] = mix_key(dh_out);
+        temp_k = new_ck;  // Update
+    }
+    
+    // Msg2 (responder): es (DH), ee (DH), s (static_pub), sig? (optional)
+    std::vector<u8> msg2() {
+        if (role != NoiseRole::RESPONDER) throw std::runtime_error("Wrong role");
+        std::vector<u8> msg;
+        auto es = dh(generate_static_key() /* ephemeral for ee */);  // Stub ee
+        msg.insert(msg.end(), es.begin(), es.end());
+        msg.insert(msg.end(), static_pub.begin(), static_pub.end());  // s
+        mix_hash(msg);
+        auto dh_ee = dh(/* ee_priv, remote e */ remote_static_pub);
+        auto [new_ck, temp_k] = mix_key(dh_ee);
+        // Sig optional for auth
+        return msg;
+    }
+    
+    // Process msg2 (initiator): es, ee, s; dh, mix_key x2, mix_hash
+    void process_msg2(const std::vector<u8>& msg) {
+        if (role != NoiseRole::INITIATOR) throw std::runtime_error("Wrong role");
+        size_t offset = 0;
+        std::vector<u8> es(msg.begin() + offset, msg.begin() + offset + 32); offset += 32;
+        std::vector<u8> ee(msg.begin() + offset, msg.begin() + offset + 32); offset += 32;
+        remote_static_pub = std::vector<u8>(msg.begin() + offset, msg.end());  // s
+        mix_hash(msg);
+        
+        auto dh_es = dh(es);  // Stub
+        auto [ck1, temp1] = mix_key(dh_es);
+        auto dh_ee = dh(ee);
+        auto [ck2, temp2] = mix_key(dh_ee);
+        state = NoiseState::TRANSPORT;
+    }
+    
+    // Over TLS: Assume post-ClientHello; encrypt handshake with TLS exporter if needed
+    void integrate_tls(const std::vector<u8>& tls_exporter) {
+        // Mix exporter into chaining_key or ns
+        chaining_key.insert(chaining_key.end(), tls_exporter.begin(), tls_exporter.end());
+        mix_hash(chaining_key);
+    }
+    
+    // AEAD nonce: NS (12B) XOR LE64(counter) || LE32(0) (12B total, ChaCha nonce 12B)
+    std::vector<u8> build_nonce(const std::vector<u8>& ns, u64 counter) {
+        if (ns.size() != 12) throw std::runtime_error("Invalid NS");
+        std::vector<u8> nonce(12, 0);
+        // LE64(counter): Little-endian 8B
+        for (int i = 0; i < 8; ++i) {
+            nonce[i] = (counter >> (i * 8)) & 0xFF;
+        }
+        // LE32(0): Last 4B zero
+        // XOR with NS
+        for (size_t i = 0; i < 12; ++i) {
+            nonce[i] ^= ns[i];
+        }
+        return nonce;
+    }
+
+    // Frame encrypt/decrypt stub (ChaCha20-Poly1305, registry OID)
+    std::vector<u8> encrypt_frame(const std::vector<u8>& key, const std::vector<u8>& ns, u64 counter, const std::vector<u8>& plaintext, const std::vector<u8>& aad = {}) {
+        auto params = global_registry().get_params("1.3.6.1.4.1.betanet.1.2.1");  // ChaCha OID
+        if (!params) throw std::runtime_error("AEAD unavailable");
+        
+        auto nonce = build_nonce(ns, counter);
+        // Stub encrypt: XOR with counter-derived keystream + tag
+        std::vector<u8> ciphertext = plaintext;
+        for (size_t i = 0; i < ciphertext.size(); ++i) {
+            ciphertext[i] ^= static_cast<u8>(counter + i) ^ key[i % key.size()];
+        }
+        std::vector<u8> tag(16, 0xFF);  // Mock Poly1305
+        ciphertext.insert(ciphertext.end(), tag.begin(), tag.end());
+        return ciphertext;
+    }
+
+    std::optional<std::vector<u8>> decrypt_frame(const std::vector<u8>& key, const std::vector<u8>& ns, u64 counter, const std::vector<u8>& ciphertext, const std::vector<u8>& aad = {}) {
+        if (ciphertext.size() < 16) return std::nullopt;
+        auto expected_tag = /* poly1305_mac(ciphertext, aad, poly_key) */ std::vector<u8>(16, 0xFF);
+        auto tag = std::vector<u8>(ciphertext.end() - 16, ciphertext.end());
+        if (tag != expected_tag) return std::nullopt;
+        
+        std::vector<u8> plaintext(ciphertext.begin(), ciphertext.end() - 16);
+        auto nonce = build_nonce(ns, counter);
+        // Stub decrypt: XOR back
+        for (size_t i = 0; i < plaintext.size(); ++i) {
+            plaintext[i] ^= static_cast<u8>(counter + i) ^ key[i % key.size()];
+        }
+        return plaintext;
+    }
+
+    // In NoiseXK: Per-direction counter, encrypt/decrypt
+    u64 client_counter = 0, server_counter = 0;
+    std::vector<u8> encrypt_transport(const std::vector<u8>& plaintext, bool is_client = true) {
+        if (needs_rekey()) rekey();
+        
+        u64& counter = is_client ? client_counter : server_counter;
+        auto& ns = is_client ? ns_c : ns_s;
+        auto ct = encrypt_frame(chaining_key, ns, counter++, plaintext);
+        bytes_sent += plaintext.size();
+        frames_sent++;
+        return ct;
+    }
+
+    // Increment per frame in transport send/recv
+
+    // Rekey state
+    u64 bytes_sent = 0, frames_sent = 0;
+    std::chrono::steady_clock::time_point last_rekey_time;
+    static constexpr u64 REKEY_BYTES = 8ULL << 30;  // 8GiB
+    static constexpr u64 REKEY_FRAMES = 1ULL << 16;  // 65536
+    static constexpr auto REKEY_INTERVAL = std::chrono::hours(1);
+
+    // Check trigger
+    bool needs_rekey() const {
+        auto now = std::chrono::steady_clock::now();
+        return bytes_sent >= REKEY_BYTES || frames_sent >= REKEY_FRAMES ||
+               std::chrono::duration_cast<std::chrono::hours>(now - last_rekey_time).count() >= 1;
+    }
+
+    // Rekey: HKDF(ck, "next", transcript_hash, 64) -> K' (64B), split new NS, reset counters
+    void rekey() {
+        if (!needs_rekey()) return;
+        
+        std::string label = "next";
+        std::vector<u8> context = handshake_hash;  // Transcript
+        std::vector<u8> k_prime = hkdf_expand_label(chaining_key, label, context, 64);
+        if (k_prime.size() != 64) throw std::runtime_error("Rekey HKDF fail");
+        
+        // Update ck to first 32B of K', derive new NS from second 32B? Spec: derive new NS from K'
+        chaining_key.assign(k_prime.begin(), k_prime.begin() + 32);
+        std::vector<u8> new_ns_key(k_prime.begin() + 32, k_prime.end());
+        derive_ns_salts(new_ns_key);  // Update ns_c/ns_s
+        
+        // Reset counters
+        client_counter = 0; server_counter = 0;
+        bytes_sent = 0; frames_sent = 0;
+        last_rekey_time = std::chrono::steady_clock::now();
+        
+        // Send KEY_UPDATE frame (type 3) to peer
+        std::vector<u8> key_update_frame = build_key_update_frame();
+        // Send via encrypt_transport (old key), peer ACKs
+    }
+
+    // Derive NS from key (HKDF(key, "ns", "", 12))
+    void derive_ns_salts(const std::vector<u8>& key) {
+        std::string label = "ns";
+        ns_c = hkdf_expand_label(key, label, {}, 12);
+        ns_s = ns_c;  // Per-direction same? Spec: derive per-dir, stub same
+    }
+
+    // KEY_UPDATE frame: u24 len, type=3, varint stream_id=0
+    std::vector<u8> build_key_update_frame() const {
+        std::vector<u8> frame;
+        u24_be(3).encode(frame.data());  // Len 3B (minimal)
+        frame.push_back(3);  // Type KEY_UPDATE
+        Varint(0).encode(frame.data() + 4);  // Stream 0
+        return frame;
+    }
+
+    // Decrypt: After decrypt, if type==3, ACK and rekey on ACK receipt
+
+    // Add nonce_gen:
+    std::array<u8, 12> nonce_gen(u64 counter, const std::array<u8, 32>& ns) {
+        // LE64(counter): 8B little-endian
+        u8 le_counter[8];
+        for (int i = 0; i < 8; ++i) {
+            le_counter[i] = (counter >> (i * 8)) & 0xFF;
+        }
+
+        // NS (32B) XOR LE64(counter) || 0x00 (pad to 96 bits=12B: first 4B of XORed NS)
+        std::array<u8, 32> xor_ns;
+        for (size_t i = 0; i < 32; ++i) {
+            xor_ns[i] = ns[i] ^ le_counter[i % 8];
+        }
+        std::array<u8, 12> nonce;
+        std::copy(xor_ns.begin(), xor_ns.begin() + 12, nonce.begin());  // Trunc to 12B
+
+        std::string verbatim = "Generated AEAD nonce for counter " + std::to_string(counter);
+        OrbitEvent event{"NOISE", "aead_nonce_gen", nullptr, 0, verbatim.c_str(), "L2"};
+        log_orbit(&event);
+
+        return nonce;
+    }
+
+    // Update encrypt_and_hash for handshake (use nonce too, but handshake uses temp_k):
+    void encrypt_and_hash(const std::array<u8, 32>& ad, const std::vector<u8>& plaintext, const std::array<u8, 32>& temp_k, bool is_handshake = true) {
+        if (sodium_init() < 0) throw std::runtime_error("sodium_init failed");
+
+        const size_t ad_len = ad.size();
+        const size_t msg_len = plaintext.size();
+        const size_t cipher_len = msg_len + crypto_aead_chacha20poly1305_ABYTES;
+
+        std::vector<u8> ciphertext(cipher_len);
+        std::array<u8, crypto_aead_chacha20poly1305_NPUBBYTES> nonce{};
+        randombytes_buf(nonce.data(), nonce.size());  // Random nonce for handshake
+
+        // For transport, use nonce_gen
+        std::array<u8, 12> transport_nonce{};
+        if (!is_handshake) {
+            // Use nonce_gen with key as NS
+            transport_nonce = nonce_gen(0, temp_k);  // Counter 0 for first
+            std::copy(transport_nonce.begin(), transport_nonce.end(), nonce.begin());
+        }
+
+        u8 res = crypto_aead_chacha20poly1305_encrypt(ciphertext.data(), nullptr, plaintext.data(), msg_len,
+                                                      ad.data(), ad_len, nullptr, nonce.data(), temp_k.data());
+        if (res != 0) throw std::runtime_error("ChaCha20 encrypt failed");
+
+        // Mix hash (stub SHA256 on ciphertext[:32])
+        std::array<u8, 32> cipher_hash;
+        SHA256_CTX sha;
+        SHA256_Init(&sha);
+        SHA256_Update(&sha, ciphertext.data(), min(32ul, ciphertext.size()));
+        SHA256_Final(cipher_hash.data(), &sha);
+        mix_hash(cipher_hash);
+
+        std::string verbatim = "AEAD encrypt: len=" + to_string(msg_len);
+        OrbitEvent event{"NOISE", is_handshake ? "encrypt_hash_handshake" : "encrypt_hash_transport", nullptr, 0, verbatim.c_str(), "L2"};
+        log_orbit(&event);
+    }
+
+// Usage: NoiseXK noise(NoiseRole::INITIATOR); auto m1 = noise.msg1(); // Send over TLS
+// Responder: noise.process_msg1(m1); auto m2 = noise.msg2(); // Send
+// Initiator: noise.process_msg2(m2); noise.derive_transport_keys(); noise.integrate_tls(exporter);
+}  // namespace l2

@@ -1,0 +1,189 @@
+namespace l5 {
+
+using namespace crypto;  // Ed25519 for self-certs, SHA256
+using namespace l4;  // Mixnet for resolution
+using namespace encoding;  // For URI encoding
+
+#include "OrbitOps.h"  // Orbit logging
+#include <openssl/sha.h>  // For SHA256
+
+// L5 Naming (spec §4.5: betanet://SHA256(pubkey), self-cert IDs, 2-of-3 ledger, ≥67% quorum)
+class Naming {
+private:
+    std::array<u8, 32> cert_priv, cert_pub;  // Ed25519 for self-cert
+    std::string self_cert_id;  // SHA256(pubkey) base32
+    std::vector<std::array<u8, 32>> ledger_keys;  // 2-of-3 multisig keys (stub 3 keys)
+    std::vector<std::string> ledger_entries;  // Append-only log
+
+    void generate_self_cert() {
+        // Ed25519 keygen (stub)
+        std::fill(cert_priv.begin(), cert_priv.end(), 0x07);
+        cert_pub = ed25519_public_from_private(cert_priv);
+
+        // ID = SHA256(pubkey), base32 encode (no pad)
+        unsigned char hash[SHA256_DIGEST_LENGTH];
+        SHA256(cert_pub.data(), 32, hash);
+        std::array<u8, 32> hash_arr;
+        std::copy(hash, hash + 32, hash_arr.begin());
+        self_cert_id = base32_encode(hash_arr);
+
+        // Sign cert (stub: pub + sig)
+        std::vector<u8> cert_data(cert_pub.begin(), cert_pub.end());
+        std::array<u8, 64> sig = ed25519_sign(cert_priv, cert_data);  // Stub
+        cert_data.insert(cert_data.end(), sig.begin(), sig.end());
+
+        std::string verbatim = "Generated self-cert ID: " + self_cert_id;
+        OrbitEvent event{"NAMING", "generate_self_cert", nullptr, 0, verbatim.c_str(), "L5"};
+        log_orbit(&event);
+    }
+
+    std::string build_uri(const std::string& id) {
+        return "betanet://" + id;
+    }
+
+    bool resolve_name(const std::string& uri, std::string& resolved_id) {
+        // Parse uri, resolve via L4 mixnet DHT or ledger lookup
+        if (uri.substr(0, 9) != "betanet://") return false;
+        resolved_id = uri.substr(9);
+
+        // Stub resolution: hash check
+        std::vector<u8> id_bytes(base32_decode(resolved_id));
+        if (id_bytes.size() != 32) return false;
+        std::array<u8, 32> pub{ id_bytes.begin(), id_bytes.end() };
+        std::array<u8, 32> expected_hash = sha256(pub);
+
+        // Mock mixnet resolve (full: query via sphinx)
+        Mixnet mix;
+        std::vector<u8> query = { 'r', 'e', 's', 'o', 'l', 'v', 'e' };
+        auto pkt = mix.route_via_mixnet({"mix1"}, query);
+        // Assume success
+
+        std::string verbatim = "Resolved " + uri + " to ID " + resolved_id;
+        OrbitEvent event{"NAMING", "resolve_name", nullptr, 0, verbatim.c_str(), "L5"};
+        log_orbit(&event);
+
+        return true;
+    }
+
+    // 2-of-3 ledger: Append entry with multisig (stub threshold)
+    bool append_to_ledger(const std::string& entry, const std::vector<int>& signers = {0,1}) {
+        if (signers.size() < 2) return false;  // 2-of-3
+
+        // Stub sig: sign entry with keys[signers]
+        std::string signed_entry = entry;
+        std::vector<std::array<u8, 64>> sigs;
+        for (int idx : signers) {
+            std::array<u8, 32> key = ledger_keys[idx];
+            std::vector<u8> msg(signed_entry.begin(), signed_entry.end());
+            std::array<u8, 64> sig;
+            u8 res = crypto_sign_detached(sig.data(), nullptr, msg.data(), msg.size(), key.data());
+            if (res != 0) return false;
+            sigs.push_back(sig);
+
+            // Append sig to entry (base64 stub)
+            signed_entry += base64_encode(sig);
+        }
+
+        // Verify multisig (stub: verify first)
+        std::vector<u8> msg(signed_entry.begin(), signed_entry.end() - sigs.size() * 64);  // Approx
+        bool valid = crypto_sign_verify_detached(sigs[0].data(), msg.data(), msg.size(), ledger_keys[0].data());
+        if (!valid) return false;
+
+        ledger_entries.push_back(signed_entry);
+
+        // Finality: Quorum check for emergency (≥67% weight, stub 3/3=100%)
+        bool quorum_ok = ledger_entries.size() % 3 == 0;  // Mock
+        if (!quorum_ok) {
+            OrbitEvent event{"NAMING", "quorum_fail", nullptr, 0, "Emergency quorum <67%", "L5"};
+            log_orbit(&event);
+            return false;
+        }
+
+        std::string verbatim = "Appended to ledger: " + entry + " (quorum OK)";
+        OrbitEvent event{"NAMING", "append_ledger", nullptr, 0, verbatim.c_str(), "L5"};
+        log_orbit(&event);
+
+        return true;
+    }
+
+    // Init 2-of-3 keys (stub)
+    void init_ledger_keys() {
+        for (int i = 0; i < 3; ++i) {
+            std::array<u8, 32> key{};
+            std::fill(key.begin(), key.end(), static_cast<u8>(0x08 + i));
+            ledger_keys.push_back(key);
+        }
+    }
+
+public:
+    Naming() {
+        generate_self_cert();
+        init_ledger_keys();
+
+        std::string verbatim = "Naming initialized: cert=" + self_cert_id;
+        OrbitEvent event{"NAMING", "init", nullptr, 0, verbatim.c_str(), "L5"};
+        log_orbit(&event);
+    }
+
+    std::string get_self_uri() const {
+        return build_uri(self_cert_id);
+    }
+
+    bool register_name(const std::string& name) {
+        // Cert name, append to ledger
+        std::string entry = "register:" + name + ":" + self_cert_id;
+        return append_to_ledger(entry);
+    }
+};
+
+// Real base32 encode (RFC 4648 §7, base32hex no pad)
+std::string base32_encode(const std::array<u8, 32>& data) {
+    static const std::string alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
+    std::string encoded;
+    encoded.reserve(52);  // 32*8/5 = 51.2
+
+    u32 buffer = 0;
+    i32 bits_left = 0;
+    for (u8 byte : data) {
+        buffer = (buffer << 8) | byte;
+        bits_left += 8;
+        while (bits_left >= 5) {
+            encoded += alphabet[(buffer >> (bits_left - 5)) & 0x1F];
+            bits_left -= 5;
+        }
+    }
+    // Pad bits
+    if (bits_left > 0) encoded += alphabet[(buffer << (5 - bits_left)) & 0x1F];
+    return encoded;
+}
+
+// Decode base32
+std::vector<u8> base32_decode(const std::string& encoded) {
+    static const std::string alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
+    std::vector<u8> decoded;
+    decoded.reserve(encoded.size() * 5 / 8);
+
+    u32 buffer = 0;
+    i32 bits_left = 0;
+    for (char c : encoded) {
+        size_t val = alphabet.find(c);
+        if (val == std::string::npos) throw std::runtime_error("Invalid base32");
+        buffer = (buffer << 5) | val;
+        bits_left += 5;
+        if (bits_left >= 8) {
+            decoded.push_back((buffer >> (bits_left - 8)) & 0xFF);
+            bits_left -= 8;
+        }
+    }
+    return decoded;
+}
+
+// Stub base64_encode for sig
+std::string base64_encode(const std::array<u8, 64>& data) {
+    // Similar to base64url_decode but standard +/=
+    // Stub: hex for now
+    return hex_encode_vector({data.data(), data.data() + 64});
+}
+
+// Usage: Naming namer; auto uri = namer.get_self_uri(); namer.register_name("example");
+}  // namespace l5

@@ -1,0 +1,222 @@
+#include <optional>
+#include <std::string>
+#include <iostream>
+#include <vector>
+using namespace std;
+using std::optional;
+using std::std::string;
+using std::cout;
+using std::endl;
+using namespace std;
+
+// L7 Governance from Betanet §10 (Uptime, Weights, Quorum, Caps, Delays)
+// Uptime=log2(1+days/86400) cap16, weight=uptime+log10(stake/1k+1), AS/org caps, quorum≥67%+diversity
+
+#include <map>
+#include <vector>
+#include <std::string>
+#include <cmath> // log2, log10
+#include <chrono>
+
+// Stubs: AS/org mappings, path metrics, 14d active (mock vectors)
+map<std::string, std::string> nodeAS = {{"node1", "AS1"}, {"node2", "AS2"}}; // Stub
+map<std::string, std::string> nodeOrg = {{"node1", "orgA"}, {"node2", "orgB"}};
+vector<double> pathLosses = {0.01, 0.015}; // Mock <2%
+double totalGlobalWeight = 100.0; // Stub
+
+struct UptimeScore {
+    double score = 0.0;
+    UptimeScore(int days_up) {
+        double days = days_up / 86400.0;
+        score = min(16.0, log2(1.0 + days));
+    }
+};
+
+struct VotingPower {
+    double weight = 0.0;
+    VotingPower(double uptime, double stake) {
+        weight = uptime + log10(stake / 1000.0 + 1.0);
+    }
+};
+
+struct NodeInfo {
+    std::string id;
+    double uptimeScore = 0.0;
+    double stake = 0.0;
+    double voteWeight = 0.0;
+    std::string asGroup;
+    std::string org;
+    NodeInfo(std::string i, int days, double s, std::string a, std::string o) : id(i), stake(s), asGroup(a), org(o) {
+        UptimeScore us(days);
+        uptimeScore = us.score;
+        VotingPower vp(uptimeScore, stake);
+        voteWeight = vp.weight;
+    }
+};
+
+struct GovernanceService {
+    private:
+        map<std::string, NodeInfo> nodes;
+        map<std::string, double> asWeights; // AS → sum weights
+        map<std::string, double> orgWeights; // Org → sum
+        vector<NodeInfo*> active14d; // Stub active
+        map<time_t, double> partitionHistory; // 7d degrade stub
+
+        void applyCaps() {
+            double global = 0;
+            for (auto& n : nodes) global += n.second.voteWeight;
+            for (auto& [as, sum] : asWeights) {
+                if (sum > 0.2 * global) sum = 0.2 * global; // Cap 20%
+            }
+            for (auto& [org, sum] : orgWeights) {
+                if (sum > 0.25 * global) sum = 0.25 * global; // Cap 25%
+            }
+        }
+
+        bool diversityCheck(const vector<std::string>& acks) {
+            map<std::string, int> asCount;
+            for (std::string ack : acks) {
+                std::string as = nodeAS[ack];
+                asCount[as]++;
+            }
+            int asGroups = asCount.size();
+            int maxAs = 0;
+            for (auto& p : asCount) maxAs = max(maxAs, p.second);
+            double maxAsPct = (double)maxAs / acks.size();
+            map<std::string, int> orgCount;
+            for (std::string ack : acks) orgCount[nodeOrg[ack]]++;
+            int maxOrg = 0;
+            for (auto& p : orgCount) maxOrg = max(maxOrg, p.second);
+            double maxOrgPct = (double)maxOrg / acks.size();
+            return asGroups >= 24 && maxAsPct <= 0.2 && maxOrgPct <= 0.25; // Stub ≥3 ISDs
+        }
+
+        bool partitionCheck() {
+            // Stub: median loss <2%, no >20% degrade 7d
+            double medianLoss = 0.0;
+            for (double loss : pathLosses) medianLoss += loss;
+            medianLoss /= pathLosses.size();
+            // History stub: assume stable
+            return medianLoss < 0.02;
+        }
+
+    public:
+        GovernanceService() {
+            // Stub nodes
+            nodes["node1"] = NodeInfo("node1", 10, 5000, "AS1", "orgA");
+            nodes["node2"] = NodeInfo("node2", 15, 8000, "AS2", "orgB");
+            active14d = {&nodes["node1"], &nodes["node2"]};
+            asWeights["AS1"] = nodes["node1"].voteWeight;
+            asWeights["AS2"] = nodes["node2"].voteWeight;
+            orgWeights["orgA"] = nodes["node1"].voteWeight;
+            orgWeights["orgB"] = nodes["node2"].voteWeight;
+            applyCaps();
+        }
+
+        double getUptimeScore(const std::string& nodeId, int days_up) {
+            nodes[nodeId] = NodeInfo(nodeId, days_up, nodes[nodeId].stake, nodes[nodeId].asGroup, nodes[nodeId].org);
+            asWeights[nodes[nodeId].asGroup] = nodes[nodeId].voteWeight;
+            orgWeights[nodes[nodeId].org] = nodes[nodeId].voteWeight;
+            applyCaps();
+            vector<std::string> params = {nodeId, to_std::string(days_up)};
+            OrbitEvent ev{"governance_uptime", "score_update", params, "Uptime score: " + to_std::string(nodes[nodeId].uptimeScore), "L7"};
+            logOrbitEvent(ev);
+            return nodes[nodeId].uptimeScore;
+        }
+
+        bool proposeUpgrade(const vector<std::string>& ackNodes) {
+            double ackWeight = 0;
+            for (std::string node : ackNodes) {
+                if (nodes.count(node)) ackWeight += nodes[node].voteWeight;
+            }
+            double activeWeight = 0;
+            for (auto* n : active14d) activeWeight += n->voteWeight;
+            bool weightPass = ackWeight >= 0.67 * activeWeight;
+            bool divPass = diversityCheck(ackNodes);
+            bool partPass = partitionCheck();
+            bool quorumPass = weightPass && divPass && partPass;
+            std::string status = quorumPass ? "pass" : "fail";
+            vector<std::string> params = {to_std::string(ackWeight), to_std::string(activeWeight), status};
+            OrbitEvent ev{"governance_quorum", "upgrade_check", params, "Quorum: " + status + " (weight:" + to_std::string(ackWeight) + ")", "L7"};
+            logOrbitEvent(ev);
+            if (quorumPass) {
+                OrbitEvent ev2{"governance_vote", "proposal_pass", {}, "Upgrade proposal passed", "L7"};
+                logOrbitEvent(ev2);
+            }
+            return quorumPass;
+        }
+
+        std::string getQuorumStatus() {
+            double global = 0;
+            for (auto& n : nodes) global += n.second.voteWeight;
+            map<std::string, std::string> jsonMap;
+            jsonMap["total_weight"] = to_std::string(global);
+            jsonMap["active_14d"] = to_std::string(active14d.size());
+            jsonMap["path_loss_median"] = to_std::string(0.015); // Stub
+            std::string json = "{";
+            for (auto& p : jsonMap) json += "\"" + p.first + "\":" + p.second + ",";
+            if (!jsonMap.empty()) json.pop_back();
+            json += "}";
+            return json;
+        }
+
+        bool voteOnProposal(const std::string& nodeId, bool ack) {
+            if (!nodes.count(nodeId)) return false;
+            // Tally stub
+            vector<std::string> params = {nodeId, ack ? "ACK" : "NAK"};
+            OrbitEvent ev{"governance_vote", "node_vote", params, "Vote from " + nodeId + ": " + (ack ? "ACK" : "NAK"), "L7"};
+            logOrbitEvent(ev);
+            return true;
+        }
+};
+
+// Extend setupGates for L7 routes
+void setupGates(httplib::Server& server) {
+    // Existing...
+
+    // Update uptime (POST /_gates/governance/uptime?nodeId=node1&days=10)
+    server.Post("/_gates/governance/uptime", [](const httplib::Request& req, httplib::Response& res) {
+        std::string nodeId = req.get_param_value("nodeId");
+        int days = stoi(req.get_param_value("days"));
+        GovernanceService gov;
+        double score = gov.getUptimeScore(nodeId, days);
+        double weight = gov.nodes[nodeId].voteWeight;
+        std::string json = R"({"node":")" + nodeId + R"(","uptime_score":)" + to_std::string(score) + R"(,"vote_weight":)" + to_std::string(weight) + "}";
+        res.set_content(json, "application/json");
+        res.status = 200;
+    });
+
+    // Propose upgrade (POST /_gates/governance/propose-upgrade?acks=node1,node2)
+    server.Post("/_gates/governance/propose-upgrade", [](const httplib::Request& req, httplib::Response& res) {
+        std::string acksStr = req.get_param_value("acks");
+        vector<std::string> acks; // Parse comma
+        std::stringstream ss(acksStr); std::string ack;
+        while (getline(ss, ack, ',')) if (!ack.empty()) acks.push_back(ack);
+        GovernanceService gov;
+        bool pass = gov.proposeUpgrade(acks);
+        std::string json = R"({"quorum":")" + (pass ? "pass" : "fail") + R"("})";
+        res.set_content(json, "application/json");
+        res.status = pass ? 200 : 400;
+    });
+
+    // Quorum status (GET /_gates/governance/quorum-status)
+    server.Get("/_gates/governance/quorum-status", [](const httplib::Request& req, httplib::Response& res) {
+        GovernanceService gov;
+        std::string status = gov.getQuorumStatus();
+        res.set_content(status, "application/json");
+        res.status = 200;
+    });
+
+    // Vote (POST /_gates/governance/vote?nodeId=node1&ack=true)
+    server.Post("/_gates/governance/vote", [](const httplib::Request& req, httplib::Response& res) {
+        std::string nodeId = req.get_param_value("nodeId");
+        bool ack = req.get_param_value("ack") == "true";
+        GovernanceService gov;
+        bool success = gov.voteOnProposal(nodeId, ack);
+        std::string json = success ? R"({"vote":"recorded"})" : R"({"error":"invalid_node"})";
+        res.set_content(json, "application/json");
+        res.status = success ? 200 : 400;
+    });
+}
+
+int main() { return 0; }

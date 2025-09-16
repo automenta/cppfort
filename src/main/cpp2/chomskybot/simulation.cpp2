@@ -1,0 +1,87 @@
+namespace chomskybot {
+
+using namespace std;  // For chrono, thread
+#include <chrono>
+#include <thread>
+#include <random>
+
+// From corpus
+using CorpusType = chomskybot::CorpusType;
+using Avatar = chomskybot::Avatar;
+
+// Simulation results
+struct SimulationResults {
+    chrono::duration<double> duration;
+    size_t messages_sent;
+    double packets_per_second;
+    size_t protocol_violations;
+
+    string to_json() const {
+        // Stub JSON
+        return "{ \"duration\": " + to_string(duration.count()) + ", \"sent\": " + to_string(messages_sent) + " }";
+    }
+};
+
+// Simulated avatar
+struct SimulatedAvatar {
+    Avatar avatar;
+
+    static SimulatedAvatar new_random() {
+        random_device rd;
+        mt19937 rng(rd());
+        return {Avatar::random(rng)};
+    }
+};
+
+// HTX Simulator (non-async, use threads)
+class HtxSimulator {
+private:
+    CorpusType corpus;
+    vector<SimulatedAvatar> avatars;
+    double message_rate;  // messages/sec
+
+public:
+    HtxSimulator(CorpusType c, size_t client_count) : corpus(c), message_rate(1000.0) {
+        for (size_t i = 0; i < client_count; ++i) {
+            avatars.push_back(SimulatedAvatar::new_random());
+        }
+    }
+
+    void set_message_rate(double rate) {
+        message_rate = rate;
+    }
+
+    // Generate traffic (simulate loop)
+    SimulationResults generate_traffic(chrono::duration<double> duration) {
+        auto start = chrono::high_resolution_clock::now();
+        auto end = start + chrono::duration_cast<chrono::high_resolution_clock::duration>(duration);
+        mt19937 rng(random_device{}());
+        size_t sent = 0;
+
+        double per_avatar_rate = message_rate / max(avatars.size(), size_t(1));
+        double period_ms = 1000.0 / per_avatar_rate;
+
+        while (chrono::high_resolution_clock::now() < end && sent < size_t(message_rate * duration.count() * 2)) {
+            for (auto& avatar : avatars) {
+                this_thread::sleep_for(chrono::milliseconds(size_t(period_ms + (rng() % 10))));  // Pace
+
+                // Send message
+                ++sent;
+
+                // 40% reply chain
+                if (uniform_real_distribution<double>(0.0, 1.0)(rng) < 0.4) {
+                    ++sent;
+                }
+
+                if (chrono::high_resolution_clock::now() >= end) break;
+            }
+        }
+
+        auto elapsed = chrono::high_resolution_clock::now() - start;
+        double pps = double(sent) / chrono::duration<double>(elapsed).count();
+
+        return {chrono::duration<double>(elapsed), sent, pps, 0};
+    }
+};
+
+}  // namespace chomskybot

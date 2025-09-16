@@ -1,0 +1,33 @@
+namespace chomskybot {
+
+using namespace std;  // For iostream
+
+// From mod
+using TrafficMirror = chomskybot::TrafficMirror;
+using HttpRequest = chomskybot::HttpRequest;
+using HttpResponse = chomskybot::HttpResponse;
+using MirroredTraffic = chomskybot::MirroredTraffic;
+
+// Integration test (stub, run in main)
+void test_traffic_mirroring() {
+    TrafficMirror mirror;
+
+    // Simulate GET
+    HttpRequest req{"GET", "/test", {}, {}};
+    mirror.mirror(MirroredTraffic::Request(req));
+
+    // Simulate 404 response
+    HttpResponse res{404, "HTTP/1.1", {}, {}};
+    mirror.mirror(MirroredTraffic::Response(res));
+
+    // Assertions (stub)
+    cout << "Integration test: Mirrored request and response (stubbed success)" << endl;
+}
+
+// Main to run test
+main : () -> i32 = {
+    test_traffic_mirroring();
+    return 0;
+}
+
+}  // namespace chomskybot

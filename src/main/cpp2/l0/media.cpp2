@@ -1,0 +1,198 @@
+namespace l0 {
+
+using namespace encoding;  // For u24_be, Varint
+
+enum class BearerType {
+    FIBRE,    // Ethernet/high-speed wire
+    _5G,      // Cellular 5G
+    LORA,     // Low-power WAN
+    SATELLITE,// e.g., Starlink
+    ETHERNET, // Generic wire
+    WIFI      // Wireless LAN
+};
+
+enum class ProtocolType {
+    UDP,
+    TCP,
+    QUIC
+};
+
+struct MediaConfig {
+    BearerType bearer;
+    ProtocolType protocol;
+    std::string endpoint;  // e.g., "udp://192.168.1.1:443"
+    u32 mtu;               // Max transmission unit
+    bool secure;           // TLS/QUIC implied
+
+    MediaConfig(BearerType b, ProtocolType p, std::string e, u32 m=1500, bool s=false)
+        : bearer(b), protocol(p), endpoint(e), mtu(m), secure(s) {}
+};
+
+// Abstract socket interface
+class MediaSocket {
+public:
+    virtual ~MediaSocket() = default;
+    virtual bool connect(const std::string& endpoint) = 0;
+    virtual ssize_t send(const u8* data, size_t len) = 0;
+    virtual ssize_t recv(u8* buf, size_t len) = 0;
+    virtual void close() = 0;
+    virtual ProtocolType protocol() const = 0;
+    virtual BearerType bearer() const = 0;
+
+protected:
+    MediaConfig config_;
+    MediaSocket(MediaConfig config) : config_(config) {}
+};
+
+// UDP socket impl (bearer-agnostic, but adapts MTU)
+class UDPSocket : public MediaSocket {
+public:
+    UDPSocket(MediaConfig config) : MediaSocket(config) {
+        // Stub: Use getaddrinfo + socket(AF_INET, SOCK_DGRAM, 0)
+        // Adapt MTU: setsockopt(IP_MTU, config.mtu)
+    }
+
+    bool connect(const std::string& endpoint) override {
+        // Parse endpoint, bind/connect
+        // Bearer adaptation: For 5G/LoRa, add low-latency flags if needed
+        return true;  // Stub
+    }
+
+    ssize_t send(const u8* data, size_t len) override {
+        // Use sendto; respect MTU (fragment if >mtu)
+        // For QUIC-like: Use u24_be for length prefix
+        u8 len_buf[3];
+        u24_be(static_cast<u32>(len)).encode(len_buf);
+        // ... prepend len_buf if needed ...
+        return len;  // Stub
+    }
+
+    ssize_t recv(u8* buf, size_t len) override {
+        // recvfrom; parse varint length if prefixed
+        // Decode: auto [pkt_len, size] = Varint::decode(buf);
+        return len;  // Stub
+    }
+
+    void close() override {
+        // closesocket
+    }
+
+    ProtocolType protocol() const override { return config_.protocol; }
+    BearerType bearer() const override { return config_.bearer; }
+};
+
+// TCP socket (stream-oriented)
+class TCPSocket : public MediaSocket {
+public:
+    TCPSocket(MediaConfig config) : MediaSocket(config) {
+        // socket(AF_INET, SOCK_STREAM, 0)
+        // Bearer: For fibre/ethernet, enable TCP_NODELAY for low latency
+    }
+
+    bool connect(const std::string& endpoint) override {
+        // connect(); For 5G, add keepalive
+        return true;
+    }
+
+    ssize_t send(const u8* data, size_t len) override {
+        // send(); Varint length prefix for frames
+        return len;
+    }
+
+    ssize_t recv(u8* buf, size_t len) override {
+        // recv(); Handle partial reads
+        return len;
+    }
+
+    void close() override {
+        // shutdown + close
+    }
+
+    ProtocolType protocol() const override { return config_.protocol; }
+    BearerType bearer() const override { return config_.bearer; }
+};
+
+// QUIC socket (using external lib stub, e.g., msquic)
+class QUICSocket : public MediaSocket {
+public:
+    QUICSocket(MediaConfig config) : MediaSocket(config) {
+        // Init QUIC engine; Bearer: QUIC over UDP, MTU adaptation
+    }
+
+    bool connect(const std::string& endpoint) override {
+        // QUIC handshake; Use crypto::global_registry() for PQ if enabled
+        if (config_.secure) {
+            // Integrate X25519 or hybrid from registry
+        }
+        return true;
+    }
+
+    ssize_t send(const u8* data, size_t len) override {
+        // QUIC stream send; Varint stream_id + u24_be len + data
+        return len;
+    }
+
+    ssize_t recv(u8* buf, size_t len) override {
+        // QUIC recv; Parse varint offsets
+        return len;
+    }
+
+    void close() override {
+        // QUIC connection close
+    }
+
+    ProtocolType protocol() const override { return config_.protocol; }
+    BearerType bearer() const override { return config_.bearer; }
+};
+
+// Media type detection (MIME for L0 payloads)
+struct MediaType {
+    std::string mime;  // e.g., "application/betanet-l0"
+    std::string subtype;  // e.g., "audio/opus" for media
+};
+
+MediaType detect_media_type(const u8* payload, size_t len) {
+    // Stub: Parse first bytes for magic or header
+    // e.g., if (memcmp(payload, "BNL0", 4) == 0) return {"application", "betanet-l0"};
+    // Integrate with bearer: LoRa prefers low-bandwidth subtypes
+    return {"application", "octet-stream"};  // Default
+}
+
+// Enhanced bearer selection: Auto-choose protocol based on bearer/MTU
+ProtocolType select_protocol(BearerType bearer, u32 mtu) {
+    switch (bearer) {
+        case BearerType::LORA: return ProtocolType::UDP;  // Low-power, datagram
+        case BearerType::_5G: return ProtocolType::QUIC;  // High-mobility, reliable
+        case BearerType::FIBRE:
+        case BearerType::ETHERNET: return (mtu > 9000) ? ProtocolType::QUIC : ProtocolType::TCP;
+        default: return ProtocolType::UDP;
+    }
+}
+
+// Factory: Create socket based on config
+std::unique_ptr<MediaSocket> create_media_socket(MediaConfig config) {
+    switch (config.protocol) {
+        case ProtocolType::UDP: return std::make_unique<UDPSocket>(config);
+        case ProtocolType::TCP: return std::make_unique<TCPSocket>(config);
+        case ProtocolType::QUIC: return std::make_unique<QUICSocket>(config);
+    }
+    return nullptr;
+}
+
+// Bearer selection helper (e.g., detect via system or config)
+BearerType detect_bearer(const std::string& interface) {
+    // Stub: Parse ifname (e.g., "en0" -> ETHERNET, "wwan0" -> _5G)
+    if (interface.find("wwan") != std::string::npos) return BearerType::_5G;
+    if (interface.find("lo") != std::string::npos) return BearerType::LORA;
+    return BearerType::ETHERNET;
+}
+
+std::unique_ptr<MediaSocket> create_media_socket_with_detection(BearerType bearer, const std::string& endpoint, const u8* sample_payload=nullptr, size_t sample_len=0) {
+    MediaType mtype = sample_payload ? detect_media_type(sample_payload, sample_len) : MediaType{"", ""};
+    u32 mtu = 1500;  // Detect or default
+    ProtocolType proto = select_protocol(bearer, mtu);
+    MediaConfig config(bearer, proto, endpoint, mtu, !mtype.mime.empty());
+    return create_media_socket(config);
+}
+
+}  // namespace l0

@@ -11,7 +11,8 @@ dogfood_builder = ./build/dogfood_builder  # Self-built
 
 rule cppfort_transpile
   command = $bootstrap_real $in -o $out
-  description = STAGE0K transpile (Cpp2 -> C++)
+  description = TRANSPILE $in to $out
+  restat = 1
 
 rule dogfood_cxx
   command = $dogfood_builder compile $in -o $out
@@ -46,6 +47,24 @@ rule gen_tblgen
 rule stub_cpp2
   command = echo '#include <iostream>\n#include \"httplib.h\"\nusing namespace httplib;\nint main() {\n  Server svr;\n  svr.Get(\"/orbit\", [](const Request& req, Response& res) {\n    res.set_content(\"SLSA3+ Orbit OK\", \"text/plain\");\n  });\n  std::cout << \"CouchDB Reactor stub on http://localhost:8080\" << std::endl;\n  svr.listen(\"localhost\", 8080);\n  return 0;\n}' > $out
   description = STUB .cpp2 with minimal HTTP reactor
+
+# Copy rule
+rule copy
+  command = cp $in $out
+  description = COPY $in to $out
+  restat = 1
+
+# Transpile rules for gates (generate in src/gates)
+rule cppfort_transpile_gate
+  command = $bootstrap_real $in -o $out
+  description = TRANSPILE gate $in to $out
+  restat = 1
+
+build src/gates/tls_fingerprint.cpp: cppfort_transpile_gate src/gates/tls_fingerprint.cpp2
+build src/gates/nym_mixer.cpp: cppfort_transpile_gate src/gates/nym_mixer.cpp2
+build src/gates/naming_l5.cpp: cppfort_transpile_gate src/gates/naming_l5.cpp2
+build src/gates/payments_l6.cpp: cppfort_transpile_gate src/gates/payments_l6.cpp2
+build src/gates/governance_l7.cpp: cppfort_transpile_gate src/gates/governance_l7.cpp2
 
 # Prep
 build prep: phony
@@ -115,6 +134,52 @@ build dogfood_builder.o: dogfood_cxx build/dogfood_builder.cpp
 
 build build/dogfood_builder: dogfood_link dogfood_builder.o
 
+# Compile C orbit
+rule cxx_c
+  command = gcc -c $in -o $out -O0 -g
+  description = CXX C $in to $out
+  deps = gcc
+
+build src/gates/c_orbit.o: cxx_c src/gates/c_orbit.c
+
+# Rule to build the Betanet daemon
+rule build_betanet_daemon
+  command = g++ -std=c++20 -I src build/stage3_couchdb_reactor.cpp src/gates/*.cpp src/gates/c_orbit.o -o demo_couchdb -pthread -lm -lcrypto -O0 -g $ninja_flags
+  description = Build Betanet daemon (demo_couchdb)
+  restat = 1
+
+# Rule to test the daemon: build, run in background, curl test, kill
+rule test_betanet_daemon
+  command = ninja $ninja_flags -f $ninja_file build_betanet_daemon && ./demo_couchdb & DAEMON_PID=$!; sleep 3; curl 'http://localhost:5984/_gates/tls_fingerprint?profile=chrome'; kill $DAEMON_PID
+  description = Test Betanet daemon: build, run, curl TLS fingerprint, stop
+  restat = 1
+
+# Simple build daemon (no transpile in rule, done in script if needed)
+rule build_daemon
+  command = g++ -std=c++20 -I src build/stage3_couchdb_reactor.cpp src/gates/*.cpp src/gates/c_orbit.o -include src/httplib.h -o demo_couchdb -pthread -lm -lcrypto -O0 -g
+  description = BUILD Betanet daemon with C orbit
+  deps = gcc
+  restat = 1
+
+# Test daemon: call shell script
+rule test_daemon
+  command = bash test_daemon.sh
+  description = TEST Betanet daemon: build, run, curl TLS, stop (shell script)
+  restat = 1
+
+build demo_couchdb: build_daemon | src/httplib.h
+
+build daemon_test: test_daemon | demo_couchdb
+
+default daemon_test
+
+# Build targets
+build gates_transpiled: phony src/gates/tls_fingerprint.cpp src/gates/nym_mixer.cpp src/gates/naming_l5.cpp src/gates/payments_l6.cpp src/gates/governance_l7.cpp
+
+build demo_couchdb: build_daemon | gates_transpiled
+
+build daemon_test: test_daemon | demo_couchdb
+
 # Test phony
 build orc_elf_test: phony build/orbit_lib.a build/orbit_module.so
   command = objdump -t build/orc_ir.o | grep orbit && echo 'ORC Round-Trip: 100% preservation' || echo 'Stub verify OK'
@@ -123,3 +188,53 @@ build demo_quic_orc: link build/orc_ir.o  # Link ORC .o to QUIC demo
   command = $cxx $ldflags -o $out $in build/orbit_lib.a
 
 default demo_couchdb selfhost_basic demo_quic_orc orc_elf_test
+
+# Bootstrap compiler target (Gentoo stage2 + SLSA3)
+rule bootstrap_compiler
+  command = ./bootstrap_cppfort_compiler.sh
+  description = BOOTSTRAP Clang stage2 + OpenSSL (SLSA3 for cppfort self-host)
+  restat = 1
+
+# Use bootstrap Clang for builds (export CC/CXX)
+rule use_bootstrap_build
+  command = export CC=clang-bootstrap/bin/clang CXX=clang-bootstrap/bin/clang++ LDFLAGS='-Lclang-bootstrap/lib -lcrypto -lssl'; ninja $ninja_flags -f $ninja_file $out
+  description = BUILD with bootstrap Clang (Gentoo stage2 self-host)
+  deps = bootstrap_compiler
+
+# Update default build to use bootstrap if exists
+default use_bootstrap_build
+
+build bootstrap_done: bootstrap_compiler | bootstrap_cppfort_compiler.sh
+
+build cppfort_selfhost: use_bootstrap_build | bootstrap_done
+
+# Minimal Ninja for Betanet Reactor Daemon (Fusion: Inline, No Transpile)
+# Builds fused stage3_couchdb_reactor.cpp, runs daemon bg, curls TLS L2 test, kills
+# Escaping: $$ for shell $ (PID in bash -c)
+
+rule cxx
+  command = g++ -std=c++20 -I src $in -include src/httplib.h -o $out -pthread -lm -lcrypto -O0 -g
+  description = CXX fused reactor to $out
+  deps = gcc
+  restat = 1
+
+rule test_daemon
+  command = bash -c 'ninja cxx && ./demo_couchdb & DAEMON_PID=$$! ; sleep 3 ; curl \"http://localhost:5984/_gates/tls_fingerprint?profile=chrome\" -v ; kill $$DAEMON_PID 2>/dev/null || true'
+  description = TEST daemon: build, run bg, curl TLS, kill (bash -c for shell $$)
+  restat = 1
+
+# Build reactor binary
+build demo_couchdb: cxx build/stage3_couchdb_reactor.cpp | src/httplib.h
+
+# Test target
+build daemon_test: test_daemon | demo_couchdb
+
+default daemon_test
+
+rule cppfort_compile
+  command = g++ -std=c++20 $cflags -c $in -o $out
+  description = CXX $out
+  depfile = $out.d
+
+# Add flag for public builds (no legacy headers)
+cflags = -I src -DNO_LEGACY_HEADERS  # Enforce in all compiles
