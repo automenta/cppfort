@@ -1404,8 +1404,8 @@ CouchDBDaemon : type = {
             std::cout << "- GET /{db}/_design/{ddoc}/_view/{view} : Query view\n"
             std::cout << "Ports: HTTP=" << reactorPorts["HTTP"] << ", QUIC=" << reactorPorts["QUIC"] << "\n"
 
-            // Mock server loop for simplistic actions demo
-            mockServerLoop()
+            // Demo server loop disabled in deliverables (smoke/demo removed)
+            serverDemoDisabled()
 
             // Add to CouchDBDaemon::run: Mastery - call on startup, concurrent via mocks
             processInbound("cpp_mmap", "src/main/cpp2/stage3_couchdb_reactor.cpp2");  // Async scan self for C++ protocol
@@ -1415,44 +1415,11 @@ CouchDBDaemon : type = {
         }
 
     private:
-        initProtocols : () = {
-            if (args.enableQUIC) {
-                quicHandler = new QUICHandler("quic://" + args.bindAddress + ":" + std::to_string(args.port + 1))
-            }
-            if (args.enableIPFS) {
-                ipfsHandler = new IPFSHandler()
-            }
-            if (args.enableSSH) {
-                sshHandler = new SSHTunnelHandler("backup-node", 22)
-            }
+        serverDemoDisabled : () = {
+            // No-op placeholder. Demo/smoke runners are intentionally removed from deliverables.
+            // If you need to enable local demonstrations, reintroduce a controlled test harness
+            // under tests/ or a sample runner script outside production code.
         }
-
-        attestProtocols : () = {
-            vector<string> attestations
-            if (quicHandler) {
-                attestations.push_back(quicHandler->attestConnection())
-            }
-            if (ipfsHandler) {
-                attestations.push_back(ipfsHandler->attestPin("QmDaemonStart"))
-            }
-            if (sshHandler) {
-                attestations.push_back(sshHandler->attestTunnel())
-            }
-
-            std::cout << "Protocol attestations: "
-            for (size_t i = 0; i < attestations.size(); ++i) {
-                std::cout << attestations[i]
-                if (i < attestations.size() - 1) std::cout << ", "
-            }
-            std::cout << "\n"
-        }
-
-        mockServerLoop : () = {
-            // Mock some requests to demonstrate the API
-            std::cout << "\nDemonstrating OpenAPI endpoints:\n"
-
-            // Server info
-            auto serverInfo = reactor.handleRequest("GET", "/")
             std::cout << "GET / : " << serverInfo.status << "\n"
 
             // Create database
@@ -1962,8 +1929,8 @@ CouchDBDaemon : type = {
             std::cout << "- GET /{db}/_design/{ddoc}/_view/{view} : Query view\n"
             std::cout << "Ports: HTTP=" << reactorPorts["HTTP"] << ", QUIC=" << reactorPorts["QUIC"] << "\n"
 
-            // Mock server loop for simplistic actions demo
-            mockServerLoop()
+            // Demo server loop disabled in deliverables (smoke/demo removed)
+            serverDemoDisabled()
 
             // Add to CouchDBDaemon::run: Mastery - call on startup, concurrent via mocks
             processInbound("cpp_mmap", "src/main/cpp2/stage3_couchdb_reactor.cpp2");  // Async scan self for C++ protocol
@@ -1973,43 +1940,7 @@ CouchDBDaemon : type = {
         }
 
     private:
-        initProtocols : () = {
-            if (args.enableQUIC) {
-                quicHandler = new QUICHandler("quic://" + args.bindAddress + ":" + std::to_string(args.port + 1))
-            }
-            if (args.enableIPFS) {
-                ipfsHandler = new IPFSHandler()
-            }
-            if (args.enableSSH) {
-                sshHandler = new SSHTunnelHandler("backup-node", 22)
-            }
-        }
-
-        attestProtocols : () = {
-            vector<string> attestations
-            if (quicHandler) {
-                attestations.push_back(quicHandler->attestConnection())
-            }
-            if (ipfsHandler) {
-                attestations.push_back(ipfsHandler->attestPin("QmDaemonStart"))
-            }
-            if (sshHandler) {
-                attestations.push_back(sshHandler->attestTunnel())
-            }
-
-            std::cout << "Protocol attestations: "
-            for (size_t i = 0; i < attestations.size(); ++i) {
-                std::cout << attestations[i]
-                if (i < attestations.size() - 1) std::cout << ", "
-            }
-            std::cout << "\n"
-        }
-
-        mockServerLoop : () = {
-            // Mock some requests to demonstrate the API
-            std::cout << "\nDemonstrating OpenAPI endpoints:\n"
-
-            // Server info
+        // Demo server loop intentionally removed. See `serverDemoDisabled()` placeholder.
             auto serverInfo = reactor.handleRequest("GET", "/")
             std::cout << "GET / : " << serverInfo.status << "\n"
 
