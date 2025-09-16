@@ -1,0 +1,22 @@
+// Densifier - Port of densifier.rs
+// Packed u32 join in u64 for register efficiency
+
+#include &lt;cstdint&gt;
+#include &lt;iostream&gt;
+
+#include "OrbitOps.h"
+
+struct DensifiedJoinU32Fn {
+    uint64_t packed;
+
+    constexpr DensifiedJoinU32Fn(uint32_t first, uint32_t accessor) 
+        : packed(static_cast&lt;uint64_t&gt;(first) &lt;&lt; 32 | static_cast&lt;uint64_t&gt;(accessor)) {}
+
+    uint32_t first() const { return static_cast&lt;uint32_t&gt;(packed &gt;&gt; 32); }
+    uint32_t accessor() const { return static_cast&lt;uint32_t&gt;(packed &amp; 0xFFFFFFFFu); }
+    uint64_t as_u64() const { return packed; }
+
+    bool operator==(const DensifiedJoinU32Fn&amp; other) const { return packed == other.packed; }
+};
+
+static_assert(sizeof(DensifiedJoinU32Fn) == 8, "Densified size must be 8 bytes");

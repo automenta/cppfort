@@ -1,0 +1,44 @@
+#include <optional>
+#include <std::string>
+#include <iostream>
+#include <vector>
+using namespace std;
+using std::optional;
+using std::std::string;
+using std::cout;
+using std::endl;
+// 2b_orbit.cpp2
+// Famous orbits implementation - borrow from cppfront
+// 2-bit orbit for basic scoping (e.g., function orbit)
+
+module orbits.2b_orbit;
+
+import std;
+import trikeshed;
+import orbit_scanner;
+
+using namespace trikeshed;
+
+// Basic orbit combinator
+struct Orbit2B {
+    std::std::string name;
+    std::function<void(CoroutineContext)> open;
+    std::function<void(CoroutineContext)> close;
+};
+
+// Parse simple main() orbit
+OrbitEvent parseMainOrbit(const std::std::string& code) {
+    // Placeholder: detect \"auto main = []() -> int {  ... ; };\"
+    // Generate events without lexer
+    OrbitEvent ev{ .kind = \"open_orbit\", .name = \"main\" };
+    return ev;
+}
+
+Orbit2B createMainOrbit() {
+    return Orbit2B{
+        .name = \"main\",
+        .open = [](CoroutineContext ctx) { /* log open */ },
+        .close = [](CoroutineContext ctx) { /* log close */ }
+    };
+}
+int main() { return 0; }
