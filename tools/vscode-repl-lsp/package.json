@@ -1,0 +1,73 @@
+{
+  "name": "cppfort-repl-lsp",
+  "displayName": "Cppfort REPL LSP",
+  "description": "LSP bridge for OO REPL: Edits, queries, RETE rules, orbits",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": [
+    "onLanguage:cpp",
+    "onLanguage:cppfort",
+    "onCommand:cppfort.repl.load"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "cppfort.repl.load",
+        "title": "REPL: Load File to AST"
+      },
+      {
+        "command": "cppfort.repl.edit",
+        "title": "REPL: Structural/Semantic Edit"
+      },
+      {
+        "command": "cppfort.repl.query",
+        "title": "REPL: Inference Query"
+      },
+      {
+        "command": "cppfort.repl.transform",
+        "title": "REPL: Structural Transform"
+      },
+      {
+        "command": "cppfort.repl.view",
+        "title": "REPL: View AST/Orbits"
+      }
+    ],
+    "languages": [
+      {
+        "id": "cppfort",
+        "extensions": [".cpp2"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "cppfort.repl.edit",
+          "group": "repl"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.80.0",
+    "@types/node": "16.x",
+    "eslint": "^8.47.0",
+    "typescript": "^5.1.6",
+    "@vscode/test-electron": "^2.3.8",
+    "vsce": "^2.25.0"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1",
+    "vscode-languageclient-node": "^9.0.1"
+  }
+}

@@ -120,9 +120,11 @@ private:
     long currentConnectionFlowControlWindow = 0;
     long nextClientStreamId = 0;
 
+    CCEKMeta<QuicConnection> ccek_meta;
+
 public:
     QuicConnection(bool client = true, QuicConfig cfg = QuicConfig::Default(), QuicSessionCache* cache = nullptr) 
-        : isClient(client), config(cfg), sessionCache(cache), streamBufferSize(config.streamBufferSize.value_or(DEFAULT_STREAM_BUFFER_SIZE)) {
+        : isClient(client), config(cfg), sessionCache(cache), streamBufferSize(config.streamBufferSize.value_or(DEFAULT_STREAM_BUFFER_SIZE)), ccek_meta(*this) {
         currentConnectionFlowControlWindow = config.initialConnectionFlowControlWindow;
         std::cout << "QUIC Connection: Using congestion control algorithm: " << config.congestionControlAlgorithm << std::endl;
         if (config.congestionControlAlgorithm == "custom_db_optimized") {
@@ -304,6 +306,20 @@ public:
     void close(long errorCode, std::string reason) {
         std::cout << "Closing QUIC connection: " << reason << " (code: " << errorCode << ")" << std::endl;
         close();
+    }
+
+    // Coroutine support
+    QuicConnection(QuicEngine& e, const std::string& addr) : engine(e), address(addr), ccek_meta(*this) {
+        // Stub connect with coroutine
+        co_await ccek_meta.suspend();  // Lazy connect
+        // Handshake stub
+        log_orbit(&OrbitEvent{"QUIC", "connect", nullptr, 0, address.c_str(), "L2"});
+    }
+
+    co_await void send_stream(long stream_id, IndexedByte data) {
+        co_await ccek_meta.resume();
+        // Send stub
+        engine.send_packet(stream_id, data);
     }
 
 private:

@@ -1,0 +1,6 @@
+# ninja log v7
+0	136	1758053510301960745	tests/bounty_criteria_test.cpp	9e7235f95222272a
+0	499	1758054485686739186	bounty_test	3bf6f88d9587118b
+1	121	1758057015615118990	build/bounty_inverse_parser.cpp	ec5292670c9264ea
+0	120	1758057027712603325	build/bounty_inverse_parser.cpp	ec5292670c9264ea
+0	4	1758057961159027967	src/stage3_couchdb_reactor.cpp2	f8d8d5da2e1f0387

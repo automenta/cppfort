@@ -100,6 +100,17 @@ The bootstrap is real, the transpilation works, and the self-host claim is verif
 - Complete MLIR lowering
 - Full feature parity with cppfront
 
+## Phase 2: L4 Sphinx + L6 FROST (v0.9.1.1)
+
+- Implemented L4 mixnet with Sphinx-like layered ChaCha20 + HMAC-SHA256 per-hop (deterministic nonce from rho = SHA256(route)).
+- Added L6 FROST-style voucher mint/spend using Ed25519 partial signatures and batch verification.
+- TDD via `bounty_criteria_test.cpp2`: Tests layers handoff, reactor orbits, CAS, retry, L4 sphinx, L6 FROST—all pass with "Phase 2 complete: L4/L6 immaculate".
+- Normalization script (`transpile_and_fix.sh`) hardened for transpiler artifacts; minimal stubs in `src/stubs/` for types (u8/u32), JSON (nlohmann), CCEK, OrbitOps.
+- Build: `ninja bounty_test` runs full Cpp2 flow; daemon_test stubs HTTP reactor.
+- Stubs temporary—propose transpiler patches for correct C++ emission.
+
+See `README_stubs.md` for details.
+
 ---
 
 **Release Date**: 2024-11-15

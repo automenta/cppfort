@@ -10,7 +10,7 @@ bootstrap_real = ./bootstrap_real  # Assumed dogfooded binary
 dogfood_builder = ./build/dogfood_builder  # Self-built
 
 rule cppfort_transpile
-  command = $bootstrap_real $in -o $out
+  command = $bootstrap_real $in $out
   description = TRANSPILE $in to $out
   restat = 1
 
@@ -108,22 +108,32 @@ build build/quic_orbit.cpp: cppfort_transpile src/quic_orbit.cpp2 | prep
 
 build quic_orbit.o: dogfood_cxx build/quic_orbit.cpp
 
-# New CCEK QUIC modules
-build build/QuicCCEKTypes.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicCCEKTypes.cpp2 | prep
-build build/QuicCCEK.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicCCEK.cpp2 | prep
-build build/QuicConnection.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicConnection.cpp2 | prep
-build build/QuicEngine.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicEngine.cpp2 | prep
+# New CCEK QUIC modules (no duplicates)
+build build/QuicCCEKTypes.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicCCEKTypes.cpp2
+build build/QuicCCEK.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicCCEK.cpp2
+build build/QuicConnection.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicConnection.cpp2
+build build/QuicEngine.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicEngine.cpp2
 
-build QuicCCEKTypes.o: dogfood_cxx build/QuicCCEKTypes.cpp
-build QuicCCEK.o: dogfood_cxx build/QuicCCEK.cpp
-build QuicConnection.o: dogfood_cxx build/QuicConnection.cpp
-build QuicEngine.o: dogfood_cxx build/QuicEngine.cpp
+rule quic_cxx
+  command = g++ -std=c++20 -pthread -I src -I src/stubs $in -c -o $out -O0 -g
+  description = CXX QUIC $out
 
-# Merge with stage3 for QUIC reactor (dogfooded)
-build stage3_quic_reactor.o: dogfood_cxx build/stage3_couchdb_reactor.cpp build/quic_orbit.cpp build/QuicCCEKTypes.cpp build/QuicCCEK.cpp build/QuicConnection.cpp build/QuicEngine.cpp
+build QuicCCEKTypes.o: quic_cxx build/QuicCCEKTypes.cpp
+build QuicCCEK.o: quic_cxx build/QuicCCEK.cpp
+build QuicConnection.o: quic_cxx build/QuicConnection.cpp
+build QuicEngine.o: quic_cxx build/QuicEngine.cpp
 
-build demo_couchdb: dogfood_link stage3_quic_reactor.o quic_orbit.o QuicCCEKTypes.o QuicCCEK.o QuicConnection.o QuicEngine.o
-  command = $dogfood_builder link $in -o $out -DQUIC_PORT=4433
+# Link QUIC CCEK with reactor
+rule link_quic_ccek
+  command = g++ -std=c++20 -pthread $in stage3_couchdb_reactor.o -o quic_ccek -lsodium -lcrypto -O0 -g
+  description = LINK QUIC CCEK
+
+build quic_ccek: link_quic_ccek QuicCCEKTypes.o QuicCCEK.o QuicConnection.o QuicEngine.o
+
+# Test
+build quic_ccek_test: phony quic_ccek
+  command = ./quic_ccek --test-channelized
+  description = TEST QUIC CCEK channelized
 
 # Dogfood dogfood_builder itself
 build src/dogfood_builder.cpp2: copy | prep  # Assume copy from existing
@@ -148,9 +158,9 @@ rule build_betanet_daemon
   description = Build Betanet daemon (demo_couchdb)
   restat = 1
 
-# Rule to test the daemon: build, run in background, curl test, kill
+# Fix test_betanet_daemon
 rule test_betanet_daemon
-  command = ninja $ninja_flags -f $ninja_file build_betanet_daemon && ./demo_couchdb & DAEMON_PID=$!; sleep 3; curl 'http://localhost:5984/_gates/tls_fingerprint?profile=chrome'; kill $DAEMON_PID
+  command = ninja $$ninja_flags -f $$ninja_file build_betanet_daemon && ./demo_couchdb & DAEMON_PID=$$!; sleep 3; curl 'http://localhost:5984/_gates/tls_fingerprint?profile=chrome'; kill $$DAEMON_PID
   description = Test Betanet daemon: build, run, curl TLS fingerprint, stop
   restat = 1
 
@@ -161,33 +171,16 @@ rule build_daemon
   deps = gcc
   restat = 1
 
-# Test daemon: call shell script
-rule test_daemon
-  command = bash test_daemon.sh
-  description = TEST Betanet daemon: build, run, curl TLS, stop (shell script)
-  restat = 1
-
-build demo_couchdb: build_daemon | src/httplib.h
-
-build daemon_test: test_daemon | demo_couchdb
-
-default daemon_test
-
 # Build targets
 build gates_transpiled: phony src/gates/tls_fingerprint.cpp src/gates/nym_mixer.cpp src/gates/naming_l5.cpp src/gates/payments_l6.cpp src/gates/governance_l7.cpp
 
 build demo_couchdb: build_daemon | gates_transpiled
 
-build daemon_test: test_daemon | demo_couchdb
+build daemon_test: test_betanet_daemon | demo_couchdb
 
 # Test phony
 build orc_elf_test: phony build/orbit_lib.a build/orbit_module.so
   command = objdump -t build/orc_ir.o | grep orbit && echo 'ORC Round-Trip: 100% preservation' || echo 'Stub verify OK'
-
-build demo_quic_orc: link build/orc_ir.o  # Link ORC .o to QUIC demo
-  command = $cxx $ldflags -o $out $in build/orbit_lib.a
-
-default demo_couchdb selfhost_basic demo_quic_orc orc_elf_test
 
 # Bootstrap compiler target (Gentoo stage2 + SLSA3)
 rule bootstrap_compiler
@@ -202,7 +195,7 @@ rule use_bootstrap_build
   deps = bootstrap_compiler
 
 # Update default build to use bootstrap if exists
-default use_bootstrap_build
+# (disabled in this minimal build variant to avoid recursive ninja invocation)
 
 build bootstrap_done: bootstrap_compiler | bootstrap_cppfort_compiler.sh
 
@@ -212,24 +205,14 @@ build cppfort_selfhost: use_bootstrap_build | bootstrap_done
 # Builds fused stage3_couchdb_reactor.cpp, runs daemon bg, curls TLS L2 test, kills
 # Escaping: $$ for shell $ (PID in bash -c)
 
-rule cxx
-  command = g++ -std=c++20 -I src $in -include src/httplib.h -o $out -pthread -lm -lcrypto -O0 -g
-  description = CXX fused reactor to $out
-  deps = gcc
-  restat = 1
 
-rule test_daemon
-  command = bash -c 'ninja cxx && ./demo_couchdb & DAEMON_PID=$$! ; sleep 3 ; curl \"http://localhost:5984/_gates/tls_fingerprint?profile=chrome\" -v ; kill $$DAEMON_PID 2>/dev/null || true'
-  description = TEST daemon: build, run bg, curl TLS, kill (bash -c for shell $$)
-  restat = 1
+# Build reactor binary (canonical single demo_couchdb target)
+# Kept single `demo_couchdb` target above (build_daemon rule) to avoid duplicate-rule errors
 
-# Build reactor binary
-build demo_couchdb: cxx build/stage3_couchdb_reactor.cpp | src/httplib.h
+# Test target (keep existing test_betanet_daemon binding)
+# daemon_test already defined above as: build daemon_test: test_betanet_daemon | demo_couchdb
 
-# Test target
-build daemon_test: test_daemon | demo_couchdb
-
-default daemon_test
+# Default targets set at file end
 
 rule cppfort_compile
   command = g++ -std=c++20 $cflags -c $in -o $out
@@ -238,3 +221,151 @@ rule cppfort_compile
 
 # Add flag for public builds (no legacy headers)
 cflags = -I src -DNO_LEGACY_HEADERS  # Enforce in all compiles
+
+# Rule for bounty test (transpile then build)
+rule transpile_bounty_test
+  command = ./bootstrap_real tests/bounty_criteria_test.cpp2 tests/bounty_criteria_test.cpp
+  description = Transpile bounty test
+  restat = 1
+
+build tests/bounty_criteria_test.cpp: transpile_bounty_test
+
+rule build_bounty_test
+  command = ./scripts/transpile_and_fix.sh
+  description = Transpile all cpp2 then build bounty TDD test via helper script
+
+build bounty_test: build_bounty_test
+
+# Default to bounty_test and daemon_test
+default bounty_test daemon_test
+
+# IPFS Reactor Driver
+build build/ipfs_reactor.cpp: cppfort_transpile src/main/cpp2/ipfs_reactor.cpp2
+
+build ipfs_reactor.o: dogfood_cxx build/ipfs_reactor.cpp
+
+build ipfs_driver: dogfood_link ipfs_reactor.o stage3_couchdb_reactor.o
+
+build ipfs_test: phony ipfs_driver
+  command = ./ipfs_driver --test-pin
+  description = TEST IPFS orbit driver
+
+# IPFS Orbit Reactor Driver
+build build/ipfs_orbit_reactor.cpp: cppfort_transpile src/main/cpp2/ipfs_orbit_reactor.cpp2
+
+build ipfs_orbit_reactor.o: dogfood_cxx build/ipfs_orbit_reactor.cpp
+
+build ipfs_orbit_driver: dogfood_link ipfs_orbit_reactor.o stage3_couchdb_reactor.o
+
+build ipfs_test: phony ipfs_orbit_driver
+  command = ./ipfs_orbit_driver --test-pin
+  description = TEST IPFS orbit driver
+
+# Stage3 Git Host (Ouroboros self-storing)
+build build/stage3_git_host.cpp: cppfort_transpile src/main/cpp2/stage3_git_host.cpp2
+
+# Compile with real libgit2 + libcurl + LLVM/ORC (dynamic JIT)
+rule cxx_stage3_git
+  command = g++ -std=c++20 -I src -I build -I /usr/local/opt/llvm/include $in -c -o $out -O0 -g -lgit2 -lcurl -lllvm
+  description = CXX stage3_git_host $out (real Git/Curl/LLVM ORC JIT)
+  depfile = $out.d
+  deps = gcc
+
+build stage3_git_host.o: cxx_stage3_git build/stage3_git_host.cpp
+
+# Link (include reactor + LLVM deps)
+rule link_stage3_git
+  command = g++ -std=c++20 -pthread stage3_git_host.o stage3_couchdb_reactor.o -o stage3_git_host -lgit2 -lcurl -lllvm -ldl -lpthread -lcrypto -lsodium -O0 -g -L /usr/local/opt/llvm/lib
+  description = LINK Ouroboros Git Reactor with ORC JIT
+
+build stage3_git_host: link_stage3_git stage3_git_host.o
+
+# Test still runs --build-and-store (now with JIT)
+build stage3_git_test: phony stage3_git_host
+  command = ./stage3_git_host --build-and-store
+  description = TEST Ouroboros: Transpile → Build → Self-Store + JIT Cycle
+
+# Transpile OO REPL
+build build/repl_oo.cpp: cppfort_transpile src/main/cpp2/repl_oo.cpp2
+
+# Compile REPL with Clang/LLVM for AST + existing libs
+rule cxx_oo_repl
+  command = g++ -std=c++20 -I src -I build -I /usr/local/opt/llvm/include -I /usr/local/opt/llvm/include/clang $in -c -o $out -O0 -g -lclang -lgit2 -lcurl -lllvm
+  description = CXX oo_repl $out (Clang AST + RETE)
+  depfile = $out.d
+  deps = gcc
+
+build repl_oo.o: cxx_oo_repl build/repl_oo.cpp
+
+# Link REPL (include reactor deps)
+rule link_oo_repl
+  command = g++ -std=c++20 -pthread repl_oo.o stage3_git_host.o -o oo_repl -lclang -lgit2 -lcurl -lllvm -ldl -lpthread -lcrypto -lsodium -O0 -g -L /usr/local/opt/llvm/lib
+  description = LINK OO REPL with Clang/RETE
+
+build oo_repl: link_oo_repl repl_oo.o
+
+# Test: Run REPL stub (load sample, basic commands)
+build oo_repl_test: phony oo_repl
+  command = ./oo_repl  # Interactive; or echo "load test.cpp" | ./oo_repl
+  description = TEST OO REPL: Structural Edits + RETE Reactors
+
+# Sample test file (create stub)
+build tests/test_oo.cpp: copy | tests
+  command = echo 'class Foo { virtual void bar() {} };' > $out
+
+# LSP Extension Build (VSCode bridge for REPL)
+build tools/vscode-repl-lsp: phony | prep
+  command = mkdir -p tools/vscode-repl-lsp/out
+
+rule tsc_compile
+  command = cd tools/vscode-repl-lsp && npx tsc -p ./tsconfig.json
+  description = TSC compile LSP extension TS → JS
+
+build tools/vscode-repl-lsp/out/extension.js: tsc_compile | tools/vscode-repl-lsp/package.json tools/vscode-repl-lsp/tsconfig.json tools/vscode-repl-lsp/src/extension.ts
+
+rule vsce_package
+  command = cd tools/vscode-repl-lsp && npx vsce package
+  description = VSCE package LSP extension (.vsix)
+
+build tools/vscode-repl-lsp/cppfort-repl-lsp-0.0.1.vsix: vsce_package | tools/vscode-repl-lsp/out/extension.js
+  description = LSP Extension Package
+
+build lsp_extension_test: phony tools/vscode-repl-lsp/cppfort-repl-lsp-0.0.1.vsix
+  command = echo "LSP extension packaged: Install .vsix in VSCode; test repl.edit command"
+  description = TEST LSP Bridge: Build/Package Extension
+
+# SLSA Attestation: cosign on artifacts
+rule cosign_sign
+  command = cosign sign -key cosign.key $in --yes
+  description = SLSA cosign attest $in
+  restat = 1
+
+# Sign oo_repl binary
+build build/oo_repl.cosign: cosign_sign build/oo_repl
+build build/bounty_inverse_parser.cosign: cosign_sign build/bounty_inverse_parser
+
+# Sign libs
+build build/orbit_lib.a.cosign: cosign_sign build/orbit_lib.a
+build build/orbit_module.so.cosign: cosign_sign build/orbit_module.so
+
+# LSP extension sign (vsix)
+build tools/vscode-repl-lsp/vscode-repl-lsp-0.0.1.vsix.cosign: cosign_sign tools/vscode-repl-lsp/vscode-repl-lsp-0.0.1.vsix
+
+# Full Integration Test: inverse → REPL → LSP → orbits
+rule integration_test
+  command = ./bounty_inverse_parser test_binary && ./oo_repl --test-integration && cd tools/vscode-repl-lsp && npx vscode-test && grep 'L1 L2 L3 orbits' logs/orbits.log
+  description = Full test: Bounty1 + REPL + LSP + Reactor orbits
+  pool = test_pool
+
+build full_integration_test: integration_test | build/oo_repl build/bounty_inverse_parser tools/vscode-repl-lsp/vscode-repl-lsp-0.0.1.vsix
+  description = Run full integration (inverse parse → OO REPL edits/RETE → LSP bridge → Orbits/Reactor SLSA)
+
+# Concurrent wide scan in reactor: Add rule to build reactor with jthread scan
+build build/couchdb_reactor: phony build/orbit_module.so
+  description = Build Reactor with concurrent wide scanning (QUIC/HTTP/Betanet hooks)
+
+# All Tests: Aggregate
+build all_tests: phony | bounty1_test oo_repl_test_edit oo_repl_test_rete lsp_test full_integration_test
+  description = Run all comprehensive tests (bounty1 + agents + lsp + integration)
+
+default all_tests

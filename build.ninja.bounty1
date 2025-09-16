@@ -1,0 +1,86 @@
+# Bounty 1: Inverse Parser Package (Cpp2 + 1 Ninja, Zero Scripts)
+# Concurrent reactor instance with wide scanning
+
+rule transpile_bounty1
+  command = ./bootstrap_real $in -o $out
+  description = TRANSPILE bounty_inverse_parser
+
+build build/bounty_inverse_parser.cpp: transpile_bounty1 bounty_inverse_parser.cpp2
+
+rule compile_bounty1
+  command = g++ -std=c++20 -I/usr/include -I/opt/homebrew/include -I src -I src/stubs build/bounty_inverse_parser.cpp -o bounty_inverse_parser -lsodium -lcrypto -lcapstone -pthread -O0 -g
+  description = COMPILE bounty1 full
+
+build bounty_inverse_parser: compile_bounty1 build/bounty_inverse_parser.cpp
+
+# Additional deps for full components
+rule compile_full_bounty1
+  command = g++ -std=c++20 -I src -I /opt/homebrew/include -I /usr/include/clang build/bounty_inverse_parser.cpp -o bounty_inverse_parser_full -lcapstone -lsodium -lcrypto -lclang -lpthread -O0 -g -shared -fPIC
+  description = COMPILE full bounty1 with all deps
+
+build bounty_inverse_parser_full: compile_full_bounty1 build/bounty_inverse_parser.cpp
+
+# Full inverse run
+build inverse_full: phony bounty_inverse_parser
+  command = ./bounty_inverse_parser demo_couchdb > inverse_report.txt && cat inverse_report.txt
+  description = RUN full inverse parsing on demo_couchdb with output
+
+# Tests
+build disasm_test: phony bounty_inverse_parser
+  command = ./bounty_inverse_parser --disasm test.bin  # Stub test binary
+  description = TEST disasm
+
+build decompile_test: phony bounty_inverse_parser
+  command = ./bounty_inverse_parser --decompile test.bin && diff generated.cpp2 expected.cpp2
+  description = TEST decompile
+
+# Test targets for categories
+build symbol_recovery_test: phony bounty_inverse_parser_full
+  command = ./bounty_inverse_parser_full --test-symbol test.bin && echo "Symbol recovery passed"
+  description = TEST symbol recovery
+
+build data_extraction_test: phony bounty_inverse_parser_full
+  command = ./bounty_inverse_parser_full --test-data test.bin && diff extracted.json expected.json
+  description = TEST data extraction
+
+build pattern_recog_test: phony bounty_inverse_parser_full
+  command = ./bounty_inverse_parser_full --test-pattern test.bin && echo "Patterns: $$({{cat patterns.out | wc -l}})"
+  description = TEST pattern recognition
+
+build dynamic_analysis_test: phony bounty_inverse_parser_full
+  command = ./bounty_inverse_parser_full --test-dynamic test.bin
+  description = TEST dynamic analysis
+
+build orbit_integration_test: phony bounty_inverse_parser_full
+  command = ./bounty_inverse_parser_full --test-orbit test.bin && grep L1 inverse.isam
+  description = TEST orbit lift
+
+build decomp_passes_test: phony bounty_inverse_parser_full
+  command = ./bounty_inverse_parser_full --test-decomp test.bin && diff decomp.cpp expected.cpp
+  description = TEST decompilation
+
+build output_validation_test: phony bounty_inverse_parser_full
+  command = ./bounty_inverse_parser_full --test-output test.bin && ./accuracy_validator generated expected
+  description = TEST output/validation
+
+# Full test suite
+build bounty1_tests: phony symbol_recovery_test data_extraction_test pattern_recog_test dynamic_analysis_test orbit_integration_test decomp_passes_test output_validation_test
+
+# SLSA attest
+rule slsa_attest
+  command = cosign sign --key cosign.key $in -o bounty1.sig
+  description = SLSA ATTEST bounty1
+
+build bounty1_attest: slsa_attest bounty_inverse_parser
+
+# SLSA for full
+build bounty1_full_attest: slsa_attest bounty_inverse_parser_full
+  command = cosign sign --key cosign.key bounty_inverse_parser_full -o bounty1_full.sig && cosign verify bounty1_full.sig
+  description = SLSA VERIFY full bounty1
+
+# Reactor concurrent scan
+build reactor_wide_scan: phony bounty_inverse_parser_full
+  command = ./bounty_inverse_parser_full demo_couchdb & ./CouchDBReactor --wide-scan demo_couchdb && wait
+  description = RUN concurrent reactor wide scan
+
+default inverse_full disasm_test decompile_test bounty1_attest bounty1_tests bounty1_full_attest reactor_wide_scan

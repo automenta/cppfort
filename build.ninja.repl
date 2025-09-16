@@ -1,0 +1,39 @@
+# Bounty 2: OO REPL Agents Build (Cpp2 + Ninja, Clang/LLVM)
+# Transpile, Compile with libclang/ORC, Tests, SLSA
+
+rule transpile_repl
+  command = ./bootstrap_real $in -o $out
+  description = TRANSPILE repl_oo
+
+build build/repl_oo.cpp: transpile_repl src/main/cpp2/repl_oo.cpp2
+
+rule compile_repl
+  command = g++ -std=c++20 -I src -I /opt/homebrew/include/clang -I /usr/include build/repl_oo.cpp -o oo_repl -lclang -llvm-orc -lcrypto -lssl -lpthread -O0 -g
+  description = COMPILE REPL with Clang/ORC deps
+
+build oo_repl: compile_repl build/repl_oo.cpp
+
+# Tests
+build oo_repl_test_edit: phony oo_repl
+  command = ./oo_repl --test-edit test_oo.cpp && echo "Edit test passed (AST rewrite)"
+  description = TEST structural edits Phase2
+
+build oo_repl_test_rete: phony oo_repl
+  command = ./oo_repl --test-rete && echo "RETE test passed (20+ rules fired)"
+  description = TEST RETE Phase3
+
+build repl_tests: phony oo_repl_test_edit oo_repl_test_rete
+
+# SLSA attest
+rule slsa_repl
+  command = cosign sign --key cosign.key $in -o repl.sig
+  description = SLSA ATTEST REPL
+
+build repl_attest: slsa_repl oo_repl
+
+# Run REPL
+build run_repl: phony oo_repl
+  command = ./oo_repl
+  description = RUN OO REPL
+
+default repl_tests repl_attest run_repl

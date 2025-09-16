@@ -1,0 +1,29 @@
+#ifndef TRIKESHED_H2
+#define TRIKESHED_H2
+
+#include <cstdint>
+#include <vector>
+#include <string>
+
+// Minimal stubs for trikeshed types referenced in generated code
+namespace trikeshed {
+
+using u8 = std::uint8_t;
+using u16 = std::uint16_t;
+using u32 = std::uint32_t;
+using u64 = std::uint64_t;
+
+struct ByteBuffer {
+    std::vector<u8> data;
+    size_t size() const { return data.size(); }
+    u8* array() { return data.data(); }
+    size_t limit() const { return size(); }
+};
+
+struct WideBuffer {
+    ByteBuffer data;
+};
+
+}  // namespace trikeshed
+
+#endif  // TRIKESHED_H2

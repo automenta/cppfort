@@ -152,7 +152,25 @@ private:
     }
 
 public:
+    CCEKQuicStream : CCEKMeta<QuicStream> = {this};
+    ReactiveChannel quic_ch;
+
     QuicEngine(Role r, QuicConnectionState initialState) : role(r), state(initialState) {}
+
+    QuicEngine(CouchDBReactor& r) : reactor(r) {
+        quic_ch = reactor.create_channel("quic", "stream_ops");
+        quic_ch.handler = [this](IndexedByte data) {
+            co_await CCEKQuicStream.resume();
+            process_packet(data);
+            log_orbit(&OrbitEvent{"QUIC", "channel_receive", nullptr, 0, "pkt", "CCEK"});
+        };
+    }
+
+    // Channelized send
+    void send_channelized(long stream_id, IndexedByte data) {
+        quic_ch.send(data);
+        co_await CCEKQuicStream.suspend();  // Lazy
+    }
 
     std::vector<QuicPacket> processBatch(const std::vector<QuicPacket>& packets) {
         std::vector<QuicPacket> allResponses;

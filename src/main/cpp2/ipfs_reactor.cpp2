@@ -1,0 +1,74 @@
+ipfs_reactor : namespace = {
+    using namespace reactor; using namespace orbits; using namespace ipfs;
+    
+    // IPFS Driver: Orbit-driven IPFS integration for reactor
+    struct IPFSOrbitDriver {
+        CouchDBReactor& reactor;
+        IPFSNode ipfs_node;
+        
+        IPFSOrbitDriver(CouchDBReactor& r) : reactor(r) {
+            // Init IPFS node (stubbed libipfs)
+            ipfs_node = IPFSNode("127.0.0.1:4001");
+        }
+        
+        // Add orbit event to IPFS (pin as JSON)
+        std::string add_orbit_to_ipfs(OrbitEvent& event) {
+            json ev_json = {
+                {"kind", event.kind},
+                {"name", event.name},
+                {"params", vector<string>(event.params, event.params + event.num_params)},
+                {"verbatim", event.verbatim},
+                {"level", event.level}
+            };
+            auto cid = ipfs_node.add(ev_json.dump());
+            // Chain to reactor ISAM
+            reactor.logDaemonEvent("INFO", "ipfs_pin", {cid});
+            return cid;
+        }
+        
+        // Retrieve orbit from IPFS by CID
+        optional[OrbitEvent] get_orbit_from_ipfs(std::string cid) {
+            auto data = ipfs_node.cat(cid);
+            if (data.empty()) return nullopt;
+            json ev_json = json::parse(data);
+            OrbitEvent ev;
+            ev.kind = strdup(ev_json["kind"]);
+            ev.name = strdup(ev_json["name"]);
+            ev.num_params = ev_json["params"].size();
+            ev.verbatim = strdup(ev_json["verbatim"]);
+            ev.level = strdup(ev_json["level"]);
+            return ev;
+        }
+        
+        // Concurrent pin: jthread to IPFS from reactor
+        void pin_concurrent(OrbitEvent& event) {
+            jthread t([this, &event]() {
+                auto cid = add_orbit_to_ipfs(event);
+                reactor.append_to_isam(cid);  // Chain IPFS CID to local ISAM
+                log_orbit(&OrbitEvent{"IPFS", "pin_concurrent", nullptr, 0, cid.c_str(), "L0"});
+            });
+            t.detach();
+        }
+    };
+    
+    // Integrate into reactor (append to IPFS after local log)
+    void reactor_with_ipfs(CouchDBReactor& r) {
+        IPFSOrbitDriver driver(r);
+        // Hook into logDaemonEvent
+        auto original_log = r.logDaemonEvent;
+        r.logDaemonEvent = [&driver](std::string level, std::string op, std::string details) {
+            original_log(level, op, details);
+            OrbitEvent ev = {"IPFS", op.c_str(), nullptr, 0, details.c_str(), level.c_str()};
+            driver.pin_concurrent(ev);  // Concurrent pin
+        };
+    }
+    
+    // Main: Drive IPFS with orbits
+    main : () -> i32 = {
+        CouchDBReactor r(".");
+        reactor_with_ipfs(r);
+        r.run();  // Events now pinned to IPFS concurrently
+        cout << "IPFS Reactor Driver: Orbits pinned (CID chain to ISAM)" << endl;
+        return 0;
+    }
+}

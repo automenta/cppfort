@@ -7,236 +7,186 @@ using std::optional;
 using std::std::string;
 using std::cout;
 using std::endl;
-using namespace std;
+namespace inverse_parser {
 
-// Unified OrbitEvent struct (isomorphic C/C++/Cpp2 for SLSA4tron semantic linking)
-struct OrbitEvent {
-    const char* kind;      // e.g., "governance"
-    const char* name;      // e.g., "uptime_score"
-    const char** params;   // Null-terminated array
-    int num_params;
-    const char* verbatim;  // For Merkle hash in chain
-    const char* level;     // e.g., "L7"
-};
+using namespace orbits; using namespace reactor; using u8 = std::uint8_t; using u32 = std::uint32_t;
 
-// Extern "C" log_orbit (links to C liborbit for cross-lang provenance)
-extern "C" void log_orbit(OrbitEvent* event);
-
-// L7 Governance Implementation (Betanet §10: Uptime, Weights, Quorum, Caps, Partition, Delay)
-// Deterministic stubs: AS/org maps, path losses <2%, active 14d nodes. Orbits log all ops for SLSA attestation.
-
-#include <cmath>     // log2, log10, min
-#include <vector>
-#include <map>
-#include <std::string>
-#include <algorithm> // std::min
-
-namespace betanet::governance {
-
-class GovernanceService {
-private:
-    // Stubs: Node to AS/Org mappings (for anti-concentration caps)
-    map<std::string, std::string> node_to_as = {{"node1", "AS1"}, {"node2", "AS2"}, {"node3", "AS3"}}; // Extend for ≥24 AS
-    map<std::string, std::string> node_to_org = {{"node1", "OrgA"}, {"node2", "OrgB"}, {"node3", "OrgC"}};
-    
-    // Stub: 14d active nodes with weights (total for quorum baseline)
-    vector<pair<std::string, double>> active_14d_nodes = {{"node1", 10.0}, {"node2", 15.0}, {"node3", 20.0}};
-    double active_14d_total = 45.0; // Pre-computed sum
-    
-    // Stub: Path losses (always <2% for path check)
-    vector<double> path_losses = {0.01, 0.015, 0.005}; // Median <2%
-    
-    // Stub: Global total weight (for caps)
-    double global_total_weight = 1000.0;
-    
-    // Global history for partition (stub: 7d losses, assume stable)
-    vector<double> partition_7d_losses = {0.01, 0.012, 0.011, 0.009, 0.013, 0.010, 0.008}; // No >20% degrade
-    
-    // Orbit logging helper (chains to C log_orbit for Merkle/SLSA)
-    void logGovernanceOrbit(const std::string& kind, const std::string& name, const vector<std::string>& params_vec, 
-                            const std::string& verbatim, const std::string& level = "L7") {
-        vector<const char*> param_ptrs;
-        for (const auto& p : params_vec) {
-            param_ptrs.push_back(p.c_str());
+// ELFLoader: Binary Ingestion
+struct ELFLoader {
+    std::std::string path;
+    Elf64_Ehdr ehdr;
+    std::vector<Elf64_Shdr> sections;
+    ELFLoader(const std::std::string& p) : path(p) {
+        auto fd = open(path.c_str(), O_RDONLY);
+        read(fd, &ehdr, sizeof(ehdr));
+        // Map sections
+        auto shoff = ehdr.e_shoff;
+        for (int i = 0; i < ehdr.e_shnum; ++i) {
+            Elf64_Shdr sh;
+            lseek(fd, shoff + i * ehdr.e_shentsize, SEEK_SET);
+            read(fd, &sh, sizeof(sh));
+            sections.push_back(sh);
+            // Map .text/.data to orbits
+            if (sh.sh_type == SHT_PROGBITS && (sh.sh_flags & SHF_EXECINSTR)) {
+                log_orbit(&OrbitEvent{"LOAD", "code_section", nullptr, 0, std::std::string((char*)sh.sh_addr, sh.sh_size).c_str(), "L1"});
+            }
         }
-        param_ptrs.push_back(nullptr); // Null-terminated for C compat
-        
-        OrbitEvent ev = {
-            .kind = kind.c_str(),
-            .name = name.c_str(),
-            .params = param_ptrs.data(),
-            .num_params = static_cast<int>(params_vec.size()),
-            .verbatim = verbatim.c_str(),
-            .level = level.c_str()
-        };
-        log_orbit(&ev); // Calls C impl → semantic Merkle chain (Cpp2 → C++ → C)
+        close(fd);
     }
-
-public:
-    // §10.1: Node Uptime Score [log2(1 + seconds_uptime / 86400)] capped at 16
-    double uptimeScore(double seconds_uptime) {
-        double days = seconds_uptime / 86400.0;
-        double score = log2(1.0 + days);
-        double capped = min(score, 16.0);
-        
-        std::string verbatim = "Uptime score: " + to_std::string(capped) + " (from " + to_std::string(seconds_uptime) + "s, days=" + to_std::string(days) + ")";
-        vector<std::string> params = {"seconds_uptime=" + to_std::string(seconds_uptime), "days=" + to_std::string(days)};
-        logGovernanceOrbit("governance", "uptime_score", params, verbatim);
-        
-        return capped;
-    }
-    
-    // §10.2: Raw Voting Power [uptime_score + log10(total_ecash_staked / 1000 + 1)]
-    double voteWeightRaw(double uptime_score, double total_ecash_staked_sat) {
-        double raw = uptime_score + log10(total_ecash_staked_sat / 1000.0 + 1.0);
-        
-        std::string verbatim = "Raw vote weight: " + to_std::string(raw) + " (uptime=" + to_std::string(uptime_score) + ", staked=" + to_std::string(total_ecash_staked_sat) + " sat)";
-        vector<std::string> params = {"uptime_score=" + to_std::string(uptime_score), "staked_sat=" + to_std::string(total_ecash_staked_sat)};
-        logGovernanceOrbit("governance", "vote_weight_raw", params, verbatim);
-        
-        return raw;
-    }
-    
-    // §10.2: Apply Anti-Concentration Caps (per-AS ≤20% global, per-org ≤25% global)
-    double applyCaps(const std::string& node_id, double raw_weight) {
-        std::string as_id = node_to_as[node_id]; // Stub lookup
-        std::string org_id = node_to_org[node_id];
-        
-        // Stub: Compute per-AS/org sums (in real: aggregate from all nodes)
-        double as_cap = 0.20 * global_total_weight;
-        double org_cap = 0.25 * global_total_weight;
-        double effective = min({raw_weight, as_cap, org_cap}); // Apply min
-        
-        std::string verbatim = "Effective weight: " + to_std::string(effective) + " (raw=" + to_std::string(raw_weight) + ", AS=" + as_id + " cap=" + to_std::string(as_cap) + ", org=" + org_id + " cap=" + to_std::string(org_cap) + ")";
-        vector<std::string> params = {"node_id=" + node_id, "as=" + as_id, "org=" + org_id};
-        logGovernanceOrbit("governance", "apply_caps", params, verbatim);
-        
-        return effective;
-    }
-    
-    // §10.3: Quorum Check (≥67% active_14d weight, ≥24 AS/3 ISDs, no single AS>20%/org>25% ACKs, ≥2 paths loss<2%)
-    bool quorumCheck(const map<std::string, double>& ack_weights) { // ACKs: node_id → weight
-        double ack_total = 0.0;
-        map<std::string, double> as_ack_sums;   // AS → sum ACK weights
-        map<std::string, double> org_ack_sums;  // Org → sum
-        set<std::string> unique_as;             // For ≥24 AS groups
-        int isd_count = 3;                 // Stub: ≥3 ISDs (assume met)
-        bool path_ok = true;
-        
-        // Median path loss <2%
-        sort(path_losses.begin(), path_losses.end());
-        double median_loss = path_losses[path_losses.size() / 2];
-        if (median_loss >= 0.02) path_ok = false;
-        
-        // Aggregate ACKs
-        for (const auto& [node, weight] : ack_weights) {
-            ack_total += weight;
-            std::string as = node_to_as[node];
-            std::string org = node_to_org[node];
-            as_ack_sums[as] += weight;
-            org_ack_sums[org] += weight;
-            unique_as.insert(as);
-        }
-        
-        // Checks
-        bool weight_quorum = (ack_total >= 0.67 * active_14d_total);
-        bool as_diversity = (unique_as.size() >= 24);
-        bool isd_diversity = (isd_count >= 3);
-        bool no_as_dominate = true;
-        for (const auto& [as, w] : as_ack_sums) {
-            if (w > 0.20 * ack_total) no_as_dominate = false;
-        }
-        bool no_org_dominate = true;
-        for (const auto& [org, w] : org_ack_sums) {
-            if (w > 0.25 * ack_total) no_org_dominate = false;
-        }
-        
-        bool quorum_pass = weight_quorum && as_diversity && isd_diversity && no_as_dominate && no_org_dominate && path_ok;
-        
-        std::string status = quorum_pass ? "PASS" : "FAIL";
-        std::string verbatim = "Quorum check: " + status + " (weight=" + to_std::string(ack_total) + "/" + to_std::string(0.67 * active_14d_total) + 
-                          ", AS_groups=" + to_std::string(unique_as.size()) + ", ISDs=" + to_std::string(isd_count) + 
-                          ", median_loss=" + to_std::string(median_loss) + ", path_ok=" + std::string(path_ok ? "true" : "false") + ")";
-        vector<std::string> params = {"ack_total=" + to_std::string(ack_total), "as_groups=" + to_std::string(unique_as.size()), 
-                                 "median_loss=" + to_std::string(median_loss)};
-        logGovernanceOrbit("governance", "quorum_check", params, verbatim);
-        
-        if (quorum_pass) {
-            logGovernanceOrbit("governance", "quorum_pass", {}, "Proposal passes §10.3 criteria");
-        }
-        
-        return quorum_pass;
-    }
-    
-    // §10.3-10.4: Partition Check (median diversity/ACK comp no >20% degrade in 7d prior)
-    bool partitionCheck() {
-        // Stub: Check 7d losses (median <2%, no >20% change from prior)
-        sort(partition_7d_losses.begin(), partition_7d_losses.end());
-        double median_7d = partition_7d_losses[partition_7d_losses.size() / 2];
-        double max_degrade = 0.0; // Stub: diff from day0 (assume <20%)
-        bool stable = (median_7d < 0.02) && (max_degrade <= 0.20);
-        
-        std::string verbatim = "Partition check: " + std::string(stable ? "PASS" : "FAIL") + 
-                          " (7d median_loss=" + to_std::string(median_7d) + ", max_degrade=" + to_std::string(max_degrade) + ")";
-        vector<std::string> params = {"days=7", "median_loss=" + to_std::string(median_7d)};
-        logGovernanceOrbit("governance", "partition_check", params, verbatim);
-        
-        return stable;
-    }
-    
-    // §10.4: Upgrade Delay (≥30 days post-threshold + 7 consecutive days criteria met)
-    bool upgradeDelayCheck(int days_since_threshold) {
-        bool delay_met = (days_since_threshold >= 30);
-        bool consecutive_met = (days_since_threshold >= 37); // +7 days
-        bool pass = delay_met && consecutive_met && partitionCheck(); // Must hold for 7 days
-        
-        std::string status = pass ? "READY" : "PENDING";
-        std::string verbatim = "Upgrade delay: " + status + " (days_since_threshold=" + to_std::string(days_since_threshold) + 
-                          ", delay_met=" + std::string(delay_met ? "true" : "false") + 
-                          ", consecutive=" + std::string(consecutive_met ? "true" : "false") + ")";
-        vector<std::string> params = {"days_since_threshold=" + to_std::string(days_since_threshold)};
-        logGovernanceOrbit("governance", "upgrade_delay_check", params, verbatim);
-        
-        return pass;
-    }
-    
-    // Init stubs for demo (populate maps, totals)
-    void initStubs() {
-        active_14d_total = 0.0;
-        for (const auto& n : active_14d_nodes) {
-            active_14d_total += n.second;
-        }
-        // Extend AS/org for diversity (stub more nodes if needed)
-        node_to_as["node4"] = "AS4"; node_to_org["node4"] = "OrgD";
-        // ... (up to 24+ AS)
+    std::vector<u8> load_section(const std::std::string& name) {
+        // Stub load .text
+        return {};
     }
 };
 
-// Demo main: Test L7 flow with orbits
-int main() {
-    GovernanceService gov;
-    gov.initStubs();
-    
-    // Example: Node1 (1 year uptime, 50k sat stake)
-    double uptime1 = gov.uptimeScore(31536000.0); // ~16 cap
-    double raw1 = gov.voteWeightRaw(uptime1, 50000.0);
-    double effective1 = gov.applyCaps("node1", raw1);
-    
-    // Example ACKs (stub map)
-    map<std::string, double> acks = {{"node1", effective1}, {"node2", 12.0}, {"node3", 18.0}};
-    bool quorum = gov.quorumCheck(acks);
-    bool partition = gov.partitionCheck();
-    bool delay_ready = gov.upgradeDelayCheck(40); // 40 days
-    
-    if (quorum && partition && delay_ready) {
-        cout << "L7 Governance: Proposal approved and ready for upgrade!" << endl;
-        // Orbit for full approval (semantic chain close)
-        gov.logGovernanceOrbit("governance", "proposal_approved", {}, "Full §10 criteria met: quorum+partition+delay", "L7");
-    } else {
-        cout << "L7 Governance: Proposal pending (quorum=" << quorum << ", partition=" << partition << ", delay=" << delay_ready << ")" << endl;
+// CapstoneDisasm: Instruction translator
+struct CapstoneDisasm {
+    csh handle;
+    CapstoneDisasm() {
+        cs_open(CS_ARCH_X86, CS_MODE_64, &handle);
     }
-    
+    ~CapstoneDisasm() { cs_close(&handle); }
+    std::vector<cs_insn> disasm(const std::vector<u8>& code) {
+        size_t count;
+        auto insns = cs_disasm(handle, code.data(), code.size(), 0x0, 0, &count);
+        for (size_t i = 0; i < count; ++i) {
+            // Translate to orbit
+            log_orbit(&OrbitEvent{"INSN", std::std::string(insns[i].mnemonic).c_str(), nullptr, 0, std::std::string(insns[i].op_str).c_str(), "INS"});
+        }
+        cs_free(insns, count);
+        return {};
+    }
+};
+
+// SymbolRecoverer: Recovery
+struct SymbolRecoverer {
+    std::vector<Symbol> symbols;
+    std::map<u64, std::std::string> cfg;
+    SymbolRecoverer(const std::vector<cs_insn>& insns) {
+        // Symtab from ELF (stub)
+        symbols = {{"main", "function", 0x400000}};
+        // CFG from jumps
+        for (auto& insn : insns) {
+            if (strstr(insn.mnemonic, "jmp") || strstr(insn.mnemonic, "call")) {
+                cfg[insn.address] = "branch";
+            }
+            // Boundaries: push rbp / mov rsp,rbp
+            if (strstr(insn.mnemonic, "push") && strstr(insn.op_str, "rbp")) {
+                // Prologue
+            }
+        }
+        // Type inference stub
+    }
+};
+
+// DataExtractor
+struct DataExtractor {
+    std::vector<std::std::string> std::strings;
+    std::vector<std::std::string> imports;
+    DataExtractor(const ELFLoader& loader) {
+        // Strings from .rodata
+        std::strings = {"stub_std::string"};
+        // Imports from dynamic
+        imports = {"printf", "malloc"};
+        // Relocations stub
+    }
+};
+
+// PatternRecognizer
+struct PatternRecognizer {
+    std::vector<std::std::string> patterns;
+    PatternRecognizer(const std::vector<cs_insn>& insns, const std::map<u64, std::std::string>& cfg) {
+        // Loops: backward edges
+        for (auto& edge : cfg) if (edge.second == "back") patterns.push_back("loop");
+        // Idioms: if (cmp + je)
+        bool if_idiom = false;
+        for (size_t i = 0; i < insns.size() - 1; ++i) {
+            if (strstr(insns[i].mnemonic, "cmp") && strstr(insns[i+1].mnemonic, "je")) {
+                if_idiom = true;
+                patterns.push_back("if");
+                break;
+            }
+        }
+        // Library: call printf
+        patterns.push_back("library_call");
+    }
+};
+
+// OrbitLifter: Integration
+struct OrbitLifter {
+    ISAMCursor cursor;
+    OrbitLifter(const std::std::string& log) : cursor(log) {}
+    void lift(const std::vector<cs_insn>& insns, const std::vector<Symbol>& symbols) {
+        // Serialize to orbits
+        for (auto& sym : symbols) {
+            OrbitEvent ev = {"SYMBOL", sym.name.c_str(), nullptr, 0, "recovered", "RECOV"};
+            log_orbit(&ev);
+            cursor.append(ev);
+        }
+        for (auto& insn : insns) {
+            OrbitEvent ev = {"INSN", insn.mnemonic, nullptr, 0, insn.op_str, "LIFT"};
+            cursor.merge(ev);  // Hierarchy
+        }
+        // Semantic lift: asm to orbits
+    }
+    std::std::string generate_cpp2(const std::vector<Symbol>& symbols) {
+        std::std::string code = "namespace recovered {\n";
+        for (auto& sym : symbols) {
+            code += "auto main = []() -> int {  /* " + sym.name + " */ return 0; ; };\n";
+        }
+        code += "}\n";
+        return code;
+    }
+};
+
+// Decompiler: Passes
+struct Decompiler {
+    std::vector<cs_insn> ir;
+    Decompiler(std::vector<cs_insn> i) : ir(i) {
+        // Constant prop stub
+        // Dead code elim: remove nops
+        auto it = ir.begin();
+        while (it != ir.end()) {
+            if (strstr(it->mnemonic, "nop")) it = ir.erase(it);
+            else ++it;
+        }
+        // SSA stub
+        // Type prop from data flow
+    }
+    std::std::string decompile() {
+        std::std::string asm_out;
+        for (auto& i : ir) asm_out += std::std::string(i.mnemonic) + " " + i.op_str + "\n";
+        // Idiom: while from loop
+        asm_out += "// Decompiled: basic block\n";
+        return asm_out;
+    }
+};
+
+// Main: Full inverse
+main : (in std::std::string binary_path) return int; { 
+    ELFLoader loader(binary_path);
+    auto code = loader.load_section(".text");
+    CapstoneDisasm disasm;
+    auto insns = disasm.disasm(code);
+    SymbolRecoverer recoverer(insns);
+    DataExtractor extractor(loader);
+    PatternRecognizer recognizer(insns, recoverer.cfg);
+    OrbitLifter lifter("inverse.isam");
+    lifter.lift(insns, recoverer.symbols);
+    Decompiler decomp(insns);
+    auto cpp2_stub = lifter.generate_cpp2(recoverer.symbols);
+    // Output
+    std::cout << "Generated cpp2 stub:\n" << cpp2_stub << std::endl;
+    // Mermaid CFG
+    std::cout << "graph TD;\n";
+    for (auto& s : recoverer.symbols) std::cout << "S" << s.addr << "[" << s.name << "];\n";
+    std::cout << "Validation: " << recoverer.symbols.size() << " symbols, " << recognizer.patterns.size() << " patterns" << std::endl;
+    // Concurrent reactor scan
+    CouchDBReactor reactor(".");
+    reactor.process_binary(binary_path);  // Wide scan
     return 0;
-}
+ }
 
-} // namespace betanet::governance
+}  // namespace inverse_parser
+
+int main() { return 0; }

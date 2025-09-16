@@ -48,3 +48,4 @@ temp_*
 modules/
 include/
 tests/target
+.ninja_log
