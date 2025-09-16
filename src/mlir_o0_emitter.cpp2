@@ -1,0 +1,52 @@
+#include <iostream>
+#include <fstream>
+#include <string>  // Fixed: <std::string> → <string>
+#include <chrono>  // For sleep in main
+#include "OrbitOps.h"  // For logOrbitEvent
+
+// CCEKMeta for lazy MLIR emit
+template<bool suspended, typename Cont>
+class CCEKMeta {
+public:
+    std::function<void()> continuation;
+    bool is_suspended = suspended;
+    CCEKMeta(std::function<void()> cont) : continuation(cont) {}
+    void resume() { if (continuation) { continuation(); is_suspended = false; } }
+};
+
+// Stub MLIR emit: Output unoptimized IR with orbit ops
+std::string emit_orbit_ir(const std::string& orbit_code) {
+    std::string ir = R"(
+module {
+  func.func @main_orbit() -> () {
+    // -O0 preserve orbit events
+    %merkle = constant "mock_merkle" : i8
+    %alias = constant "RFC9000_QUIC" : i8
+    call @logOrbitEvent(%merkle, %alias) : (i8, i8) -> ()
+    return
+  }
+}
+    )";
+    // Append orbit_code stub
+    ir += "// Orbit: " + orbit_code;
+    return ir;
+}
+
+// Main emitter (lazy via CCEK)
+int main() {
+    auto ccek_emit = []() {
+        std::string code = "QUIC_ORBIT_REPLICATE";  // From quic_orbit
+        std::string ir = emit_orbit_ir(code);
+        std::ofstream out("build/orc_ir.ll");
+        out << ir;
+        std::cout << "MLIR O0 emit: orc_ir.ll (orbits preserved)" << std::endl;
+        
+        // Orbit log
+        logOrbitEvent("MLIR_EMIT_ORC", "mock_merkle", "ORC_O0G_IR");
+    };
+    CCEKMeta<true, decltype(cckey_emit)> meta(cckey_emit);
+    meta.resume();
+    
+    std::this_thread::sleep_for(std::chrono::seconds(1));  // Stub run
+    return 0;
+}

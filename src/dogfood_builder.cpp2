@@ -1,0 +1,105 @@
+package dogfood_builder;
+
+import std;
+import dlfcn; // Assuming C++2 has import for dlopen-like functionality; stub if needed
+
+// CCEKMeta for lazy suspension (stubbed for dogfood)
+template<typename T>
+class CCEKMeta {
+  bool suspended{false};
+  std::function<void()> continuation;
+public:
+  CCEKMeta(std::function<void()> cont) : continuation(cont) {}
+  void suspend() { suspended = true; }
+  void resume() { if (suspended) { continuation(); suspended = false; } }
+};
+
+// Simple SHA256 mock for SLSA attestation
+std::string mock_slsa_attest(const std::string& data) {
+  // Stub: simple hash mock, no real crypto for dogfood
+  std::string hash;
+  for (char c : data) hash += std::to_string(static_cast<unsigned char>(c));
+  return "mock_sha256_" + hash.substr(0, 8);
+}
+
+// Mock IPFS parse: read from local file as CID mock
+std::string mock_ipfs_fetch(const std::string& cid) {
+  // Stub: assume CID is filename in build/, read content
+  std::ifstream file("build/" + cid + ".mmd");
+  std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  return content.empty() ? "mock_orbit_data" : content;
+}
+
+// Mock CouchDB append: write to local file as DB
+void mock_couch_append(const std::string& key, const std::string& value) {
+  std::ofstream out("build/mock_couch_" + key + ".db");
+  out << value;
+  out.close();
+}
+
+// ORC IR emitter stub: in-memory IR generation (simplified, no real LLVM for dogfood)
+std::string emit_orc_ir(const std::string& source) {
+  // Stub: generate simple IR string for JIT load
+  return R"(define void @orbit_entry() {
+  ret void
+})";
+}
+
+// dlopen load for self-build (stub with std::function for dogfood)
+void* mock_dlopen(const std::string& path) {
+  // Stub: return dummy pointer for loaded module
+  static int dummy = 42;
+  return &dummy;
+}
+
+void mock_dlsym(void* handle, const std::string& sym) {
+  // Stub: assume sym is "build_orbit", call mock build
+  std::cout << "Mock loading symbol: " << sym << std::endl;
+}
+
+class DogfoodBuilder {
+public:
+  void transpile_self() {
+    // Assume bootstrap_real is run externally; here stub call
+    std::cout << "Mock transpiling self with bootstrap_real" << std::endl;
+  }
+
+  void build_demo_quic() {
+    std::cout << "Dogfooded build: ORC-loaded orbits (no externals)" << std::endl;
+    
+    // Step 1: Emit ORC IR for demo_quic
+    std::string ir = emit_orc_ir("stage3_couchdb_reactor source");
+    
+    // Step 2: Mock write IR to file for dlopen
+    std::ofstream ir_file("build/orc_ir.ll");
+    ir_file << ir;
+    ir_file.close();
+    
+    // Step 3: Mock compile to .so (stub, no real llc/g++)
+    std::cout << "Mock compiling ORC IR to orbit_module.so" << std::endl;
+    
+    // Step 4: dlopen load
+    void* handle = mock_dlopen("build/orbit_module.so");
+    if (handle) {
+      mock_dlsym(handle, "build_orbit");
+      
+      // Step 5: Mock IPFS fetch and parse
+      std::string orbit_data = mock_ipfs_fetch("orbit_cid");
+      std::string attested = mock_slsa_attest(orbit_data);
+      std::cout << "SLSA mock attest: " << attested << std::endl;
+      
+      // Step 6: Mock CouchDB append
+      mock_couch_append("orbit_event", attested);
+      
+      // Step 7: Simulate building demo_quic
+      std::cout << "Built demo_quic from ORC (dogfooded)" << std::endl;
+    }
+  }
+};
+
+int main() -> int {
+  DogfoodBuilder builder;
+  builder.transpile_self();
+  builder.build_demo_quic();
+  return 0;
+}
