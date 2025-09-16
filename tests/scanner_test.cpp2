@@ -1,0 +1,65 @@
+// scanner_test.cpp2 - Test wide swift orbit scanner combinators
+// Verify lexer-free event extraction for Cpp2/C++ (open_orbit, stmts, close), no ISAM
+
+#include "../../src/main/cpp/orbit_scanner.cpp2"
+#include "../../src/main/cpp/trikeshed/trikeshed.h2"
+#include <cassert>
+#include <string>
+#include <sstream>
+#include <iostream>
+
+fn testOrbitCombinators() -> bool {
+    // Sample Cpp2 input with orbits, stmts
+    std::string input = R"(
+main : () -> i32 = {
+    open_orbit(ORBIT_FUNCTION);
+    print("Hello, orbits!");
+    if (true) {
+        open_orbit(ORBIT_IF);
+        for (int i = 0; i < 3; ++i) {
+            print("Loop " + std::to_string(i));
+        }
+        close_orbit();
+    }
+    close_orbit();
+    return 42;
+}
+)";
+    
+    // Parse with MainOrbitParser (combinators)
+    MainOrbitParser parser{ .stream = input };
+    optional<OrbitEvent> evOpt = parser.parseMainOrbit(false);  // No ISAM
+    
+    assert(evOpt);  // Main orbit parsed
+    Vect0r<OrbitEvent> events = parser.events;
+    assert(events.first >= 6);  // open_orbit, print, open_if, open_for, close_for, close_if, close_orbit (approx)
+    
+    // Verify events
+    bool openPassed = false, printPassed = false, ifPassed = false, closePassed = false;
+    int openCount = 0, closeCount = 0;
+    for (OrbitEvent ev : events) {
+        if (ev.kind == "open_orbit") {
+            openCount++;
+            if (ev.name == "main") openPassed = true;
+            if (ev.name == "if") ifPassed = true;
+        } else if (ev.kind == "close_orbit") {
+            closeCount++;
+        } else if (ev.kind == "stmt_print") {
+            printPassed = true;
+            assert(ev.params.first >= 1);  // "Hello, orbits!" or "Loop ..."
+        }
+    }
+    assert(openCount == closeCount);  // Balanced orbits
+    
+    std::cout << "Scanner test: " << events.first << " events parsed (open: " << openCount << ", print: " << (printPassed ? "yes" : "no") << ", balanced: yes)" << std::endl;
+    return openPassed && printPassed && ifPassed && openCount == closeCount;
+}
+
+main : () -> i32 = {
+    if !testOrbitCombinators() {
+        std::cerr << "Scanner test FAILED" << std::endl;
+        return 1;
+    }
+    std::cout << "Scanner test PASSED" << std::endl;
+    return 0;
+}

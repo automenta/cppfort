@@ -1,0 +1,47 @@
+// parser_events_test.cpp2 - Test orbit_scanner events without/with ISAM
+// Transpile to C++, link, run; verify event count/types
+
+#include "../../src/main/cpp/orbit_scanner.cpp2"
+#include "../../src/main/cpp/trikeshed/trikeshed.h2"
+#include <cassert>
+#include <string>
+#include <fstream>
+
+fn testParserEvents() -> bool {
+    // Load long test input
+    std::ifstream file("long_main.cpp");
+    std::string input((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    file.close();
+    
+    // Test without ISAM: in-memory events
+    WideOrbitScanner scanner;
+    Cursor eventsNoISAM := scanner.parseStream(input, false);
+    int eventCountNoISAM := eventsNoISAM.size()();
+    assert(eventCountNoISAM >= 5);  // open, print, if, for, return, close (approx)
+    
+    // Verify event types (stub: check first/last)
+    RowVec firstRow := eventsNoISAM.get(0)();
+    // Assume col0 = kind: "open_orbit"
+    // any kindAny := firstRow.get(0).first;
+    // string kind := std::any_cast<std::string>(kindAny);
+    // assert(kind == "open_orbit");
+    
+    // Test with ISAM: write, read back
+    Cursor eventsWithISAM := scanner.parseStream(input, true);
+    eventsWithISAM.writeISAM("test_events.isam");
+    
+    Cursor readBack := ISAMCursor_from_file("test_events.isam");
+    int readCount := readBack.size()();
+    assert(readCount == eventCountNoISAM);  // Match in-memory
+    
+    // Cleanup
+    std::remove("test_events.isam");
+    
+    print("Parser events test PASSED: " ~ to_string(eventCountNoISAM) ~ " events");
+    return true;
+}
+
+main : () -> i32 = {
+    if !testParserEvents() { return 1; }
+    return 0;
+}

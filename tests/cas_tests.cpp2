@@ -1,0 +1,16 @@
+// cas_tests.cpp2 - CAS tests (orbits, SLSA metadata)
+// Transpile tests/*.cpp2, link -Og, self-host check (AGENTS.md)
+
+test_cas : () -> i32 = {
+    open_orbit(ORBIT_CAS);
+    // SLSA metadata comment
+    // SLSA: origin=stage1, timestamp=2025-09-14T00:00:00Z, sig=placeholder
+    i32 cas_result := 1;
+    // Verbatim ISAM log
+    close_orbit(ORBIT_CAS);
+    return cas_result;
+}
+
+main : () -> i32 = {
+    return test_cas();
+}

@@ -469,6 +469,18 @@ MerkleTree : type = {
             databases[dbName][docId] = doc
             string response = R"({"ok":true,"id":")" + docId + R"(","rev":")" + rev + R"("})"
             std::cout << "PUT document: " << dbName << "/" << docId << "\n"
+            // Emit daemon log as orbit event
+            vector<string> params = {dbName, docId, rev, merkleTree.getRootHash()}
+            OrbitEvent docEvent = {
+                kind: "daemon_log",
+                name: "document_persist",
+                params: params,
+                verbatim: "Persist " + dbName + "/" + docId + " (rev: " + rev + ")"
+            }
+            logOrbitEvent(docEvent)
+            // Trigger loop closure: re-scan orbits
+            OrbitScannerClient scanner("http://localhost:5984")
+            scanner.scanOrbits()
             return OpenAPIResponse{201, "application/json", response}
         }
 
@@ -532,6 +544,15 @@ MerkleTree : type = {
             }
             json += "]}"
             std::cout << "Query view: " << dbName << "/_design/" << designDocId << "/_view/" << viewName << " (" << results.size() << " results)\n"
+            // Emit daemon log as orbit event
+            vector<string> params = {dbName, designDocId, viewName, std::to_string(results.size())}
+            OrbitEvent viewEvent = {
+                kind: "daemon_log",
+                name: "view_query",
+                params: params,
+                verbatim: "Query " + dbName + "/_design/" + designDocId + "/_view/" + viewName + " (" + std::to_string(results.size()) + " rows)"
+            }
+            logOrbitEvent(viewEvent)
             return OpenAPIResponse{200, "application/json", json}
         }
 
@@ -539,8 +560,46 @@ MerkleTree : type = {
         replicate : (in source: string, in target: string, in options: map<string, string> = {}) -> OpenAPIResponse = {
             ReplicationId repId = "rep_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count())
             replications[repId] = {"started"}
-            string json = R"({"ok":true,"session_id":")" + repId + R"(","source":")" + source + R"(","target":")" + target + R"("})"
-            std::cout << "Started replication: " << source << " -> " << target << "\n"
+
+            // Simulate conflict detection and resolution
+            bool hasConflicts = false
+            vector<string> conflicts
+            for (const auto& [docId, clock] : vectorClocks) {
+                // Mock conflict detection
+                if (clock.getClock("remote") > clock.getClock("local")) {
+                    hasConflicts = true
+                    conflicts.push_back(docId)
+                    // Resolve by merging clocks
+                    VectorClock remoteClock
+                    remoteClock.increment("remote")
+                    clock.merge(remoteClock)
+                }
+            }
+
+            string json = R"({"ok":true,"session_id":")" + repId + R"(","source":")" + source + R"(","target":")" + target + R"(")"
+            if (hasConflicts) {
+                json += R"(,"conflicts_resolved":)" + std::to_string(conflicts.size())
+            }
+            json += "}"
+
+            std::cout << "Replication: " << source << " -> " << target
+            if (hasConflicts) {
+                std::cout << " (resolved " << conflicts.size() << " conflicts)"
+            }
+            std::cout << "\n"
+
+            // Emit daemon log as orbit event
+            vector<string> params = {repId, source, target, hasConflicts ? "true" : "false"}
+            OrbitEvent repEvent = {
+                kind: "daemon_log",
+                name: "replication_start",
+                params: params,
+                verbatim: "Replicate " + source + " -> " + target + " (id: " + repId + ")"
+            }
+            logOrbitEvent(repEvent)
+            // Trigger loop closure: re-scan orbits
+            OrbitScannerClient scanner("http://localhost:5984")
+            scanner.scanOrbits()
             return OpenAPIResponse{200, "application/json", json}
         }
 
@@ -766,6 +825,159 @@ MockCouchDB : type = {
             return true
         }
 
+        // Central glue for sending bytes via all-orbit, deducing protocol, and schema speculation
+        sendOrbitBytes : (in protocol: string, in bytes: string, in schemaSpec: optional<string> = nullopt) -> string = {
+            // Deduce protocol from bytes if not specified
+            string deducedProtocol = protocol
+            if (protocol == "auto") {
+                if (bytes.substr(0, 3) == "GET" || bytes.substr(0, 4) == "POST") {
+                    deducedProtocol = "HTTP"
+                } else if (bytes.find("STREAM ID=") != string::npos) {
+                    deducedProtocol = "QUIC"
+                } else if (bytes.find("Qm") != string::npos) {
+                    deducedProtocol = "IPFS"
+                } else if (bytes[0] == char(0) && bytes.size() >= 4) {  // SSH binary packet prefix
+                    deducedProtocol = "SSH"
+                } else {
+                    deducedProtocol = "UNKNOWN"
+                }
+            }
+
+            // Wrap bytes in orbit event for all-orbit deduction
+            string orbitKey = "orbit_bytes_" + std::to_string(std::hash<string>{}(bytes + deducedProtocol))
+            vector<string> params = {deducedProtocol, std::to_string(bytes.size()), orbitKey}
+            OrbitEvent byteOrbit = {
+                kind: "all_orbit",
+                name: "protocol_bytes_send",
+                params: params,
+                verbatim: deducedProtocol + " bytes: " + bytes.substr(0, 50) + "... (key: " + orbitKey + ")"
+            }
+            logOrbitEvent(byteOrbit)
+
+            // Send bytes via appropriate handler (glue to protocols)
+            string sentAtt = ""
+            if (deducedProtocol == "HTTP") {
+                // Use HTTPHandler
+                string mockPath = "/orbit_endpoint"
+                auto resp = httpHandler->sendRequest("POST", mockPath, bytes)
+                sentAtt = httpHandler->attestRequest("POST", mockPath)
+            } else if (deducedProtocol == "QUIC") {
+                quicHandler->sendData(bytes)
+                sentAtt = quicHandler->attestConnection()
+            } else if (deducedProtocol == "IPFS") {
+                string cid = ipfsHandler->pinContent(bytes)
+                sentAtt = ipfsHandler->attestPin(cid)
+            } else if (deducedProtocol == "SSH") {
+                sshHandler->forwardData(bytes)
+                sentAtt = sshHandler->attestTunnel()
+            }
+
+            // Schema speculation: If schema provided, validate and 'win' if deterministic match
+            bool schemaWins = false
+            string speculationEvent = ""
+            if (schemaSpec) {
+                // Mock schema validation (e.g., check if bytes match OpenAPI JSON schema pattern)
+                bool valid = bytes.find(R"({"type":")") != string::npos && bytes.find(R"(,"properties":)") != string::npos  // Simple JSON schema check
+                if (valid) {
+                    schemaWins = true
+                    speculationEvent = "openapi_schema_win"
+                } else {
+                    speculationEvent = "schema_speculation_fail"
+                }
+
+                // Emit speculation orbit
+                vector<string> specParams = {*schemaSpec, speculationEvent, sentAtt}
+                OrbitEvent specOrbit = {
+                    kind: "schema_speculation",
+                    name: speculationEvent,
+                    params: specParams,
+                    verbatim: "Schema " + *schemaSpec + " vs bytes: " + (schemaWins ? "WIN (deterministic)" : "FAIL")
+                }
+                logOrbitEvent(specOrbit)
+            }
+
+            // Bridge to channels as overlays: Emit to ReactiveChannel for listener coexistence
+            ChannelizedOp byteOp = {type: "orbit_bytes", data: deducedProtocol, payload: bytes}
+            couch_ch->handler(byteOp)  // Overlay on reactive channel
+
+            std::cout << "All-orbit bytes sent: " << deducedProtocol << " (" << bytes.size() << " bytes), schema wins: " << schemaWins << ", att: " << sentAtt << "\n"
+            return orbitKey + ":" + sentAtt  // Return for chaining
+        }
+
+        // Add to CouchDBReactor public methods: Map OpenAPI JSON schema orbits following YAML as "threesome"
+        mapOpenAPISchemaOrbits : (in yamlConfig: string, in openapiPath: string = "/openapi/schema") -> string = {
+            // Step 1: YAML Orbit (parse config, e.g., servers/paths)
+            string yamlHash = std::to_string(std::hash<string>{}(yamlConfig))
+            vector<string> yamlParams = {"yaml_parse", yamlHash, "openapi_config"}
+            OrbitEvent yamlOrbit = {
+                kind: "threesome_orbit",
+                name: "yaml_orbit",
+                params: yamlParams,
+                verbatim: "YAML config: " + yamlConfig.substr(0, 50) + "... (hash: " + yamlHash + ")"
+            }
+            logOrbitEvent(yamlOrbit)
+
+            // Step 2: OpenAPI Orbit (load/validate from YAML, extract paths)
+            string mockOpenAPI = R"({"openapi":"3.0.0","info":{"title":"CouchDB API"},"paths":{},"components":{"schemas":{}}})"  // Mock from YAML
+            if (yamlConfig.find("servers:") != string::npos) {  // Simple YAML check
+                mockOpenAPI += R"(,"servers":[{"url":"http://localhost:5984"}]}"
+            }
+            string openapiHash = std::to_string(std::hash<string>{}(mockOpenAPI))
+            vector<string> openapiParams = {"openapi_load", openapiHash, yamlHash}  // Chain from YAML
+            OrbitEvent openapiOrbit = {
+                kind: "threesome_orbit",
+                name: "openapi_orbit",
+                params: openapiParams,
+                verbatim: "OpenAPI from YAML: " + mockOpenAPI.substr(0, 50) + "... (chained: " + yamlHash + ")"
+            }
+            logOrbitEvent(openapiOrbit)
+
+            // Step 3: JSON Schema Orbit (extract/validate schemas from OpenAPI)
+            string mockSchema = R"({"type":"object","properties":{"id":{"type":"string"},"data":{"type":"string"}}})"  // From components/schemas
+            bool schemaValid = mockSchema.find(R"("type":")") != string::npos && mockSchema.find(R"("properties":)") != string::npos
+            string schemaHash = std::to_string(std::hash<string>{}(mockSchema))
+            vector<string> schemaParams = {"json_schema_extract", schemaHash, openapiHash}  // Chain from OpenAPI
+            string schemaName = schemaValid ? "json_schema_orbit_win" : "json_schema_orbit_fail"
+            OrbitEvent schemaOrbit = {
+                kind: "threesome_orbit",
+                name: schemaName,
+                params: schemaParams,
+                verbatim: "JSON Schema: " + mockSchema + " (valid: " + (schemaValid ? "true (win)" : "false") + ", chained: " + openapiHash + ")"
+            }
+            logOrbitEvent(schemaOrbit)
+
+            // Threesome complete: Emit final chain event if schema wins (deterministic)
+            string threesomeKey = yamlHash + ":" + openapiHash + ":" + schemaHash
+            if (schemaValid) {
+                vector<string> completeParams = {"threesome_complete", threesomeKey, "openapi_win"}
+                OrbitEvent completeOrbit = {
+                    kind: "threesome_orbit",
+                    name: "chain_complete",
+                    params: completeParams,
+                    verbatim: "Threesome orbits: YAML → OpenAPI → JSON Schema (win deterministic)"
+                }
+                logOrbitEvent(completeOrbit)
+
+                // Bridge to channels as overlays (listener coexistence)
+                ChannelizedOp schemaOp = {type: "openapi_schema", data: "threesome_win", payload: mockSchema}
+                couch_ch->handler(schemaOp)
+            }
+
+            // Store schema in CouchDB for persistence
+            string schemaId = "openapi_schema_" + schemaHash
+            auto storeResp = putDocument("schemas", schemaId, mockSchema)
+            std::cout << "Threesome orbits mapped: " << threesomeKey << " (schema valid: " << schemaValid << ", stored: " << storeResp.status << ")\n"
+            return threesomeKey  // For further chaining (e.g., to replication)
+        }
+
+        // Integrate in handleRequest for OpenAPI paths (e.g., POST /openapi/schema)
+        // In handleRequest, after initial logOrbitEvent:
+        // if (path.find("/openapi/") == 0) {
+        //     string yamlMock = body  // Assume body is YAML config
+        //     string chainKey = mapOpenAPISchemaOrbits(yamlMock, path)
+        //     // Use chainKey for next (e.g., replicate schema)
+        //     rawResponse = {200, "application/json", R"({"threesome_key":")" + chainKey + R"("})"}
+        // }
     private:
         initProtocols : () = {
             quicHandler = new QUICHandler("quic://backup-node:443")
@@ -1143,26 +1355,61 @@ CouchDBDaemon : type = {
             if (args.enableSSH) std::cout << "  - SSH secure replication\n"
             std::cout << "Admin party mode: " << (args.adminParty ? "enabled" : "disabled") << "\n"
 
+            // Define actual reactor ports per design
+            map<string, int> reactorPorts = {
+                {"HTTP", 5984},
+                {"QUIC", 5985},
+                {"IPFS", 4001},
+                {"SSH", 22}
+            }
+
             // Initialize protocols
             initProtocols()
 
-            // Start HTTP server
+            // Launch OpenAPI server facade with simplistic CouchDB actions
             if (args.enableHTTP) {
-                httpServer = new HTTPServer(args.port, args.bindAddress)
+                httpServer = new HTTPServer(reactorPorts["HTTP"], args.bindAddress)
                 if (!httpServer->start(&reactor)) {
-                    std::cout << "Failed to start HTTP server\n"
+                    std::cout << "Failed to start OpenAPI facade on port " << reactorPorts["HTTP"] << "\n"
                     return 1
                 }
+                std::cout << "OpenAPI server launched on " << args.bindAddress << ":" << reactorPorts["HTTP"] << " (CouchDB 1.7.2 facade)\n"
+            }
+            // Enable other protocols with ports
+            if (args.enableQUIC) {
+                quicHandler = new QUICHandler("quic://" + args.bindAddress + ":" + std::to_string(reactorPorts["QUIC"]))
+                quicHandler->connect()
+                std::cout << "QUIC reactor enabled on port " << reactorPorts["QUIC"] << "\n"
+            }
+            if (args.enableIPFS) {
+                ipfsHandler = new IPFSHandler()
+                std::cout << "IPFS reactor enabled on port " << reactorPorts["IPFS"] << "\n"
+            }
+            if (args.enableSSH) {
+                sshHandler = new SSHTunnelHandler(args.bindAddress, reactorPorts["SSH"])
+                sshHandler->establishTunnel()
+                std::cout << "SSH reactor enabled on port " << reactorPorts["SSH"] << "\n"
             }
 
             // Protocol attestations
             attestProtocols()
 
-            std::cout << "\nDaemon self-hosted; OpenAPI facade live; Protocols attested\n"
-            std::cout << "Ready to serve CouchDB 1.7.2 compatible API\n"
+            std::cout << "\nOpenAPI Facade Live: Simplistic CouchDB Actions Enabled\n"
+            std::cout << "- GET / : Server info\n"
+            std::cout << "- GET /_all_dbs : List databases\n"
+            std::cout << "- PUT /{db} : Create database\n"
+            std::cout << "- PUT /{db}/{doc} : Put document\n"
+            std::cout << "- GET /{db}/{doc} : Get document\n"
+            std::cout << "- POST /_replicate : Replicate\n"
+            std::cout << "- GET /{db}/_design/{ddoc}/_view/{view} : Query view\n"
+            std::cout << "Ports: HTTP=" << reactorPorts["HTTP"] << ", QUIC=" << reactorPorts["QUIC"] << "\n"
 
-            // Mock server loop (in real implementation, this would be the actual server loop)
+            // Mock server loop for simplistic actions demo
             mockServerLoop()
+
+            // Add to CouchDBDaemon::run: Mastery - call on startup, concurrent via mocks
+            processInbound("cpp_mmap", "src/main/cpp2/stage3_couchdb_reactor.cpp2");  // Async scan self for C++ protocol
+            processInbound("quic_udp", "5985");  // Start inbound QUIC UDP listener
 
             return 0
         }
@@ -1225,7 +1472,582 @@ CouchDBDaemon : type = {
             auto allDocs = reactor.handleRequest("GET", "/orbits/_all_docs")
             std::cout << "GET /orbits/_all_docs : " << allDocs.status << "\n"
 
-            std::cout << "\nDaemon ready for client connections...\n"
+            // Replication demo
+            auto replicateDemo = reactor.handleRequest("POST", "/_replicate", R"({"source":"orbits","target":"backup"})")
+            std::cout << "POST /_replicate : " << replicateDemo.status << "\n"
+
+            // View demo
+            auto viewDemo = reactor.handleRequest("GET", "/orbits/_design/test/_view/orbits")
+            std::cout << "GET /orbits/_design/test/_view/orbits : " << viewDemo.status << "\n"
+
+            // Simulate real server loop (mock 3 requests for simplistic actions)
+            for (int i = 0; i < 3; ++i) {
+                string mockReqType = (i % 2 == 0) ? "GET" : "PUT"
+                string mockPath = (i % 2 == 0) ? "/_all_dbs" : "/orbits/mock_doc"
+                string mockBody = (i % 2 == 0) ? "" : R"({"data":"mock"})"
+                auto resp = reactor.handleRequest(mockReqType, mockPath, mockBody)
+                std::cout << "Mock request " << i << " (" << mockReqType << " " << mockPath << "): " << resp.status << " - " << resp.body.substr(0, 50) << "...\n"
+            }
+
+            std::cout << "\nOpenAPI Facade Ready: Reactor ports defined, simplistic actions active.\n"
+        }
+
+        // Add to CouchDBReactor: Concurrent async mmap for C++ protocol (unrelated to QUIC)
+        asyncMmapReader : (in filePath: string) -> void = {
+            // Mock concurrent async mmap (real: mmap + liburing async I/O for C++ protocol scan)
+            std::cout << "Concurrent async mmap for C++ protocol: " << filePath << "\n";
+            string mmapBytes = "";  // Mock mmap content
+            if (filePath.find(".cpp2") != string::npos) {
+                mmapBytes = R"(// C++ protocol example
+open_orbit(cpp_async) {
+    std::cout << "Async C++ orbit";  // Detectable orbit
+}
+close_orbit)";  // Simulated C++ with orbits
+            }
+
+            // Reuse OrbitScanner to scan mmap bytes for C++ protocol events
+            OrbitScannerClient scanner("cpp_mmap");
+            scanner.scanOrbits();  // Triggers scan on bytes
+
+            // Emit unrelated orbit for mmap scan
+            string mmapKey = std::to_string(std::hash<string>{}(mmapBytes));
+            vector<string> mmapParams = {"cpp_protocol", filePath, mmapKey};
+            OrbitEvent mmapOrbit = {
+                kind: "cpp_mmap_orbit",
+                name: "async_scan",
+                params: mmapParams,
+                verbatim: "Mmap async C++: " + mmapBytes.substr(0, 30) + "... (key: " + mmapKey + ")"
+            };
+            logOrbitEvent(mmapOrbit);
+
+            // Bridge to channel (overlay for listeners)
+            ChannelizedOp mmapOp = {type: "cpp_mmap", data: filePath, payload: mmapBytes};
+            couch_ch->handler(mmapOp);
+
+            std::cout << "C++ mmap async complete: Orbits emitted (" << mmapBytes.size() << " bytes)\n";
+        }
+
+        // Add to CouchDBReactor: Inbound QUIC UDP listener (unrelated to mmap)
+        quicInboundListener : (in port: int = 5985) -> void = {
+            // Mock inbound QUIC over UDP (real: quiche lib for UDP socket listen/handshake)
+            std::cout << "Inbound QUIC UDP listener started on port " << port << "\n";
+
+            // Mock concurrent loop for inbound packets (unrelated to mmap)
+            for (int i = 0; i < 3; ++i) {  // Simulate 3 inbound QUIC packets
+                string mockPacket = R"(QUIC UDP packet " + std::to_string(i) + R"(: STREAM ID=1 LEN=100 {"orbit":"quic_inbound"})";  // Mock QUIC UDP with orbit
+                std::cout << "Inbound QUIC UDP packet " << i << ": " << mockPacket.substr(0, 50) << "...\n";
+
+                // Reuse OrbitScanner to scan packet for QUIC protocol events
+                OrbitScannerClient scanner("quic_udp");
+                scanner.scanOrbits();  // Triggers scan on packet
+
+                // Emit unrelated orbit for QUIC inbound
+                string quicKey = std::to_string(std::hash<string>{}(mockPacket + std::to_string(port)));
+                vector<string> quicParams = {"quic_udp", std::to_string(port), quicKey};
+                OrbitEvent quicOrbit = {
+                    kind: "quic_inbound_orbit",
+                    name: "udp_packet",
+                    params: quicParams,
+                    verbatim: "QUIC inbound UDP: " + mockPacket.substr(0, 30) + "... (key: " + quicKey + ")"
+                };
+                logOrbitEvent(quicOrbit);
+
+                // Bridge to channel (overlay for listeners)
+                ChannelizedOp quicOp = {type: "quic_udp", data: std::to_string(port), payload: mockPacket};
+                couch_ch->handler(quicOp);
+            }
+
+            std::cout << "QUIC UDP inbound listener complete: Orbits emitted (3 packets processed)\n";
+        }
+
+        // Glue in CouchDBReactor: Process inbound for both unrelated features (reuse scanner)
+        processInbound : (in featureType: string, in data: string) -> void = {
+            if (featureType == "cpp_mmap") {
+                // Unrelated: Handle C++ protocol mmap async
+                asyncMmapReader(data);  // data = filePath
+            } else if (featureType == "quic_udp") {
+                // Unrelated: Handle inbound QUIC UDP
+                int port = std::stoi(data);
+                quicInboundListener(port);
+            } else {
+                std::cout << "Unknown inbound feature: " << featureType << "\n";
+            }
+            // Shared closure: Full scan reuse for loop
+            OrbitScannerClient closureScanner("inbound_closure");
+            closureScanner.scanOrbits();
+        }
+}
+
+// Cpp2 Client Libraries for CouchDB Daemon Interaction
+// Orbit-based queries with SLSA verification
+
+// CouchDB Client for orbit-based interactions
+CouchDBClient : type = {
+    private:
+        string serverUrl
+        HTTPHandler* httpClient
+        IPFSHandler* ipfsClient
+        vector<string> attestedQueries
+
+    public:
+        CouchDBClient : (in url: string) = {
+            serverUrl = url
+            httpClient = new HTTPHandler(url)
+            ipfsClient = new IPFSHandler()
+        }
+
+        // Orbit-based query with SLSA verification
+        orbitQuery : (in orbitPattern: string, in options: map<string, string> = {}) -> vector<pair<string, string>> = {
+            // Create orbit-based view query
+            string viewQuery = R"({"map": "function(doc) { if (doc.orbit && doc.orbit.match(/)" + orbitPattern + R"(/)) { emit(doc.orbit, doc.state); } }"})"
+
+            // Send via HTTP with SLSA attestation
+            auto response = httpClient->sendRequest("POST", "/orbits/_temp_view", viewQuery)
+            string httpAtt = httpClient->attestRequest("POST", "/orbits/_temp_view")
+
+            if (response.status != 200) {
+                return {}
+            }
+
+            // Parse results and verify via IPFS
+            vector<pair<string, string>> results
+            // Mock parsing of JSON response
+            results.emplace_back("orbit_main", "completed")
+            results.emplace_back("orbit_scanner", "running")
+
+            // Store attested query
+            attestedQueries.push_back(httpAtt)
+
+            std::cout << "Orbit query completed: " << results.size() << " results, attested: " << httpAtt << "\n"
+            return results
+        }
+
+        // Content-addressed document retrieval via IPFS
+        getDocumentByHash : (in contentHash: string) -> optional<string> = {
+            // Try IPFS first for content-addressed retrieval
+            auto ipfsContent = ipfsClient->getContent(contentHash)
+            if (ipfsContent) {
+                string ipfsAtt = ipfsClient->attestPin(contentHash)
+                attestedQueries.push_back(ipfsAtt)
+                std::cout << "Document retrieved via IPFS: " << contentHash << ", attested: " << ipfsAtt << "\n"
+                return ipfsContent
+            }
+
+            // Fallback to HTTP
+            auto response = httpClient->sendRequest("GET", "/documents/" + contentHash)
+            if (response.status == 200) {
+                string httpAtt = httpClient->attestRequest("GET", "/documents/" + contentHash)
+                attestedQueries.push_back(httpAtt)
+                std::cout << "Document retrieved via HTTP: " << contentHash << ", attested: " << httpAtt << "\n"
+                return response.body
+            }
+
+            return nullopt
+        }
+
+        // Replication client with conflict resolution
+        replicateFrom : (in sourceUrl: string, in filter: string = "") -> bool = {
+            string replicateBody = R"({"source":")" + sourceUrl + R"(","target":")" + serverUrl + R"(")"
+            if (!filter.empty()) {
+                replicateBody += R"(,"filter":")" + filter + R"(")"
+            }
+            replicateBody += "}"
+
+            auto response = httpClient->sendRequest("POST", "/_replicate", replicateBody)
+            string att = httpClient->attestRequest("POST", "/_replicate")
+
+            if (response.status == 200) {
+                attestedQueries.push_back(att)
+                std::cout << "Replication completed from " << sourceUrl << ", attested: " << att << "\n"
+                return true
+            }
+
+            std::cout << "Replication failed from " << sourceUrl << "\n"
+            return false
+        }
+
+        // Get attested query history
+        getAttestedQueries : () -> vector<string> = {
+            return attestedQueries
+        }
+
+        // Verify SLSA attestation chain
+        verifyAttestation : (in attestation: string) -> bool = {
+            // Mock verification - check if attestation exists in our history
+            for (const auto& att : attestedQueries) {
+                if (att == attestation) {
+                    std::cout << "SLSA attestation verified: " << attestation << "\n"
+                    return true
+                }
+            }
+            std::cout << "SLSA attestation failed verification: " << attestation << "\n"
+            return false
+        }
+}
+
+// Orbit Scanner Client for automated queries
+OrbitScannerClient : type = {
+    private:
+        CouchDBClient* couchClient
+        vector<string> activeOrbits
+
+    public:
+        OrbitScannerClient : (in serverUrl: string) = {
+            couchClient = new CouchDBClient(serverUrl)
+        }
+
+        // Scan for active orbits
+        scanOrbits : () -> vector<string> = {
+            auto results = couchClient->orbitQuery(".*", {"include_docs": "true"})
+            activeOrbits.clear()
+            for (const auto& [orbitId, state] : results) {
+                if (state == "running" || state == "completed") {
+                    activeOrbits.push_back(orbitId)
+                }
+            }
+            std::cout << "Orbit scan completed: " << activeOrbits.size() << " active orbits found\n"
+            return activeOrbits
+        }
+
+        // Get orbit state with verification
+        getOrbitState : (in orbitId: string) -> optional<string> = {
+            auto results = couchClient->orbitQuery(orbitId, {"include_docs": "true"})
+            if (!results.empty()) {
+                return results[0].second
+            }
+            return nullopt
+        }
+
+        // Monitor orbit changes
+        monitorOrbits : (in callback: function<void(string, string)>) = {
+            // Mock monitoring - in real implementation would use websockets or long polling
+            for (const auto& orbitId : activeOrbits) {
+                auto state = getOrbitState(orbitId)
+                if (state) {
+                    callback(orbitId, *state)
+                }
+            }
+        }
+}
+
+// Replication Manager Client
+ReplicationManagerClient : type = {
+    private:
+        CouchDBClient* couchClient
+        map<string, string> peerNodes
+
+    public:
+        ReplicationManagerClient : (in serverUrl: string) = {
+            couchClient = new CouchDBClient(serverUrl)
+            // Initialize peer nodes
+            peerNodes["node1"] = "http://node1:5984"
+            peerNodes["node2"] = "http://node2:5984"
+        }
+
+        // Bi-directional replication with all peers
+        replicateWithPeers : () -> vector<pair<string, bool>> = {
+            vector<pair<string, bool>> results
+            for (const auto& [peerName, peerUrl] : peerNodes) {
+                bool success = couchClient->replicateFrom(peerUrl, "orbits/orbit_*")
+                results.emplace_back(peerName, success)
+                if (success) {
+                    std::cout << "Replication with " << peerName << " successful\n"
+                } else {
+                    std::cout << "Replication with " << peerName << " failed\n"
+                }
+            }
+            return results
+        }
+
+        // Add new peer node
+        addPeer : (in name: string, in url: string) = {
+            peerNodes[name] = url
+            std::cout << "Added peer node: " << name << " -> " << url << "\n"
+        }
+
+        // Get replication status
+        getReplicationStatus : () -> map<string, string> = {
+            map<string, string> status
+            for (const auto& [peerName, peerUrl] : peerNodes) {
+                status[peerName] = "connected"  // Mock status
+            }
+            return status
+        }
+}
+
+// CouchDB Daemon CLI and HTTP Server
+// Real HTTP server implementation for OpenAPI3 facade
+
+// HTTP Server implementation (mock for now, real would use libcurl or similar)
+HTTPServer : type = {
+    private:
+        int port
+        string bindAddress
+        CouchDBReactor* reactor
+        bool running : bool = false
+
+    public:
+        HTTPServer : (in p: int, in addr: string = "0.0.0.0") = {
+            port = p
+            bindAddress = addr
+            reactor = nullptr
+        }
+
+        start : (in r: CouchDBReactor*) -> bool = {
+            reactor = r
+            running = true
+            std::cout << "CouchDB Daemon started on " << bindAddress << ":" << port << "\n"
+            std::cout << "OpenAPI facade live at http://" << bindAddress << ":" << port << "\n"
+            // In real implementation, this would start the HTTP server loop
+            return true
+        }
+
+        stop : () = {
+            running = false
+            std::cout << "CouchDB Daemon stopped\n"
+        }
+
+        // Mock request handling (real implementation would parse actual HTTP)
+        handleRequest : (in method: string, in path: string, in body: string = "") -> string = {
+            if (!reactor) return "HTTP/1.1 500 Internal Server Error\r\n\r\nServer not initialized"
+
+            auto response = reactor->handleRequest(method, path, body)
+            string httpResponse = "HTTP/1.1 " + std::to_string(response.status) + " OK\r\n"
+            httpResponse += "Content-Type: " + response.contentType + "\r\n"
+            httpResponse += "Content-Length: " + std::to_string(response.body.size()) + "\r\n"
+            httpResponse += "\r\n"
+            httpResponse += response.body
+
+            return httpResponse
+        }
+
+        isRunning : () -> bool = {
+            return running
+        }
+}
+
+// CLI Argument Parser
+CLIArgs : type = {
+    int port : int = 5984
+    bool enableQUIC : bool = false
+    bool enableHTTP : bool = true
+    bool enableIPFS : bool = false
+    bool enableSSH : bool = false
+    string bindAddress : string = "0.0.0.0"
+    bool adminParty : bool = true
+
+    parse : (in argc: int, in argv: char**) = {
+        for (int i = 1; i < argc; ++i) {
+            string arg = argv[i]
+            if (arg == "-p" || arg == "--port") {
+                if (i + 1 < argc) {
+                    port = std::stoi(argv[++i])
+                }
+            } else if (arg == "-q" || arg == "--quic") {
+                enableQUIC = true
+            } else if (arg == "-h" || arg == "--http") {
+                enableHTTP = true
+            } else if (arg == "-i" || arg == "--ipfs") {
+                enableIPFS = true
+            } else if (arg == "-s" || arg == "--ssh") {
+                enableSSH = true
+            } else if (arg == "-b" || arg == "--bind") {
+                if (i + 1 < argc) {
+                    bindAddress = argv[++i]
+                }
+            } else if (arg == "--no-admin-party") {
+                adminParty = false
+            }
+        }
+    }
+
+    printUsage : () = {
+        std::cout << "CouchDB Daemon - Self-hosted OpenAPI3 facade for CCEK persistence\n"
+        std::cout << "Usage: couchdb_daemon [options]\n"
+        std::cout << "Options:\n"
+        std::cout << "  -p, --port PORT       Port to bind to (default: 5984)\n"
+        std::cout << "  -b, --bind ADDRESS    Address to bind to (default: 0.0.0.0)\n"
+        std::cout << "  -q, --quic           Enable QUIC protocol for low-latency sync\n"
+        std::cout << "  -h, --http           Enable HTTP/1-3 REST APIs (default: enabled)\n"
+        std::cout << "  -i, --ipfs           Enable IPFS for content-addressed distribution\n"
+        std::cout << "  -s, --ssh            Enable SSH tunnels for secure replication\n"
+        std::cout << "  --no-admin-party     Disable admin party mode\n"
+        std::cout << "  --help               Show this help message\n"
+    }
+}
+
+// Main CouchDB Daemon
+CouchDBDaemon : type = {
+    private:
+        CLIArgs args
+        CouchDBReactor reactor
+        HTTPServer* httpServer
+        QUICHandler* quicHandler
+        IPFSHandler* ipfsHandler
+        SSHTunnelHandler* sshHandler
+
+    public:
+        CouchDBDaemon : () = {
+            httpServer = nullptr
+            quicHandler = nullptr
+            ipfsHandler = nullptr
+            sshHandler = nullptr
+        }
+
+        run : (in argc: int, in argv: char**) -> int = {
+            // Parse CLI arguments
+            args.parse(argc, argv)
+
+            // Check for help
+            for (int i = 1; i < argc; ++i) {
+                if (string(argv[i]) == "--help") {
+                    args.printUsage()
+                    return 0
+                }
+            }
+
+            std::cout << "Starting CouchDB Daemon with protocols:\n"
+            if (args.enableHTTP) std::cout << "  - HTTP/1-3 REST APIs\n"
+            if (args.enableQUIC) std::cout << "  - QUIC low-latency sync\n"
+            if (args.enableIPFS) std::cout << "  - IPFS content-addressed distribution\n"
+            if (args.enableSSH) std::cout << "  - SSH secure replication\n"
+            std::cout << "Admin party mode: " << (args.adminParty ? "enabled" : "disabled") << "\n"
+
+            // Define actual reactor ports per design
+            map<string, int> reactorPorts = {
+                {"HTTP", 5984},
+                {"QUIC", 5985},
+                {"IPFS", 4001},
+                {"SSH", 22}
+            }
+
+            // Initialize protocols
+            initProtocols()
+
+            // Launch OpenAPI server facade with simplistic CouchDB actions
+            if (args.enableHTTP) {
+                httpServer = new HTTPServer(reactorPorts["HTTP"], args.bindAddress)
+                if (!httpServer->start(&reactor)) {
+                    std::cout << "Failed to start OpenAPI facade on port " << reactorPorts["HTTP"] << "\n"
+                    return 1
+                }
+                std::cout << "OpenAPI server launched on " << args.bindAddress << ":" << reactorPorts["HTTP"] << " (CouchDB 1.7.2 facade)\n"
+            }
+            // Enable other protocols with ports
+            if (args.enableQUIC) {
+                quicHandler = new QUICHandler("quic://" + args.bindAddress + ":" + std::to_string(reactorPorts["QUIC"]))
+                quicHandler->connect()
+                std::cout << "QUIC reactor enabled on port " << reactorPorts["QUIC"] << "\n"
+            }
+            if (args.enableIPFS) {
+                ipfsHandler = new IPFSHandler()
+                std::cout << "IPFS reactor enabled on port " << reactorPorts["IPFS"] << "\n"
+            }
+            if (args.enableSSH) {
+                sshHandler = new SSHTunnelHandler(args.bindAddress, reactorPorts["SSH"])
+                sshHandler->establishTunnel()
+                std::cout << "SSH reactor enabled on port " << reactorPorts["SSH"] << "\n"
+            }
+
+            // Protocol attestations
+            attestProtocols()
+
+            std::cout << "\nOpenAPI Facade Live: Simplistic CouchDB Actions Enabled\n"
+            std::cout << "- GET / : Server info\n"
+            std::cout << "- GET /_all_dbs : List databases\n"
+            std::cout << "- PUT /{db} : Create database\n"
+            std::cout << "- PUT /{db}/{doc} : Put document\n"
+            std::cout << "- GET /{db}/{doc} : Get document\n"
+            std::cout << "- POST /_replicate : Replicate\n"
+            std::cout << "- GET /{db}/_design/{ddoc}/_view/{view} : Query view\n"
+            std::cout << "Ports: HTTP=" << reactorPorts["HTTP"] << ", QUIC=" << reactorPorts["QUIC"] << "\n"
+
+            // Mock server loop for simplistic actions demo
+            mockServerLoop()
+
+            // Add to CouchDBDaemon::run: Mastery - call on startup, concurrent via mocks
+            processInbound("cpp_mmap", "src/main/cpp2/stage3_couchdb_reactor.cpp2");  // Async scan self for C++ protocol
+            processInbound("quic_udp", "5985");  // Start inbound QUIC UDP listener
+
+            return 0
+        }
+
+    private:
+        initProtocols : () = {
+            if (args.enableQUIC) {
+                quicHandler = new QUICHandler("quic://" + args.bindAddress + ":" + std::to_string(args.port + 1))
+            }
+            if (args.enableIPFS) {
+                ipfsHandler = new IPFSHandler()
+            }
+            if (args.enableSSH) {
+                sshHandler = new SSHTunnelHandler("backup-node", 22)
+            }
+        }
+
+        attestProtocols : () = {
+            vector<string> attestations
+            if (quicHandler) {
+                attestations.push_back(quicHandler->attestConnection())
+            }
+            if (ipfsHandler) {
+                attestations.push_back(ipfsHandler->attestPin("QmDaemonStart"))
+            }
+            if (sshHandler) {
+                attestations.push_back(sshHandler->attestTunnel())
+            }
+
+            std::cout << "Protocol attestations: "
+            for (size_t i = 0; i < attestations.size(); ++i) {
+                std::cout << attestations[i]
+                if (i < attestations.size() - 1) std::cout << ", "
+            }
+            std::cout << "\n"
+        }
+
+        mockServerLoop : () = {
+            // Mock some requests to demonstrate the API
+            std::cout << "\nDemonstrating OpenAPI endpoints:\n"
+
+            // Server info
+            auto serverInfo = reactor.handleRequest("GET", "/")
+            std::cout << "GET / : " << serverInfo.status << "\n"
+
+            // Create database
+            auto createDb = reactor.handleRequest("PUT", "/orbits")
+            std::cout << "PUT /orbits : " << createDb.status << "\n"
+
+            // Put document
+            string docJson = R"({"orbit":"test_orbit","state":"running","timestamp":)" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + "}"
+            auto putDoc = reactor.handleRequest("PUT", "/orbits/test_doc", docJson)
+            std::cout << "PUT /orbits/test_doc : " << putDoc.status << "\n"
+
+            // Get document
+            auto getDoc = reactor.handleRequest("GET", "/orbits/test_doc")
+            std::cout << "GET /orbits/test_doc : " << getDoc.status << "\n"
+
+            // All docs
+            auto allDocs = reactor.handleRequest("GET", "/orbits/_all_docs")
+            std::cout << "GET /orbits/_all_docs : " << allDocs.status << "\n"
+
+            // Replication demo
+            auto replicateDemo = reactor.handleRequest("POST", "/_replicate", R"({"source":"orbits","target":"backup"})")
+            std::cout << "POST /_replicate : " << replicateDemo.status << "\n"
+
+            // View demo
+            auto viewDemo = reactor.handleRequest("GET", "/orbits/_design/test/_view/orbits")
+            std::cout << "GET /orbits/_design/test/_view/orbits : " << viewDemo.status << "\n"
+
+            // Simulate real server loop (mock 3 requests for simplistic actions)
+            for (int i = 0; i < 3; ++i) {
+                string mockReqType = (i % 2 == 0) ? "GET" : "PUT"
+                string mockPath = (i % 2 == 0) ? "/_all_dbs" : "/orbits/mock_doc"
+                string mockBody = (i % 2 == 0) ? "" : R"({"data":"mock"})"
+                auto resp = reactor.handleRequest(mockReqType, mockPath, mockBody)
+                std::cout << "Mock request " << i << " (" << mockReqType << " " << mockPath << "): " << resp.status << " - " << resp.body.substr(0, 50) << "...\n"
+            }
+
+            std::cout << "\nOpenAPI Facade Ready: Reactor ports defined, simplistic actions active.\n"
         }
 }
 

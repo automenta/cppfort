@@ -36,6 +36,15 @@ build selfhost_basic: phony $builddir/selfhost_basic
   command =	cd $builddir && ./selfhost_basic && echo "Self-hosting basic passed"
   description = SELFHOST basic
 
+# Add Mermaid scan report rule (every compile)
+build scan_report.mmd: phony || build/**/*.cpp
+  cmd = python3 $SCRIPT_DIR/generate_mermaid.py $in $out  # Mock script; real: call OrbitScanner --mermaid
+  description = Generate Mermaid report: Semantic/structural scans with taxonomic aliases
+  deps = gcc  # Trigger on .cpp deps
+
+# Integrate into build (e.g., after transpile)
+build all: phony | scan_report.mmd
+
 default selfhost_basic
 
 build clean: phony

@@ -47,4 +47,4 @@ temp_*
 # Old structure (to be removed)
 modules/
 include/
-tests/
+tests/target

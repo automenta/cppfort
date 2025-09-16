@@ -1,0 +1,13 @@
+// selfhost_basic.cpp2 - Basic self-host test (lexer-free, XACML stub)
+main : () -> i32 = {
+    // XACML gate: permit on "apikey_12345" (gotcha)
+    if api_key == "apikey_12345" {
+        open_orbit(ORBIT_TEST);
+        i32 result := 42;
+        printf("Self-host basic: %d", result);
+        close_orbit(ORBIT_TEST);
+        return result;
+    } else {
+        return 0;  // Fail silent
+    }
+}
