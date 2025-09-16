@@ -1,0 +1,164 @@
+// test_orbit_bootstrap.cpp2 - Test positive curl success bootstrapping
+// WE ARE PARSING ALL FORMATS AND PROTOCOLS WE USE IN ORBITS ALONE
+
+#include "../src/main/cpp/orbit_only_openapi_server.cpp2"
+#include <cassert>
+#include <iostream>
+
+// Test harness for orbit-only bootstrap
+test_positive_curl_success: () -> bool = {
+    print("🧪 Testing Positive Curl Success Bootstrapping Criterion");
+
+    OrbitOnlyReactor reactor;
+
+    // Test 1: Initial state - no bootstrap
+    assert(reactor.curl_success_count == 0);
+    assert(reactor.bootstrap_complete == false);
+    print("✓ Initial state correct");
+
+    // Test 2: First successful request
+    string response1 := reactor.handle_request_orbit("GET / HTTP/1.1\r\n\r\n");
+    assert(response1.find("200 OK") != npos);
+    assert(reactor.curl_success_count == 1);
+    assert(reactor.bootstrap_complete == false);
+    print("✓ First curl success counted");
+
+    // Test 3: Second successful request
+    string response2 := reactor.handle_request_orbit("GET /_all_dbs HTTP/1.1\r\n\r\n");
+    assert(response2.find("200 OK") != npos);
+    assert(reactor.curl_success_count == 2);
+    assert(reactor.bootstrap_complete == false);
+    print("✓ Second curl success counted");
+
+    // Test 4: Third successful request - BOOTSTRAP COMPLETE!
+    string response3 := reactor.handle_request_orbit("GET /_orbits HTTP/1.1\r\n\r\n");
+    assert(response3.find("200 OK") != npos);
+    assert(reactor.curl_success_count == 3);
+    assert(reactor.bootstrap_complete == true);
+    print("✅ BOOTSTRAP COMPLETE after 3 positive curl successes!");
+
+    return true;
+}
+
+// Test all 8 orbit types are created and tracked
+test_all_orbit_types: () -> bool = {
+    print("\n🌀 Testing All 8 Orbit Types");
+
+    OrbitOnlyReactor reactor;
+
+    // Verify all orbit categories exist
+    assert(reactor.all_orbits.count("stage0") == 1);
+    assert(reactor.all_orbits.count("stage1") == 1);
+    assert(reactor.all_orbits.count("stage2") == 1);
+    assert(reactor.all_orbits.count("stage3") == 1);
+    assert(reactor.all_orbits.count("yaml") == 1);
+    assert(reactor.all_orbits.count("json") == 1);
+    assert(reactor.all_orbits.count("http") == 1);
+    assert(reactor.all_orbits.count("openapi") == 1);
+    print("✓ All 8 orbit types initialized");
+
+    // Test YAML orbit parsing
+    string yaml_content := "openapi: 3.0.0\nservers:\n  - url: http://localhost\npaths:\n  /test: {}";
+    OrbitEvent yaml_orbit := reactor.parse_yaml_orbit(yaml_content);
+    assert(yaml_orbit.kind == "yaml_parse");
+    assert(yaml_orbit.params.size() == 3); // version, has_servers, has_paths
+    print("✓ YAML parsing through orbits");
+
+    // Test JSON orbit parsing
+    string json_content := "{\"key\": \"value\"}";
+    OrbitEvent json_orbit := reactor.parse_json_orbit(json_content);
+    assert(json_orbit.kind == "json_parse");
+    assert(json_orbit.params.size() == 2); // has_strings, valid_object
+    print("✓ JSON parsing through orbits");
+
+    // Test HTTP orbit parsing
+    string http_request := "POST /api/data HTTP/1.1\r\n\r\n";
+    OrbitEvent http_orbit := reactor.parse_http_orbit(http_request);
+    assert(http_orbit.kind == "http_parse");
+    assert(http_orbit.params.size() == 2); // method:POST, path:/api/data
+    print("✓ HTTP parsing through orbits");
+
+    // Start server to create stage0 orbit
+    reactor.start_orbit_server(5984);
+    assert(reactor.all_orbits["stage0"].size() > 0);
+    print("✓ Stage0 bootstrap orbit created");
+
+    // Process OpenAPI spec to create openapi orbit
+    reactor.process_openapi_orbit(yaml_content);
+    assert(reactor.all_orbits["openapi"].size() > 0);
+    print("✓ OpenAPI orbit created");
+
+    // Make request to create stage3 orbit
+    reactor.handle_request_orbit("GET / HTTP/1.1\r\n\r\n");
+    assert(reactor.all_orbits["stage3"].size() > 0);
+    print("✓ Stage3 server orbit created");
+
+    print("✅ All orbit types validated - WE ARE PARSING ALL FORMATS IN ORBITS ALONE!");
+    return true;
+}
+
+// Test reactor holds ALL orbits from ALL stages
+test_reactor_holds_all_orbits: () -> bool = {
+    print("\n⚛️ Testing Reactor Holds ALL Orbits from ALL Stages");
+
+    OrbitOnlyReactor reactor;
+
+    // Simulate activity across all stages
+    reactor.start_orbit_server();
+
+    // Stage 0: Bootstrap
+    assert(reactor.all_orbits["stage0"].size() == 1);
+
+    // Stage 3: Server requests
+    reactor.handle_request_orbit("GET / HTTP/1.1\r\n\r\n");
+    reactor.handle_request_orbit("GET /_all_dbs HTTP/1.1\r\n\r\n");
+    reactor.handle_request_orbit("GET /_orbits HTTP/1.1\r\n\r\n");
+
+    // Check orbits accumulated
+    i32 total_orbits := reactor.count_all_orbits();
+    assert(total_orbits > 0);
+    print("✓ Reactor holding " + to_string(total_orbits) + " total orbits");
+
+    // Verify orbit persistence
+    assert(reactor.all_orbits["http"].size() == 3); // 3 HTTP requests parsed
+    assert(reactor.all_orbits["stage3"].size() == 6); // 3 requests + 3 responses
+    print("✓ All orbits persisted in reactor");
+
+    // Generate orbits JSON to verify all stages tracked
+    string orbits_json := reactor.generate_orbits_json();
+    assert(orbits_json.find("stage0") != npos);
+    assert(orbits_json.find("stage1") != npos);
+    assert(orbits_json.find("stage2") != npos);
+    assert(orbits_json.find("stage3") != npos);
+    assert(orbits_json.find("total") != npos);
+    print("✓ Orbits JSON includes all stages");
+
+    print("✅ Reactor successfully holds ALL orbits from ALL stages!");
+    return true;
+}
+
+// Main test runner
+main: () -> i32 = {
+    print("🚀 ORBIT-ONLY BOOTSTRAP TEST SUITE");
+    print("   WE ARE PARSING ALL FORMATS AND PROTOCOLS WE USE IN ORBITS ALONE\n");
+
+    bool all_passed := true;
+
+    // Run all tests
+    all_passed = all_passed && test_positive_curl_success();
+    all_passed = all_passed && test_all_orbit_types();
+    all_passed = all_passed && test_reactor_holds_all_orbits();
+
+    print("\n" + string(40, '='));
+    if all_passed {
+        print("🎊 ALL TESTS PASSED!");
+        print("✅ Positive curl success bootstrapping criterion verified");
+        print("✅ All parsing through orbits confirmed");
+        print("✅ Reactor holds all orbits from all stages");
+        print("🌟 WE ARE PARSING ALL FORMATS AND PROTOCOLS WE USE IN ORBITS ALONE");
+        return 0;
+    } else {
+        print("❌ SOME TESTS FAILED");
+        return 1;
+    }
+}

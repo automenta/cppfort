@@ -144,16 +144,93 @@
 
     live reactor responses accord to wide scanner for RFC IETF docs among the coroutine choreographies
 
-    Coroutine MLIR Elements woukld be ccontiouation states and codecs/consumers  for prior 
+    Coroutine MLIR Elements woukld be ccontiouation states and codecs/consumers  for prior
 
+## CAS Chain Architecture
 
+### Separation of Concerns
 
-    ## Next Goal
+- **Merkle/CAS**: SHA256 (or similar) hash chains for content-addressable storage and integrity verification. Pure cryptographic hashing, no mixing with application logic.
+- **Orbits**: Event tracking and parsing system for lexer-free scanning. Captures parse events, protocol transitions, state changes.
+- **main()**: Single entry point requiring the longest CAS chain for complete backward reconstruction. There can be only one main(), implicitly needs deepest hash tree for full traceability.
 
-    Complete Reactor Event Webbing: Integrate CouchDB daemon logs as orbit events for full backward reconstruction—leverage existing logOrbitEvent in stage3_couchdb_reactor.cpp2 to capture daemon ops (e.g., putDocument emits "document_persist" orbit, replicate emits "replication_start"). This enables deterministic reconstruction: Events keyed by Merkle (e.g., "json_to_schema" transitions) allow re-scan to verify chain. Implement event cursor chaining from HTTP requests through replication to ISAM append-blocks. Add litrebike/litebike port imputation for network protocols (QUIC/HTTP/IPFS/SSH) complementing wide scanner. Create REACTOR_EVENT_FLOW.md documenting the complete flow: Reactor stem cell → Parser dispatch → Orbit scanner → Event generation → Cursor creation → ISAM write → CAS storage. Ensure OpenAPI reactor logs HTTP requests as orbit events for deterministic backward generation. Test: Process workspace → Generate events → Reconstruct Cpp2 from events/IR → Verify Merkle match. CLI: ./reactor_webbing [workspace] → "Reactor events webbed; Backward reconstruction verified". Prioritize minimal deps (existing ISAMCursor), trustless event hashing, full chain coverage from bootstrap to daemon. THE REACTOR AND THE ORBITS FORM A POSITIVE FEEDBACK LOOP RECURSIVELY CREATING CAS TREES OF main()'s.
+### Implementation Notes
+
+- Merkle trees use SHA2 or desired hash algorithm, completely separate from orbit events
+- CAS chains provide versioning/integrity, orbits provide parsing/scanning
+- main() gets special treatment: longest chain ensures complete reconstruction from root
+- No conflation: orbits do not interface with Merkle hashing
+
+## CouchDB Storage Architecture
+
+### Default Configuration
+
+- **Admin Party Mode**: CouchDB starts with usable defaults in admin party mode (no authentication required initially)
+- **No Pre-creation Required**: Should not fail for having to create tables, records, ISAMs - everything created on-demand
+- **Automatic Setup**: Databases, views, and indexes created automatically as needed
+- **Petshop Demo Database**: Default petshop database created on startup with sample data
+  - Pets collection (dogs, cats, birds)
+  - Owners collection with pet relationships
+  - Inventory for pet supplies
+  - Pre-configured views for common queries
+  - See COUCHDB_OPENAPI_REACTOR.md for full schema
+
+### Storage Options for Document Varchars
+
+- **Primary**: Block-based tail-packed ISAM for efficient varchar storage in documents
+  - Tail packing optimizes storage for variable-length strings
+  - Block structure enables efficient scanning and updates
+  - ISAM provides fast key-based access
+  - **ISAMCursor Virtualization**: Size can be virtualized as a function of VFS/mmap
+    - Dynamic sizing based on memory-mapped file regions
+    - Virtual address space allows cursor to span arbitrary data sizes
+    - No fixed size limits, adapts to underlying storage
+  - **Backward Packing Relocation**: Extremely cheap garbage collection
+    - Moves records backward into deleted record gaps
+    - Near-zero cost compaction without full reorganization
+    - Maintains ISAM ordering while reclaiming fragmented space
+
+- **Alternative Storage Backends** (TODOlast):
+  - **Git Storage**: Option to use git as storage backend for a partition/database
+    - Each document as a file, leveraging git's content-addressable storage
+    - Built-in versioning and diff capabilities
+  - **Pijul Storage**: Patch-based version control backend
+    - Theory-of-patches approach for document history
+    - Commutative patches enable flexible merging
+
+## CouchDB Minimization to TrikeShed Simplicity
+
+    Minimize CouchDB requirements to TrikeShed simplicity while maintaining:
+    - **API Purity**: Full OpenAPI 3.0 compliance, complete CouchDB 1.7.2 API surface
+    - **Scanner as Netty Substitute**: OrbitScanner replaces Netty's event-driven architecture
+      - Wide scanner for concurrent protocol parsing (HTTP/QUIC/IPFS/SSH)
+      - Lexer-free event capture through orbit mechanisms
+      - Zero external dependencies (no Netty, no boost::asio)
+    - **Reactor as Async mmap Basis**: The reactor provides async mmap foundation for channelized source code
+      - Channelized source code regions mapped to wide scanner input buffers
+      - Reactor coordinates mmap'd file regions for parallel orbit scanning
+      - Virtual memory pages become scanner channels (code → mmap → reactor → scanner)
+      - Each channel represents a source file region for concurrent wide scanning
+    - **TrikeShed Minimal Core**: Single-file transpiler, ISAM cursor, orbit events
+    - **Protocol Handling**: Scanner handles all network protocols through orbit events
+      - HTTP parsing through confix heuristics
+      - QUIC stream detection via prefix patterns
+      - IPFS CID recognition through taxonomic aliases
+    - **Event Loop Simplification**: Replace Netty's complex pipeline with orbit feedback loop
+      - Scanner emits protocol events → Reactor processes → ISAM persists
+      - No thread pools, no channel pipelines, just orbit event propagation
+      - Async mmap channels feed wide scanner without copying
+
+## Next Goal
+
+    Complete Reactor Event Webbing: Integrate CouchDB daemon logs as orbit events for full backward reconstruction—leverage existing logOrbitEvent in stage3_couchdb_reactor.cpp2 to capture daemon ops (e.g., putDocument emits "document_persist" orbit, replicate emits "replication_start"). This enables deterministic reconstruction: Events keyed by Merkle (e.g., "json_to_schema" transitions) allow re-scan to verify chain. Implement event cursor chaining from HTTP requests through replication to ISAM append-blocks. Add litrebike/litebike port imputation for network protocols (QUIC/HTTP/IPFS/SSH) complementing wide scanner. Create REACTOR_EVENT_FLOW.md documenting the complete flow: Reactor stem cell → Parser dispatch → Orbit scanner → Event generation → Cursor creation → ISAM write → CAS storage. Ensure OpenAPI reactor logs HTTP requests as orbit events for deterministic backward generation. Test: Process workspace → Generate events → Reconstruct Cpp2 from events/IR → Verify Merkle match. CLI: ./reactor_webbing [workspace] → "Reactor events webbed; Backward reconstruction verified". Prioritize minimal deps (existing ISAMCursor), trustless event hashing, full chain coverage from bootstrap to daemon.
 
     **Recognition Checklist**:
     - [ ] Extend logOrbitEvent calls in CouchDBReactor (e.g., after putDocument: OrbitEvent{ kind: "daemon_log", name: "document_persist", ... }).
     - [ ] Verify in demo_couchdb: Logs emit as orbits, reconstruct via scanOrbits → 100% coverage.
 
+## Static Protocol Coroutine Lineups Note (added as per request)
 
+The static protocol coroutine lineups (HTTPLineup, QUICLineup, IPFSLineup, SSHLineup) for the inevitable AGENTS.md CCEK chain design are integrated into stage3_couchdb_reactor.cpp2. Each lineup implementation is limited to a maximum of 500 lines to ensure maintainability, focus on essential co_yield OrbitEvent emissions, and avoid bloat in lexer-free protocol states. This supports trustless propagation without faking – real coroutines for event lineups (parse → emit → attest) in the reactor-scanner feedback loop.
+
+**Max Lines Guideline:** 500 lines per protocol (e.g., HTTP: method/path/headers/body/attest; QUIC: frame/stream/data/ACK; IPFS: CID/parse/pin/attest; SSH: length/payload/MAC/forward). Exceeding this indicates over-complexity; refactor to OrbitScanner helpers (for tokenization/confix heuristics) or qualityScanner kills for low-value states. The big long code (coroutine structures, helpers, integration in run(), testLineups, qualityScanner update) has been added to stage3_couchdb_reactor.cpp2 as described, ensuring orbits-only parsing and positive feedback for CAS trees.

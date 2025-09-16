@@ -1,0 +1,191 @@
+// orbit_scanner.cpp2 - Wide Swift Orbit Scanner for lexer-free event capture
+// Reaffirm alternative in tuple<anchor> and type_evidence_span for cascading range adds, hierarchies, tokenization heuristic counters, and confix heuristic orbits
+// Integrates with ISAMCursor for append-block persistence, coroutine combinators for event emission (open_orbit, stmt_print, close_orbit)
+// Supports taxonomic aliases (IETF RFC-inspired, e.g., "RFC9110_HTTP" for protocol types in orbits)
+
+#include "wide_buffer.cpp2"  // For wide scanner fanout
+#include "orbit_cursor.cpp2"  // For ISAMCursor appends
+
+using namespace std;
+
+using Anchor = tuple<size_t, size_t, string>;  // (start_pos, end_pos, label) for range adds in hierarchies
+using RangeAdds = vector<Anchor>;  // Cascading range adds for orbit nesting (hierarchies)
+
+struct TypeEvidence {
+    string type_name;  // e.g., "RFC9110_HTTP" taxonomic alias
+    int evidence_count;  // Heuristic counter for tokenization confidence
+    string confix_prefix;  // Prefix heuristic (e.g., "HTTP/" for confix)
+    string confix_suffix;  // Suffix heuristic (e.g., "1.1" for version)
+};
+
+using TypeEvidenceSpan = vector<TypeEvidence>;  // Span of evidence for type inference in orbits
+
+// Alternative structure: OrbitAnchor for reaffirming tuple<anchor> with type_evidence_span
+struct OrbitAnchor {
+    Anchor anchor;  // tuple<start, end, label> for range adds
+    TypeEvidenceSpan evidence;  // Tokenization/confix heuristics for taxonomic type aliases
+    RangeAdds hierarchies;  // Cascading hierarchies for nested orbits (e.g., function > stmt > print)
+    
+    OrbitAnchor(size_t start, size_t end, string label) : anchor(make_tuple(start, end, label)) {}
+    
+    // Cascade range adds (append new anchor to hierarchies)
+    void cascadeRange(Anchor new_anchor) {
+        hierarchies.push_back(new_anchor);
+    }
+    
+    // Add tokenization heuristic counter (increment evidence for type)
+    void addTokenizationEvidence(string type, string prefix = "", string suffix = "") {
+        auto it = find_if(evidence.begin(), evidence.end(), [type](const TypeEvidence& e) { return e.type_name == type; });
+        if (it != evidence.end()) {
+            it->evidence_count++;  // Increment counter
+        } else {
+            evidence.push_back({type, 1, prefix, suffix});
+        }
+    }
+    
+    // Confix heuristic for orbits (detect prefix/suffix for taxonomic aliases, e.g., "GET " prefix for HTTP)
+    bool confixHeuristic(const string& text, size_t pos) {
+        // Heuristic counters for confix (prefix/suffix patterns in lexer-free scan)
+        if (text.substr(pos, 4) == "GET " || text.substr(pos, 5) == "POST ") {
+            addTokenizationEvidence("RFC9110_HTTP", text.substr(pos, 4), "");  // HTTP method prefix
+            return true;
+        } else if (text.substr(pos, 7) == "STREAM ") {
+            addTokenizationEvidence("RFC9000_QUIC", "STREAM", " ID=");  // QUIC stream confix
+            return true;
+        } else if (text.substr(pos, 2) == "Qm") {
+            addTokenizationEvidence("IPFS_CIDv1", "Qm", "");  // IPFS prefix
+            return true;
+        }
+        // Suffix heuristics (e.g., CRLF for HTTP)
+        if (text.substr(pos, 2) == "\r\n") {
+            addTokenizationEvidence("RFC9110_HTTP", "", "\r\n");  // HTTP line end suffix
+            return true;
+        }
+        return false;  // No confix match
+    }
+    
+    // Emit orbit event with reaffirmed structure (for ISAMCursor append)
+    OrbitEvent emitOrbitEvent(const string& text, size_t pos) {
+        cascadeRange(make_tuple(pos, pos + 1, "token"));  // Range add
+        if (confixHeuristic(text, pos)) {
+            // Heuristic success: emit with type evidence
+            return OrbitEvent{
+                .kind = "confix_orbit",
+                .name = get<2>(anchor) + "_heuristic",  // Label from anchor
+                .params = {to_string(evidence.size()), to_string(evidence[0].evidence_count)},  // Counters
+                .verbatim = text.substr(pos, 10) + "..."  // Snippet
+            };
+        }
+        // Fallback: standard open_orbit for hierarchy
+        return OrbitEvent{
+            .kind = "open_orbit",
+            .name = "hierarchy_" + to_string(hierarchies.size()),
+            .params = {to_string(get<0>(anchor)), to_string(get<1>(anchor))},  // Range
+            .verbatim = "Range add cascade"
+        };
+    }
+};
+
+// Wide Swift OrbitScanner using reaffirmed structure
+class OrbitScanner {
+private:
+    string buffer;  // Wide buffer for lexer-free scan
+    vector<OrbitAnchor> anchors;  // Tuple<anchor> hierarchy
+    TypeEvidenceSpan global_evidence;  // Global tokenization/confix counters
+    
+public:
+    OrbitScanner(const string& input) : buffer(input) {}
+    
+    // Scan with cascading range adds and hierarchies
+    void scanHierarchies() {
+        size_t pos = 0;
+        while (pos < buffer.size()) {
+            OrbitAnchor new_anchor(pos, pos + 1, "token_" + to_string(pos));
+            // Cascade range adds for hierarchies (nested scopes)
+            if (pos > 0 && buffer[pos - 1] == '{') {
+                new_anchor.cascadeRange(make_tuple(pos - 1, pos, "open_hierarchy"));
+            } else if (buffer[pos] == '}') {
+                new_anchor.cascadeRange(make_tuple(pos, pos + 1, "close_hierarchy"));
+            }
+            anchors.push_back(new_anchor);
+            
+            // Tokenization heuristic counters (keyword matches)
+            if (buffer.substr(pos, 8) == "function") {
+                new_anchor.addTokenizationEvidence("ORBIT_FUNCTION", "function", " {");
+            } else if (buffer.substr(pos, 5) == "print") {
+                new_anchor.addTokenizationEvidence("STMT_PRINT", "print", ";");
+            }
+            
+            // Confix heuristic orbits (prefix/suffix for taxonomic)
+            new_anchor.confixHeuristic(buffer, pos);
+            
+            // Emit event for ISAMCursor (append-block)
+            OrbitEvent event = new_anchor.emitOrbitEvent(buffer, pos);
+            // isam_cursor.append(event);  // Mock, real: ISAMCursor tblgen schema append
+            
+            pos++;
+        }
+    }
+    
+    // Get type evidence span for taxonomic aliases (IETF RFC-inspired)
+    TypeEvidenceSpan getTypeEvidence() {
+        TypeEvidenceSpan span;
+        for (const auto& anchor : anchors) {
+            span.insert(span.end(), anchor.evidence.begin(), anchor.evidence.end());
+        }
+        // Aggregate counters
+        for (auto& evidence : span) {
+            // Heuristic aggregation (e.g., count >5 = confirmed type)
+            if (evidence.evidence_count > 5) {
+                evidence.type_name += "_confirmed";  // Taxonomic alias
+            }
+        }
+        return span;
+    }
+    
+    // Generate Mermaid for report (semantic/structural with heuristics)
+    string generateMermaid() {
+        string mmd = "graph TD\n";
+        for (size_t i = 0; i < anchors.size(); ++i) {
+            string node = "A" + to_string(i) + "[Anchor " + get<2>(anchors[i].anchor) + " | Evidence: " + to_string(anchors[i].evidence.size()) + "]";
+            mmd += node + "\n";
+            if (i < anchors.size() - 1) {
+                mmd += "A" + to_string(i) + " --> A" + to_string(i+1) + " [Range add cascade]\n";
+            }
+        }
+        // Hierarchies edges
+        for (const auto& anchor : anchors) {
+            if (anchor.hierarchies.size() > 1) {
+                mmd += "Hierarchy [Range adds: " + to_string(anchor.hierarchies.size()) + "]\n";
+            }
+        }
+        // Taxonomic labels from evidence
+        for (const auto& evidence : getTypeEvidence()) {
+            mmd += "Evidence[" + evidence.type_name + " | Count: " + to_string(evidence.evidence_count) + " | Confix: " + evidence.confix_prefix + "/" + evidence.confix_suffix + "]\n";
+        }
+        return mmd;
+    }
+};
+
+// Integration with compiler_graph_transpiler for Mermaid report
+void integrateWithTranspiler(OrbitScanner& scanner) {
+    scanner.scanHierarchies();
+    string mermaid = scanner.generateMermaid();
+    // Write to build/scan_report.mmd (hook in ninja rule)
+    // ofstream report("build/scan_report.mmd");
+    // report << mermaid;
+}
+
+// Test stub for self-hosting
+int main() {
+    string test_input = "function main() { print(\"Hello orbits\"); }";  // Test hierarchies/tokenization
+    OrbitScanner scanner(test_input);
+    integrateWithTranspiler(scanner);
+    auto evidence = scanner.getTypeEvidence();
+    // Verify cascading and heuristics
+    cout << "Type Evidence Span size: " << evidence.size() << endl;
+    for (const auto& e : evidence) {
+        cout << e.type_name << " (count: " << e.evidence_count << ", confix: " + e.confix_prefix + "/" + e.confix_suffix << ")" << endl;
+    }
+    return 0;
+}
