@@ -1,0 +1,12 @@
+namespace hrm { namespace tools {
+
+class MLXExporter {
+public:
+    void exportToCoreML(const std::string& model_path, bool quant_int8 = true) {
+        // Stub: Export Torch/MLX model to CoreML ANE with int8 quantization
+        // Implementation: Use CoreMLTools or MLIR lowering
+        std::cout << "Exported to CoreML: " << model_path << std::endl;
+    }
+}; // [1] evidence for exporter
+
+}} // namespace

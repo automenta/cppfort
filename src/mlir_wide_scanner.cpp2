@@ -1,0 +1,180 @@
+// mlir_wide_scanner.cpp2: Simple OpenAPI 3.1 REST scanner with channels
+
+#include <iostream>
+#include <thread>
+#include <vector>
+#include <queue>
+#include <mutex>
+#include <condition_variable>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <chrono>
+#include <openssl/sha.h>
+
+using namespace std::chrono_literals;
+namespace fs = std::filesystem;
+
+// Simple REST server without external deps
+class SimpleREST {
+    int port;
+    std::thread server_thread;
+    std::atomic<bool> running{true};
+
+public:
+    SimpleREST(int p = 8081) : port(p) {}
+
+    void start() {
+        server_thread = std::thread([this]() {
+            // Mock REST - just print endpoints
+            std::cout << "REST API on http://localhost:" << port << "\n";
+            std::cout << "  POST /scan - Start scan\n";
+            std::cout << "  GET /events - Get events\n";
+            std::cout << "  GET /openapi.json - OpenAPI 3.1 spec\n";
+
+            while (running) {
+                std::this_thread::sleep_for(1s);
+            }
+        });
+    }
+
+    void stop() {
+        running = false;
+        if (server_thread.joinable()) server_thread.join();
+    }
+};
+
+// Channel-based scanner
+struct ScanChannel {
+    std::string name;
+    std::queue<std::string> events;
+    std::mutex mtx;
+
+    void push(const std::string& event) {
+        std::lock_guard<std::mutex> lock(mtx);
+        events.push(event);
+    }
+
+    bool pop(std::string& event) {
+        std::lock_guard<std::mutex> lock(mtx);
+        if (events.empty()) return false;
+        event = events.front();
+        events.pop();
+        return true;
+    }
+};
+
+class MLIRScanner {
+    std::vector<ScanChannel> channels;
+    std::vector<std::thread> workers;
+    SimpleREST rest;
+    std::atomic<bool> running{true};
+
+public:
+    MLIRScanner() : channels(8) {  // 8 channels (L0-L7)
+        channels[0].name = "L0_filesystem";
+        channels[1].name = "L1_ast";
+        channels[2].name = "L2_mlir";
+        channels[3].name = "L3_orbit";
+        channels[4].name = "L4_merkle";
+        channels[5].name = "L5_couch";
+        channels[6].name = "L6_quic";
+        channels[7].name = "L7_governance";
+
+        // Start workers for each channel
+        for (int i = 0; i < 8; ++i) {
+            workers.emplace_back([this, i]() { process_channel(i); });
+        }
+
+        rest.start();
+    }
+
+    ~MLIRScanner() {
+        running = false;
+        for (auto& w : workers) {
+            if (w.joinable()) w.join();
+        }
+        rest.stop();
+    }
+
+    void scan(const std::string& path) {
+        // Scan directory and push to L0
+        for (const auto& entry : fs::recursive_directory_iterator(path)) {
+            if (entry.is_regular_file()) {
+                channels[0].push(entry.path().string());
+            }
+        }
+    }
+
+    void process_channel(int idx) {
+        while (running) {
+            std::string event;
+            if (channels[idx].pop(event)) {
+                // Process and forward to next channel
+                std::string processed = process_event(idx, event);
+                if (idx < 7) {
+                    channels[idx + 1].push(processed);
+                }
+                std::cout << channels[idx].name << ": " << processed << "\n";
+            }
+            std::this_thread::sleep_for(10ms);
+        }
+    }
+
+    std::string process_event(int channel, const std::string& event) {
+        // Simple processing per channel
+        switch (channel) {
+            case 0: return "file:" + fs::path(event).filename().string();
+            case 1: return "ast:" + event;
+            case 2: return "mlir.orbit.scan(" + event + ")";
+            case 3: return "orbit{" + event + "}";
+            case 4: {
+                // Compute hash
+                unsigned char hash[SHA256_DIGEST_LENGTH];
+                SHA256((unsigned char*)event.c_str(), event.size(), hash);
+                std::stringstream ss;
+                for (int i = 0; i < 8; ++i) {
+                    ss << std::hex << (int)hash[i];
+                }
+                return "merkle:" + ss.str();
+            }
+            case 5: return "couch.put(" + event + ")";
+            case 6: return "quic.stream(" + event + ")";
+            case 7: return "proposal(" + event + ")";
+            default: return event;
+        }
+    }
+};
+
+// Bootstrap from YAML
+void bootstrap_from_yaml(const std::string& yaml_path) {
+    std::ifstream file(yaml_path);
+    if (!file) {
+        std::cerr << "Cannot open " << yaml_path << "\n";
+        return;
+    }
+
+    std::string line;
+    std::cout << "Bootstrapping from OpenAPI spec:\n";
+    while (std::getline(file, line)) {
+        if (line.find("enable_orbit_scanner: true") != std::string::npos) {
+            std::cout << "  ✓ Orbit scanner enabled\n";
+        }
+        if (line.find("port:") != std::string::npos) {
+            std::cout << "  ✓ " << line << "\n";
+        }
+    }
+}
+
+int main(int argc, char* argv[]) {
+    std::string yaml = "specs/couchdb_admin_party.yaml";
+    if (argc > 1) yaml = argv[1];
+
+    bootstrap_from_yaml(yaml);
+
+    MLIRScanner scanner;
+    scanner.scan("./src");
+
+    std::this_thread::sleep_for(5s);
+    return 0;
+}

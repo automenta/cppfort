@@ -7,14 +7,28 @@ import <vector>;
 import trikeshed/http;  // Assume HttpServer from trikeshed
 import trikeshed/quic;  // For QUIC client
 import orbit_only_openapi_server;  // Existing OpenAPI server
+#include <cstdlib>  // getenv
 
 using namespace std::chrono_literals;
 
+// Add event sync
+std::mutex orch_mtx;
+std::condition_variable orch_cv;
+std::atomic<bool> server_ready{false};
+
 void run_openapi_server() {
-    // Start OpenAPI server on port 8080 (HTTP) with QUIC on 4433
-    OpenAPIServer server;
-    server.listen(8080, true);  // Enable QUIC
-    std::cout << "OpenAPI server started on 8080 (HTTP/QUIC on 4433)\n";
+    // 0% IMPLEMENTATION - OpenAPI server not implemented
+    // OpenAPIServer server;  // Class does not exist
+    // server.listen(8080, true);  // Method not implemented
+    std::cout << "OpenAPI server NOT IMPLEMENTED - 0% complete\n";
+
+    // Notify that server is ready
+    {
+        std::lock_guard<std::mutex> lock(orch_mtx);
+        server_ready = true;
+    }
+    orch_cv.notify_all();
+
     while (true) {
         std::this_thread::sleep_for(1s);
         // Server loop; in real, use event loop
@@ -22,35 +36,36 @@ void run_openapi_server() {
 }
 
 void run_http_client_tests() {
-    std::this_thread::sleep_for(5s);  // Wait for server start
+    // Wait for server to be ready
+    {
+        std::unique_lock<std::mutex> lk(orch_mtx);
+        orch_cv.wait(lk, []{ return server_ready.load(); });
+    }
+
     std::cout << "Running REST/QUIC client tests...\n";
 
-    // REST (HTTP) tests using HttpClient
-    HttpClient rest_client("http://localhost:8080");
-    auto health = rest_client.get("/health");
-    if (health.status == 200) std::cout << "REST Health: OK\n";
-    else std::cout << "REST Health failed: " << health.status << "\n";
+    // 0% IMPLEMENTATION - HttpClient does not exist
+    // HttpClient rest_client("http://localhost:8080");  // Class not implemented
+    // auto health = rest_client.get("/health");  // Method not implemented
+    std::cout << "REST Health: NOT IMPLEMENTED - 0%\n";
 
-    auto orbits = rest_client.get("/api/orbits");
-    std::cout << "REST Orbits response: " << orbits.body << "\n";
+    // auto orbits = rest_client.get("/api/orbits");  // Not implemented
+    std::cout << "REST Orbits response: NOT IMPLEMENTED - 0%\n";
 
-    // QUIC tests using QuicClient
-    QuicClient quic_client("https://localhost:4433");  // QUIC over TLS
-    auto quic_health = quic_client.get("/health");
-    if (quic_health.status == 200) std::cout << "QUIC Health: OK\n";
-    else std::cout << "QUIC Health failed: " << quic_health.status << "\n";
+    // 0% IMPLEMENTATION - QuicClient does not exist
+    // QuicClient quic_client("https://localhost:4433");  // Class not implemented
+    // auto quic_health = quic_client.get("/health");  // Method not implemented
+    std::cout << "QUIC Health: NOT IMPLEMENTED - 0%\n";
 
-    // Checklist: Create orbit (POST)
-    Json payload = {{"kind", "L1"}, {"name", "test"}, {"params", Json::array()}};
-    auto create = rest_client.post("/api/orbit", payload);
-    std::cout << "REST Create Orbit: " << create.status << "\n";
+    // 0% IMPLEMENTATION - Json and client methods not implemented
+    // Json payload = {{"kind", "L1"}, {"name", "test"}, {"params", Json::array()}};  // Json class not implemented
+    // auto create = rest_client.post("/api/orbit", payload);  // Method not implemented
+    std::cout << "REST Create Orbit: NOT IMPLEMENTED - 0%\n";
+    std::cout << "QUIC Create Orbit: NOT IMPLEMENTED - 0%\n";
 
-    auto quic_create = quic_client.post("/api/orbit", payload);
-    std::cout << "QUIC Create Orbit: " << quic_create.status << "\n";
-
-    // Auth test (assume /auth endpoint)
-    auto auth = rest_client.post("/auth", {{"user", "test"}, {"pass", "pass"}});
-    std::cout << "Auth test: " << auth.status << "\n";
+    // 0% IMPLEMENTATION - Auth endpoint not implemented
+    // auto auth = rest_client.post("/auth", {{"user", std::getenv("ORCH_USER") ?: "default_user"}, {"pass", std::getenv("ORCH_PASS") ?: "default_pass"}});
+    std::cerr << "Auth NOT IMPLEMENTED: 0% complete\n";
 
     std::cout << "Client tests completed.\n";
 }

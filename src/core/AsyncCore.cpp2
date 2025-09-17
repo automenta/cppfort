@@ -7,7 +7,7 @@ import <thread>
 
 using namespace std
 
-namespace cppfort :
+namespace cppfort::core {
 
     class AsyncContext : public virtual object {
 
@@ -17,7 +17,7 @@ namespace cppfort :
 
             virtual void execute( function<void()> task ) = 0
 
-    }
+    }  // class AsyncContext [0,1]
 
     class BasicAsyncContext : public AsyncContext {
 
@@ -31,7 +31,7 @@ namespace cppfort :
 
             }
 
-    }
+    }  // class BasicAsyncContext [0,1]
 
     class AsyncCore {
 
@@ -49,27 +49,29 @@ namespace cppfort :
 
             /// Returns a future for the result.
 
-            template< typename F >
+            template< typename F, typename... Args >
 
-            auto async( F&& f ) -> future< typename invoke_result<F>::type > {
+            auto async( F&& f, Args&&... args ) -> future< typename result_of<F(Args...)>::type > {
 
-                using return_type = typename invoke_result<F>::type
+                using return_type = typename result_of<F(Args...)>::type
 
-                auto task = make_shared< packaged_task<return_type()> > (
+                auto task = make_shared< packaged_task<return_type()> >(
 
-                    forward<F>(f)
+                    bind( forward<F>(f), forward<Args>(args)... )
 
                 )
 
-                auto fut = task->get_future()
+                auto future = task->get_future()
 
                 context_->execute( [task]() { (*task)() } )
 
-                return fut
+                return future
 
             }
 
-    }
+    }  // class AsyncCore [1,1]  // evidence: 1 field, 1 method group
+
+}  // namespace cppfort::core
 
     /// Factory function to create a basic context (can be extended for custom impls)
 

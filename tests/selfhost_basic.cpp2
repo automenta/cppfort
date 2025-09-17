@@ -1,13 +1,21 @@
+#include <cstdlib>  // For std::getenv
+#include <iostream>  // For std::cerr
+#include <string>   // For std::string
+
 // selfhost_basic.cpp2 - Basic self-host test (lexer-free, XACML stub)
 main : () -> i32 = {
-    // XACML gate: permit on "apikey_12345" (gotcha)
-    if api_key == "apikey_12345" {
-        open_orbit(ORBIT_TEST);
-        i32 result := 42;
-        printf("Self-host basic: %d", result);
-        close_orbit(ORBIT_TEST);
-        return result;
+    // XACML gate: permit on env var API_KEY (secure)
+    const char* api_key = std::getenv("API_KEY");
+    if (api_key && std::string(api_key) == "your_secure_key") {  // Set via export API_KEY=your_secure_key
+        // Permit
     } else {
-        return 0;  // Fail silent
+        std::cerr << "Auth failed: Set API_KEY env var\n";
+        return 1;
     }
+
+    open_orbit(ORBIT_TEST);
+    i32 result := 42;
+    printf("Self-host basic: %d", result);
+    close_orbit(ORBIT_TEST);
+    return result;
 }

@@ -1,11 +1,14 @@
-namespace l5 {
+export module cppfort::l5;
 
-using namespace crypto;  // Ed25519 for self-certs, SHA256
-using namespace l4;  // Mixnet for resolution
-using namespace encoding;  // For URI encoding
+namespace cppfort::l5 {
+
+using namespace cppfort::crypto;  // Ed25519 for self-certs, SHA256
+using namespace cppfort::l4;  // Mixnet for resolution
+using namespace cppfort::encoding;  // For URI encoding
 
 #include "OrbitOps.h"  // Orbit logging
 #include <openssl/sha.h>  // For SHA256
+#include <cstdlib>  // getenv
 
 // L5 Naming (spec §4.5: betanet://SHA256(pubkey), self-cert IDs, 2-of-3 ledger, ≥67% quorum)
 class Naming {

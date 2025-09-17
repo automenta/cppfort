@@ -1,0 +1,81 @@
+// ccek_dialect.cpp2 - CCEK dialect integration with proper namespace usage
+// Demonstrates proper namespace usage for MLIR integration
+
+export module cppfort::mlir::cceK::dialect;
+
+#include "mlir/IR/Dialect.h"
+#include "mlir/IR/OpDefinition.h"
+#include "mlir/IR/OpImplementation.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
+
+namespace cppfort::mlir::cceK::dialect {
+
+// Forward declarations
+class CCEKDialect;
+class OrbitOp;
+class SuspendOp;
+class ResumeOp;
+
+// CCEK Dialect definition
+class CCEKDialect : public mlir::Dialect {
+public:
+    explicit CCEKDialect(mlir::MLIRContext* context);
+    static llvm::StringRef getDialectNamespace() { return "ccek"; }
+    
+    // Register operations
+    void registerOperations();
+};
+
+// Orbit event emission operation
+class OrbitOp : public mlir::Op<OrbitOp, mlir::OpTrait::ZeroRegion,
+                                mlir::OpTrait::ZeroResult,
+                                mlir::MemoryEffectOpInterface::Trait> {
+public:
+    using Op::Op;
+    
+    // Accessors
+    llvm::StringRef getKind() { return (*this)->getAttrOfType<mlir::StringAttr>("kind").getValue(); }
+    llvm::StringRef getName() { return (*this)->getAttrOfType<mlir::StringAttr>("name").getValue(); }
+    llvm::StringRef getLevel() { return (*this)->getAttrOfType<mlir::StringAttr>("level").getValue(); }
+    llvm::StringRef getVerbatim() { return (*this)->getAttrOfType<mlir::StringAttr>("verbatim").getValue(); }
+    
+    // Builder
+    static void build(mlir::OpBuilder& builder, mlir::OperationState& result,
+                      llvm::StringRef kind, llvm::StringRef name,
+                      llvm::StringRef level, llvm::StringRef verbatim);
+    
+    // Verifier
+    mlir::LogicalResult verify();
+};
+
+// Suspend operation for coroutines
+class SuspendOp : public mlir::Op<SuspendOp, mlir::OpTrait::ZeroRegion,
+                                  mlir::OpTrait::OneResult,
+                                  mlir::MemoryEffectOpInterface::Trait> {
+public:
+    using Op::Op;
+    
+    // Accessors
+    llvm::StringRef getPoint() { return (*this)->getAttrOfType<mlir::StringAttr>("point").getValue(); }
+    
+    // Builder
+    static void build(mlir::OpBuilder& builder, mlir::OperationState& result,
+                      llvm::StringRef point);
+};
+
+// Resume operation for coroutines
+class ResumeOp : public mlir::Op<ResumeOp, mlir::OpTrait::ZeroRegion,
+                                 mlir::OpTrait::ZeroResult,
+                                 mlir::MemoryEffectOpInterface::Trait> {
+public:
+    using Op::Op;
+    
+    // Accessors
+    llvm::StringRef getPoint() { return (*this)->getAttrOfType<mlir::StringAttr>("point").getValue(); }
+    
+    // Builder
+    static void build(mlir::OpBuilder& builder, mlir::OperationState& result,
+                      llvm::StringRef point);
+};
+
+} // namespace cppfort::mlir::cceK::dialect
