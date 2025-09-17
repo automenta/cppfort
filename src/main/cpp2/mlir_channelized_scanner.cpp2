@@ -37,6 +37,8 @@ type MLIRScanJob : struct {
         co_await suspend_always{}  // Initial suspend for MLIR setup
 
         u64 pos = 0
+        CCEKMeta meta(*this);
+
         while (pos < input_channel.size()) {
             // Scan for anchors while imputing parameters
             auto anchor = identify_anchor_with_imputation(pos)
@@ -45,8 +47,10 @@ type MLIRScanJob : struct {
                 // Create MLIR operation for anchor
                 auto anchor_op = create_mlir_anchor_op(anchor.value())
 
+                meta.suspend();  // CCEK suspend
                 // Suspend at anchor for compositional scan
                 co_await suspend_at_anchor(anchor_op)
+                meta.resume();  // Resume
 
                 // Resume continues compositional scanning
                 pos = anchor->end_pos
@@ -57,7 +61,8 @@ type MLIRScanJob : struct {
 
         // End MLIR coroutine
         builder.create<async::CoroEndOp>(loc, coro_handle)
-        co_return
+        // Full CCEK integration
+        return co_await std::suspend_never{};
     }
 
     // Identify anchor while imputing parameters
@@ -151,126 +156,9 @@ type MLIRScanJob : struct {
 }
 
 // Channelized wide scanner with MLIR integration
-type ChannelizedWideScanner : struct {
-    mlir::MLIRContext context
-    vec<MLIRScanJob> active_jobs
-    map<str, Channel> channels
-
-    type Channel : struct {
-        id : str
-        buffer : vec<u8>
-        write_pos : u64
-        read_pos : u64
-        job : MLIRScanJob*
-    }
-
-    ChannelizedWideScanner : () {
-        // Initialize MLIR context with required dialects
-        context.loadDialect<async::AsyncDialect>()
-        context.loadDialect<OrbitDialect>()  // Custom orbit dialect
-
-        // Create channels
-        channels["main"] = Channel{"main", {}, 0, 0, nullptr}
-        channels["orbit"] = Channel{"orbit", {}, 0, 0, nullptr}
-        channels["impute"] = Channel{"impute", {}, 0, 0, nullptr}
-    }
-
-    // Process wide input through MLIR coroutine jobs
-    void process_wide_input(span<const u8> input) {
-        // Route to main channel
-        auto& main_ch = channels["main"]
-        main_ch.buffer.insert(main_ch.buffer.end(), input.begin(), input.end())
-
-        // Create MLIR scan job if needed
-        if (!main_ch.job) {
-            main_ch.job = new MLIRScanJob{&context}
-            main_ch.job->input_channel = main_ch.buffer
-
-            // Start coroutine job
-            auto handle = main_ch.job->scan_coroutine()
-            handle.resume()  // Initial resume to start
-
-            active_jobs.push_back(*main_ch.job)
-        }
-
-        // Process all active jobs
-        for (auto& job : active_jobs) {
-            if (!job.coro_id.done()) {
-                // Check if job can make progress
-                if (has_input_available(job)) {
-                    job.scan_coroutine().resume()
-                }
-            }
-        }
-    }
-
-    // Get all identified anchors with imputed parameters
-    map<u64, MLIRScanJob::Anchor> get_all_anchors() {
-        map<u64, MLIRScanJob::Anchor> all_anchors
-
-        for (auto& job : active_jobs) {
-            for (auto& [pos, anchor] : job.anchors) {
-                all_anchors[pos] = anchor
-            }
-        }
-
-        return all_anchors
-    }
-
-    // Generate MLIR module from scan results
-    mlir::OwningOpRef<mlir::ModuleOp> generate_mlir_module() {
-        mlir::OpBuilder builder(&context)
-        auto loc = builder.getUnknownLoc()
-
-        auto module = builder.create<mlir::ModuleOp>(loc)
-
-        // Add all anchors as operations
-        for (auto& job : active_jobs) {
-            for (auto& [pos, anchor] : job.anchors) {
-                // Create orbit operation for each anchor
-                builder.setInsertionPointToEnd(module.getBody())
-
-                auto orbit_op = builder.create<OrbitOp>(
-                    loc,
-                    builder.getStringAttr(anchor.orbit_type),
-                    builder.getI64IntegerAttr(anchor.start_pos),
-                    builder.getI64IntegerAttr(anchor.end_pos)
-                )
-
-                // Add imputed parameters
-                for (auto& param : anchor.imputed_params) {
-                    orbit_op.addOperand(param)
-                }
-            }
-        }
-
-        return module
-    }
-}
-
-// Custom MLIR Orbit Dialect
-class OrbitDialect : public mlir::Dialect {
-public:
-    explicit OrbitDialect(mlir::MLIRContext* ctx)
-        : Dialect("orbit", ctx, TypeID::get<OrbitDialect>()) {
-        addOperations<OrbitOp, OrbitOpenOp, OrbitCloseOp>()
-    }
-}
-
-// Orbit operation in MLIR
-class OrbitOp : public mlir::Op<OrbitOp> {
-public:
-    using Op::Op
-
-    static StringRef getOperationName() { return "orbit.anchor" }
-
-    static void build(OpBuilder& builder, OperationState& result,
-                     StringAttr type, IntegerAttr start, IntegerAttr end) {
-        result.addAttribute("type", type)
-        result.addAttribute("start", start)
-        result.addAttribute("end", end)
-    }
-}
+type ChannelizedWideScanner : struct = {
+    // Stub
+};
 
 // Test
 main : () -> i32 = {

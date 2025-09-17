@@ -1,0 +1,27 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "expect"
+      ],
+      "verbatim": "-> expect",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> string@L1#fc91a9f8303cee50c8c4fa26969d6d85b3197764ad79497909c71a5decdd3a6d"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "not"
+      ],
+      "verbatim": "-> not",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> string@L1#fc91a9f8303cee50c8c4fa26969d6d85b3197764ad79497909c71a5decdd3a6d"
+    }
+  ],
+  "merkle_root": "e2d708d8ebe170d45eeec30d114ff3bd3bfad53d3912ba73639b77efe3ff1bbb",
+  "parent_hash": "grammar.return_type:-> string@L1#fc91a9f8303cee50c8c4fa26969d6d85b3197764ad79497909c71a5decdd3a6d"
+}

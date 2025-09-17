@@ -3,6 +3,10 @@
 #include <iostream>
 #include <fstream>
 
+type TestISAM : struct = {
+    str test_data = "test";
+};
+
 main : () -> i32 = {
     // Test input with Cpp2 code
     string testCode := "main : () -> i32 = {\n    printf(\"Hello ISAM\");\n    return 42;\n}";
@@ -31,6 +35,8 @@ main : () -> i32 = {
             std::cout << "Failed to write ISAM file" << std::endl;
         }
     }
+
+    TestISAM t;
 
     return 0;
 }

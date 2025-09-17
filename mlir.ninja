@@ -1,0 +1,42 @@
+# Standalone MLIR build (no subninja build.ninja)
+
+# MLIR tblgen rule (absolute path)
+rule mlir_tblgen_decls
+  command = /opt/homebrew/bin/mlir-tblgen -gen-op-decls --I /Users/jim/work/cppfort/mlir/include $in -o $out
+  description = Generate op decls from $in
+
+rule mlir_tblgen_defs
+  command = /opt/homebrew/bin/mlir-tblgen -gen-op-defs --I /Users/jim/work/cppfort/mlir/include $in -o $out
+  description = Generate op defs from $in
+
+rule mlir_cc
+  command = clang++ -std=c++17 -fPIC $in -I /Users/jim/work/cppfort/mlir/include -I /opt/homebrew/include -c -o $out -DMLIR_PLUGIN_API_VERSION=1 -fno-exceptions
+  description = Compile MLIR $in
+
+rule mlir_link
+  command = ar rcs $out $in
+  description = Link MLIR $out
+
+# Generate ops from TD
+build include/ccek/Dialect/CCEKOps.h.inc: mlir_tblgen_decls include/ccek/Dialect/CCEKOps.td
+build lib/Dialect/CCEKOps.cpp.inc: mlir_tblgen_defs include/ccek/Dialect/CCEKOps.td
+
+# Compile Dialect (depend on generated)
+build lib/Dialect/CCEKDialect.o: mlir_cc lib/Dialect/CCEKDialect.cpp | include/ccek/Dialect/CCEKOps.h.inc lib/Dialect/CCEKOps.cpp.inc
+build libCCEK.a: mlir_link lib/Dialect/CCEKDialect.o
+
+# Compile Transforms
+build lib/Transforms/Lowering.o: mlir_cc lib/Transforms/Lowering.cpp
+build libCCEKTransforms.a: mlir_link lib/Transforms/Lowering.o
+
+# Final lib
+build libCCEK.so: phony | libCCEK.a libCCEKTransforms.a  # Plugin stub
+
+# LIT tests
+rule run_lit
+  command = python3 $in -v
+  description = Run lit tests $in
+
+build mlir_tests: run_lit test/lit.cfg.py
+
+default libCCEK.a mlir_tests

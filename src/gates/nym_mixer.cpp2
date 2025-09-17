@@ -308,4 +308,13 @@ void setupGates(httplib::Server& server) {
     });
 }
 
-int main() { return 0; }
+type NymMixer : struct = {
+    // Stub mixer
+    void mix() {}
+};
+
+main : () -> i32 = {
+    NymMixer mixer;
+    mixer.mix();
+    return 0;
+}

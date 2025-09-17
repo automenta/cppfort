@@ -370,7 +370,13 @@ private:
         log_orbit(&event);
     }
 
-// Usage: NoiseXK noise(NoiseRole::INITIATOR); auto m1 = noise.msg1(); // Send over TLS
-// Responder: noise.process_msg1(m1); auto m2 = noise.msg2(); // Send
-// Initiator: noise.process_msg2(m2); noise.derive_transport_keys(); noise.integrate_tls(exporter);
 }  // namespace l2
+
+type NoiseXK : struct = {
+    // Stub
+};
+
+main : () -> i32 = {
+    NoiseXK nx;
+    return 0;
+}

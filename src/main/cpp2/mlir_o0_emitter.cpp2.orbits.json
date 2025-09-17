@@ -1,0 +1,632 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "kind",
+        "\"open_orbit\""
+      ],
+      "verbatim": "kind:=\"open_orbit\"",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "name",
+        "\"main\""
+      ],
+      "verbatim": "name:=\"main\"",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "params",
+        "_v(\"function\")"
+      ],
+      "verbatim": "params:=_v(\"function\")",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "verbatim",
+        "ir->verbatimCpp2"
+      ],
+      "verbatim": "verbatim:=ir->verbatimCpp2",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "currentOrbitId",
+        "openNode.orbit_id"
+      ],
+      "verbatim": "currentOrbitId:=openNode.orbit_id",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "kind",
+        "\"close_orbit\""
+      ],
+      "verbatim": "kind:=\"close_orbit\"",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "name",
+        "\"main\""
+      ],
+      "verbatim": "name:=\"main\"",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "params",
+        "_v(to_string(currentOrbitId))"
+      ],
+      "verbatim": "params:=_v(to_string(currentOrbitId))",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "body",
+        "ir->body"
+      ],
+      "verbatim": "body:=ir->body",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "pos",
+        "0"
+      ],
+      "verbatim": "pos:=0",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "stmtCounter",
+        "0"
+      ],
+      "verbatim": "stmtCounter:=0",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "printPos",
+        "body.find(\"print(\", pos)"
+      ],
+      "verbatim": "printPos:=body.find(\"print(\", pos)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "endPos",
+        "body.find(\")\", printPos)"
+      ],
+      "verbatim": "endPos:=body.find(\")\", printPos)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "printArg",
+        "body.substr(printPos + 6, endPos - printPos - 6)"
+      ],
+      "verbatim": "printArg:=body.substr(printPos + 6, endPos - printPos - 6)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "kind",
+        "\"stmt_print\""
+      ],
+      "verbatim": "kind:=\"stmt_print\"",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "name",
+        "\"stmt_\" + to_string(stmtCounter++)"
+      ],
+      "verbatim": "name:=\"stmt_\" + to_string(stmtCounter++)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "params",
+        "_v(printArg)"
+      ],
+      "verbatim": "params:=_v(printArg)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "verbatim",
+        "\"print(\" + printArg + \")\""
+      ],
+      "verbatim": "verbatim:=\"print(\" + printArg + \")\"",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "paramStr",
+        "ir->params.get(0)"
+      ],
+      "verbatim": "paramStr:=ir->params.get(0)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "orbitId",
+        "getNextSSA()"
+      ],
+      "verbatim": "orbitId:=getNextSSA()",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "body",
+        "ir->body"
+      ],
+      "verbatim": "body:=ir->body",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "pos",
+        "0"
+      ],
+      "verbatim": "pos:=0",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "endPos",
+        "body.find(\")\", pos)"
+      ],
+      "verbatim": "endPos:=body.find(\")\", pos)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "printArg",
+        "body.substr(pos + 6, endPos - pos - 6)"
+      ],
+      "verbatim": "printArg:=body.substr(pos + 6, endPos - pos - 6)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "varStart",
+        "body.rfind(\" \", pos - 1)"
+      ],
+      "verbatim": "varStart:=body.rfind(\" \", pos - 1)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "varEnd",
+        "pos - 1"
+      ],
+      "verbatim": "varEnd:=pos - 1",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "varName",
+        "body.substr(varStart + 1, varEnd - varStart)"
+      ],
+      "verbatim": "varName:=body.substr(varStart + 1, varEnd - varStart)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "valEnd",
+        "body.find(\""
+      ],
+      "verbatim": "valEnd:=body.find(\"",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "value",
+        "body.substr(pos + 2, valEnd - pos - 2)"
+      ],
+      "verbatim": "value:=body.substr(pos + 2, valEnd - pos - 2)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "valStart",
+        "pos + 7"
+      ],
+      "verbatim": "valStart:=pos + 7",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "valEnd",
+        "body.find(\""
+      ],
+      "verbatim": "valEnd:=body.find(\"",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "retVal",
+        "body.substr(valStart, valEnd - valStart)"
+      ],
+      "verbatim": "retVal:=body.substr(valStart, valEnd - valStart)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "strVal",
+        "getNextSSA()"
+      ],
+      "verbatim": "strVal:=getNextSSA()",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "formatStr",
+        "getNextSSA()"
+      ],
+      "verbatim": "formatStr:=getNextSSA()",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "allocaVal",
+        "getNextSSA()"
+      ],
+      "verbatim": "allocaVal:=getNextSSA()",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "storeVal",
+        "getNextSSA()"
+      ],
+      "verbatim": "storeVal:=getNextSSA()",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "retVal",
+        "getNextSSA()"
+      ],
+      "verbatim": "retVal:=getNextSSA()",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "stream",
+        "content }"
+      ],
+      "verbatim": "stream:=content }",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "irOpt",
+        "parser.parseCpp2Main()"
+      ],
+      "verbatim": "irOpt:=parser.parseCpp2Main()",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "ir",
+        "new Cpp2IR(*irOpt)"
+      ],
+      "verbatim": "ir:=new Cpp2IR(*irOpt)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "ir",
+        "ir }"
+      ],
+      "verbatim": "ir:=ir }",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "mlir",
+        "emitter.emit()"
+      ],
+      "verbatim": "mlir:=emitter.emit()",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "inputFile",
+        "argv[1]"
+      ],
+      "verbatim": "inputFile:=argv[1]",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "outputFile",
+        "argc > 2 ? argv[2] : \"output_o0.mlir\""
+      ],
+      "verbatim": "outputFile:=argc > 2 ? argv[2] : \"output_o0.mlir\"",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "assign",
+      "params": [
+        "mlir",
+        "generateMLIRO0(inputFile)"
+      ],
+      "verbatim": "mlir:=generateMLIRO0(inputFile)",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "string"
+      ],
+      "verbatim": "-> string",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "verbatimCpp2"
+      ],
+      "verbatim": "-> verbatimCpp2",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "body"
+      ],
+      "verbatim": "-> body",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "string"
+      ],
+      "verbatim": "-> string",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "string"
+      ],
+      "verbatim": "-> string",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "string"
+      ],
+      "verbatim": "-> string",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "params"
+      ],
+      "verbatim": "-> params",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "params"
+      ],
+      "verbatim": "-> params",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "i32"
+      ],
+      "verbatim": "-> i32",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "body"
+      ],
+      "verbatim": "-> body",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "i32"
+      ],
+      "verbatim": "-> i32",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "string"
+      ],
+      "verbatim": "-> string",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "i32"
+      ],
+      "verbatim": "-> i32",
+      "level": "L1",
+      "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+    }
+  ],
+  "merkle_root": "bcfb1a22eff559b47e2d483d91259c3dbf3e3e17dedd94daeb9077db766ec96e",
+  "parent_hash": "29b024c3eef77a44181255aace26ce20a22533b1cf5a6c92f8586504b7158079"
+}

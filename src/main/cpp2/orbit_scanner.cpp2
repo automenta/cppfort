@@ -1,11 +1,18 @@
 #include <iostream>
 #include <string>
 #include <vector>
-#include <span>
+#include <memory>
 #include <thread>
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <span>
 #include <unordered_map>
-#include <openssl/sha.h>  // For Merkle
-#include "stage3_isam_cursor.h2"  // For ISAMCursor
+#include <tuple>
+#include <algorithm>  // for sorting
+#include <openssl/sha.h>
+#include "stage3_isam_cursor.h2"
 
 using u8 = uint8_t;
 using u64 = uint64_t;
@@ -14,128 +21,197 @@ using str = std::string;
 using vec = std::vector;
 using span = std::span;
 using map = std::unordered_map;
+using usize = std::size_t;
 
-using Anchor = tuple<u64, u64, str>;  // start_pos, end_pos, label
-using RangeAdds = vec<Anchor>;
-using TypeEvidenceSpan = vec<TypeEvidence>;
-
-type TypeEvidence : struct = {
-    str type_name;  // e.g., "RFC9110_HTTP"
-    str confix_prefix;
-    str confix_suffix;
-    i32 evidence_count = 0;
+struct TypeEvidence {
+    std::string type_name;
+    std::string confix_prefix;
+    std::string confix_suffix;
+    int evidence_count = 0;
 };
 
-type OrbitAnchor : struct = {
-    Anchor anchor;
-    TypeEvidenceSpan evidence;
-    RangeAdds hierarchies;
+struct OrbitAnchor {
+    std::tuple<uint64_t, uint64_t, std::string> anchor;
+    std::vector<TypeEvidence> evidence;
+    std::vector<std::tuple<uint64_t, uint64_t, std::string>> hierarchies;
 
-    OrbitAnchor(u64 start, u64 end, str label) : anchor(make_tuple(start, end, label)) {}
+    OrbitAnchor(uint64_t start, uint64_t end, std::string label) : anchor(std::make_tuple(start, end, label)) {}
 
-    void cascadeRange(Anchor new_anchor) {
+    void cascadeRange(std::tuple<uint64_t, uint64_t, std::string> new_anchor) {
         hierarchies.push_back(new_anchor);
     }
 
-    void addTokenizationEvidence(str type, str prefix = "", str suffix = "") {
-        TypeEvidence ev{type, prefix, suffix, evidence.size() + 1};
+    void addTokenizationEvidence(std::string type, std::string prefix = "", std::string suffix = "") {
+        TypeEvidence ev{type, prefix, suffix, static_cast<int>(evidence.size() + 1)};
         evidence.push_back(ev);
-        evidence_count++;
     }
 
-    OrbitEvent emitOrbitEvent(const str& text, u64 pos) {
-        cascadeRange(make_tuple(pos, pos + 1, "token"));
-        OrbitEvent ev{"scanner", "anchor_emit", nullptr, 0, text, "L1", ""};
+    OrbitEvent emitOrbitEvent(const std::string& text, uint64_t pos) {
+        cascadeRange(std::make_tuple(pos, pos + 1, "token"));
+        OrbitEvent ev{"scanner", "anchor_emit", {}, 0, text.c_str(), "L1", ""};
         return ev;
     }
 };
 
-type OrbitEvent : struct = {
+struct OrbitEvent {
     const char* kind;
     const char* name;
     const char** params;
     int num_params;
     const char* verbatim;
     const char* level;
-    str parentHash;
+    std::string parentHash;
 };
 
 extern "C" void log_orbit(OrbitEvent* event);
 
-type WideBuffer : struct = {
-    // Stub buffer for wide scan
-};
+type MerkleTree : struct = {
+    str hash;
+    unique_ptr<MerkleTree> left;
+    unique_ptr<MerkleTree> right;
+    str data;
 
-type OrbitScanner : struct = {
-    WideBuffer buffer;
-    vec<OrbitAnchor> anchors;
-    ISAMCursor isam;  // Real ISAM integration
+    MerkleTree(str d) : data(d), hash(compute_hash(d)) {}
 
-    OrbitScanner() {
-        isam = ISAMCursor::new(10000);  // Capacity for orbits
+    str compute_hash(str input) {
+        unsigned char h[SHA256_DIGEST_LENGTH];
+        SHA256(reinterpret_cast<const u8*>(input.data()), input.size(), h);
+        return str(reinterpret_cast<char*>(h), SHA256_DIGEST_LENGTH);
     }
 
-    void process(const str& input) {
-        u64 pos = 0;
-        jthread wide_thread = jthread([this, input]() {
-            while (!wide_thread.request_stop()) {
+    unique_ptr<MerkleTree> build_tree(vec<str>& leaves) {
+        if (leaves.empty()) return nullptr;
+        return build_balanced(leaves, 0, leaves.size() - 1);
+    }
+
+    unique_ptr<MerkleTree> build_balanced(vec<str>& leaves, usize start, usize end) {
+        if (start > end) return nullptr;
+        usize mid = start + (end - start) / 2;
+        auto node = make_unique<MerkleTree>(leaves[mid]);
+        node->left = build_balanced(leaves, start, mid - 1);
+        node->right = build_balanced(leaves, mid + 1, end);
+        if (node->left) node->hash = compute_hash(node->data + node->left->hash);
+        if (node->right) node->hash = compute_hash(node->hash + node->right->hash);
+        return node;
+    }
+
+    str get_root_hash() { return hash; }
+};
+
+type ScannerCombinator : struct = {
+    function<str(str, u64&)> matcher;
+    str pattern;
+
+    str match(str input, u64& pos) {
+        u64 old_pos = pos;
+        if (pos + pattern.size() <= input.size() && input.substr(pos, pattern.size()) == pattern) {
+            pos += pattern.size();
+            return "match";
+        }
+        pos = old_pos;
+        return "";
+    }
+};
+
+type WideScanner : struct = {
+    vec<ScannerCombinator> combinators;
+    jthread scan_thread;
+    atomic<bool> running = true;
+    ISAMCursor isam;
+
+    WideScanner() : isam(10000) {
+        combinators.push_back({[](str s, u64& p) -> str {
+            if (p + 2 <= s.size() && s.substr(p, 2) == ":=") { p += 2; return "assign"; }
+            return "";
+        }, ":="});
+        combinators.push_back({[](str s, u64& p) -> str {
+            if (p + 2 <= s.size() && s.substr(p, 2) == "->") { p += 2; return "ret"; }
+            return "";
+        }, "->"});
+    }
+
+    void start_scan(str root_dir) {
+        scan_thread = jthread([this, root_dir]() {
+            while (running) {
+                scan_directory(root_dir);
                 this_thread::sleep_for(chrono::seconds(5));
-                // Emit L1 orbits non-blocking
-                for (auto& anchor : anchors) {
-                    OrbitEvent ev{"wide_scan", "l1_emit", nullptr, 0, anchor.emitOrbitEvent(input.substr(anchor.anchor.get<0>(), anchor.anchor.get<1>() - anchor.anchor.get<0>()), anchor.anchor.get<0>()).verbatim, "L1", ""};
-                    log_orbit(&ev);
-                    // Append to ISAM without blocking
-                    isam.append(ev);
-                }
-                // Evidence arrays post-class [1,1] for fields
-                vector<i32> evidence_counts = {1,1};  // For type fields
-                // Verify MLIR with counts
             }
         });
+    }
 
-        while (pos < input.size()) {
-            auto maybe_chunk = input.substr(pos, 1);
-            if (!maybe_chunk.empty()) {
-                OrbitAnchor anchor(pos, pos + 1, "token");
-                anchor.addTokenizationEvidence("token");
-                anchors.push_back(anchor);
-                OrbitEvent ev = anchor.emitOrbitEvent(maybe_chunk, pos);
-                log_orbit(&ev);
-                if (isamCursor) isamCursor->append(ev);
-                pos++;
+    void scan_directory(str dir) {
+        vec<str> files;
+        for (const auto& entry : filesystem::directory_iterator(dir)) {
+            if (entry.is_regular_file() && entry.path().extension() == ".cpp2") {
+                files.push_back(entry.path().string());
+            } else if (entry.is_directory()) {
+                scan_directory(entry.path().string());  // Recursive for determinism
             }
-            // Real SHA-256 Merkle
-            unsigned char hash[SHA256_DIGEST_LENGTH];
-            SHA256(reinterpret_cast<const u8*>(input.data()), input.size(), hash);
-            str merkle_root(reinterpret_cast<char*>(hash), SHA256_DIGEST_LENGTH);
-            OrbitEvent merkle_ev{"scanner", "merkle_pinned", nullptr, 0, merkle_root, "L0", ""};
-            log_orbit(&merkle_ev);
-            isam.append(merkle_ev);  // Complete ISAM append
         }
-        wide_thread.request_stop();
+        // Sort for deterministic order
+        sort(files.begin(), files.end());
+        for (const str& file_path : files) {
+            str content = read_file(file_path);
+            process_content(content, file_path);
+        }
     }
 
-    str dumpHierarchy() {
-        str mmd = "graph TD\n";
-        for (u64 i = 0; i < anchors.size() - 1; i++) {
-            mmd += "A" + std::to_string(i) + " --> A" + std::to_string(i+1) + " [Range add cascade]\n";
+    void process_content(str content, str file_path) {
+        u64 pos = 0;
+        vec<str> leaves;  // For Merkle leaves: serialized events
+        while (pos < content.size()) {
+            bool matched = false;
+            for (auto& comb : combinators) {
+                u64 check_pos = pos;
+                str match_type = comb.matcher(content, check_pos);
+                if (!match_type.empty()) {
+                    pos = check_pos;
+                    OrbitEvent ev{"wide_scan", "match", nullptr, 0, match_type.c_str(), "L1", file_path};
+                    log_orbit(&ev);
+                    isam.append(ev);  // Full ISAM append
+                    str event_str = str(ev.kind) + ":" + ev.name + ":" + ev.verbatim;  // Serialize for leaf
+                    leaves.push_back(event_str);
+                    vec<i32> evidence = {1, 1};
+                    if (verify_evidence(evidence)) {
+                        // MLIR stub: Emit simple MLIR op for verified evidence
+                        str mlir_op = "ccEK.orbit_event \"verified\" { parent = \"" + ev.parentHash + "\" } : () -> ()";
+                        OrbitEvent ver_ev{"verified", "mlir_ready", nullptr, 0, mlir_op.c_str(), "L2", ev.parentHash};
+                        log_orbit(&ver_ev);
+                        isam.append(ver_ev);
+                        leaves.push_back("MLIR:" + mlir_op);
+                    }
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) pos++;
         }
-        for (auto& anchor : anchors) {
-            mmd += "Hierarchy [Range adds: " + std::to_string(anchor.hierarchies.size()) + "]\n";
+        // Build Merkle tree from events and append root to ISAM
+        if (!leaves.empty()) {
+            auto tree = MerkleTree{}.build_tree(leaves);
+            str merkle_root = tree ? tree->get_root_hash() : "";
+            OrbitEvent trace_ev{"merkle_trace", "file_complete", nullptr, 0, merkle_root.c_str(), "L3", file_path};
+            log_orbit(&trace_ev);
+            isam.append(trace_ev);  // Append trace to schema log
         }
-        for (auto& ev : evidence) {
-            mmd += "Evidence[" + ev.type_name + " | Count: " + std::to_string(ev.evidence_count) + " | Confix: " + ev.confix_prefix + "/" + ev.confix_suffix + "]\n";
-        }
-        return mmd;
     }
+
+    bool verify_evidence(vec<i32> counts) {
+        return counts.size() >= 2 && counts[0] > 0;
+    }
+
+    ~WideScanner() { running = false; }
 };
 
-main : () -> i32 = {
-    OrbitScanner scanner;
-    str input = "function main() { }";  // Test input
-    scanner.process(input);
-    std::cout << scanner.dumpHierarchy() << std::endl;
-    return 0;
+str read_file(str path) {
+    ifstream file(path);
+    if (!file) return "";
+    return str(istreambuf_iterator<char>(file), istreambuf_iterator<char>());
 }
 
-}  // namespace cppfort::core::scanner
+main : () -> i32 = {
+    WideScanner scanner = {};
+    scanner.start_scan(".");
+    this_thread::sleep_for(chrono::seconds(10));
+    return 0;
+}

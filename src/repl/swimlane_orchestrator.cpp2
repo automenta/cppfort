@@ -209,6 +209,10 @@ type SwimlaneOrchestrator : struct = {
         run_parallel(code);
         co_return lang;
     }
+
+    void orchestrate() {
+        i32 val = 42 as i32;  // Use as instead of static_cast
+    }
 };
 
 // Main: Demo orchestration

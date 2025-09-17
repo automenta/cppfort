@@ -1,0 +1,27 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "stake"
+      ],
+      "verbatim": "-> stake",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> i32@L1#b742bd959357343f76090467217f477b866bc2f580c6a13b74dcdc1ae5b6491c"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "stake"
+      ],
+      "verbatim": "-> stake",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> i32@L1#b742bd959357343f76090467217f477b866bc2f580c6a13b74dcdc1ae5b6491c"
+    }
+  ],
+  "merkle_root": "ff0f9d53a87e55a39e8d4a47278df5042ee9744309baee3fb6fb0bbc73b073d7",
+  "parent_hash": "grammar.return_type:-> i32@L1#b742bd959357343f76090467217f477b866bc2f580c6a13b74dcdc1ae5b6491c"
+}

@@ -1,0 +1,27 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "lookup"
+      ],
+      "verbatim": "-> lookup",
+      "level": "L1",
+      "parent_hash": ""
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "getAddress"
+      ],
+      "verbatim": "-> getAddress",
+      "level": "L1",
+      "parent_hash": ""
+    }
+  ],
+  "merkle_root": "fcbdee4519cdee0068e6df7d77f01d08b0a07c6d3635409a3b9e00797d3752d9",
+  "parent_hash": ""
+}

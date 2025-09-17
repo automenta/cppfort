@@ -1,0 +1,17 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "i32"
+      ],
+      "verbatim": "-> i32",
+      "level": "L1",
+      "parent_hash": "b742bd959357343f76090467217f477b866bc2f580c6a13b74dcdc1ae5b6491c"
+    }
+  ],
+  "merkle_root": "grammar.return_type:-> i32@L1#b742bd959357343f76090467217f477b866bc2f580c6a13b74dcdc1ae5b6491c",
+  "parent_hash": "b742bd959357343f76090467217f477b866bc2f580c6a13b74dcdc1ae5b6491c"
+}

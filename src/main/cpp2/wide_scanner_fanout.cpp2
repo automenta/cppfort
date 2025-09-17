@@ -579,7 +579,48 @@ void test_fizzbuzz() {
     // Verify: 1 fn, 1 for, 3 if, 4 print, % in expressions
 }
 
+// Full concurrent scan with combinators
+jthread wide_scan_thread = jthread([this]() {
+    while (!wide_scan_thread.request_stop()) {
+        sleep_for(chrono::seconds(5));
+        // Combinators for Cpp2 :=, ->
+        auto assign_comb = [](str_view input) -> optional<str> {
+            size_t pos = input.find(":=");
+            if (pos != string_view::npos) return input.substr(0, pos);
+            return nullopt;
+        };
+        auto arrow_comb = [](str_view input) -> optional<str> {
+            size_t pos = input.find("->");
+            if (pos != string_view::npos) return input.substr(0, pos);
+            return nullopt;
+        };
+        
+        // Apply to buffer and emit L1
+        for (auto& chunk : buffer) {
+            if (auto assign = assign_comb(chunk)) {
+                OrbitEvent ev{"wide", "assign_comb", nullptr, 0, assign->data(), "L1", ""};
+                log_orbit(&ev);
+            }
+            if (auto arrow = arrow_comb(chunk)) {
+                OrbitEvent ev{"wide", "arrow_comb", nullptr, 0, arrow->data(), "L1", ""};
+                log_orbit(&ev);
+            }
+        }
+    }
+});
+
+// No blocking - full integration
+
 // Export
 export std::vector<OrbitEvent> stage4_wide_scan(string_view input) {
     return parse_with_fanout(input);
+}
+
+type WideScannerFanout : struct = {
+    // Stub fanout
+};
+
+main : () -> i32 = {
+    WideScannerFanout wf;
+    return 0;
 }

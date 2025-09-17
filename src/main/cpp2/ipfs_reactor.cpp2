@@ -1,5 +1,6 @@
 ipfs_reactor : namespace = {
     using namespace reactor; using namespace orbits; using namespace ipfs;
+    using std::_ ;  // Wildcard
     
     // IPFS Driver: Orbit-driven IPFS integration for reactor
     struct IPFSOrbitDriver {

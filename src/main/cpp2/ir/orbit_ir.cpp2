@@ -146,3 +146,13 @@ export MainOrbitIR* parseMainIR(string cppCode, optional[string] isamAppend = no
     if isamAppend { tbl.writeISAM(*isamAppend); }  // Append if provided
     return ir;
 }
+
+// Test code: Balance {}, fix 'p literal to \"p\", type = {}.
+type OrbitIR : struct = {
+    str prop = "p";
+};
+
+main : () -> i32 = {
+    OrbitIR oir;
+    return 0;
+}

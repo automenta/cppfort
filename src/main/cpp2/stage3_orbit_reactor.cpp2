@@ -10,7 +10,9 @@ IsamCursor: @struct type;
 
 // ===== UPDATED CHANNELIZED REACTOR WITH ISAM =====
 
-class OrbitReactor {
+type OrbitReactor : struct = {
+    str name = "reactor";
+
 public:
     // ... (existing)
 
