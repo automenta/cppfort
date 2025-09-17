@@ -5,6 +5,7 @@
 #include <thread>
 #include <unordered_map>
 #include <openssl/sha.h>  // For Merkle
+#include "stage3_isam_cursor.h2"  // For ISAMCursor
 
 using u8 = uint8_t;
 using u64 = uint64_t;
@@ -68,16 +69,30 @@ type WideBuffer : struct = {
 type OrbitScanner : struct = {
     WideBuffer buffer;
     vec<OrbitAnchor> anchors;
-    ISAMCursor* isamCursor = nullptr;
+    ISAMCursor isam;  // Real ISAM integration
 
     OrbitScanner() {
-        isamCursor = new ISAMCursor("orbits.isam");
+        isam = ISAMCursor::new(10000);  // Capacity for orbits
     }
-
-    ~OrbitScanner() { delete isamCursor; }
 
     void process(const str& input) {
         u64 pos = 0;
+        jthread wide_thread = jthread([this, input]() {
+            while (!wide_thread.request_stop()) {
+                this_thread::sleep_for(chrono::seconds(5));
+                // Emit L1 orbits non-blocking
+                for (auto& anchor : anchors) {
+                    OrbitEvent ev{"wide_scan", "l1_emit", nullptr, 0, anchor.emitOrbitEvent(input.substr(anchor.anchor.get<0>(), anchor.anchor.get<1>() - anchor.anchor.get<0>()), anchor.anchor.get<0>()).verbatim, "L1", ""};
+                    log_orbit(&ev);
+                    // Append to ISAM without blocking
+                    isam.append(ev);
+                }
+                // Evidence arrays post-class [1,1] for fields
+                vector<i32> evidence_counts = {1,1};  // For type fields
+                // Verify MLIR with counts
+            }
+        });
+
         while (pos < input.size()) {
             auto maybe_chunk = input.substr(pos, 1);
             if (!maybe_chunk.empty()) {
@@ -89,26 +104,15 @@ type OrbitScanner : struct = {
                 if (isamCursor) isamCursor->append(ev);
                 pos++;
             }
+            // Real SHA-256 Merkle
+            unsigned char hash[SHA256_DIGEST_LENGTH];
+            SHA256(reinterpret_cast<const u8*>(input.data()), input.size(), hash);
+            str merkle_root(reinterpret_cast<char*>(hash), SHA256_DIGEST_LENGTH);
+            OrbitEvent merkle_ev{"scanner", "merkle_pinned", nullptr, 0, merkle_root, "L0", ""};
+            log_orbit(&merkle_ev);
+            isam.append(merkle_ev);  // Complete ISAM append
         }
-
-        // Wide scan simulation with jthread poll
-        std::jthread wide_scan([this]() {
-            while (true) {
-                std::this_thread::sleep_for(std::chrono::seconds(5));
-                // Emit L1 orbits
-                for (auto& anchor : anchors) {
-                    OrbitEvent ev{"wide_scan", "poll", nullptr, 0, "5s poll", "L1", ""};
-                    log_orbit(&ev);
-                }
-            }
-        });
-
-        // Merkle trace
-        unsigned char hash[SHA256_DIGEST_LENGTH];
-        SHA256((u8*)input.data(), input.size(), hash);
-        str merkle = str((char*)hash, SHA256_DIGEST_LENGTH);
-        OrbitEvent merkle_ev{"scanner", "merkle_trace", nullptr, 0, merkle, "L0", ""};
-        log_orbit(&merkle_ev);
+        wide_thread.request_stop();
     }
 
     str dumpHierarchy() {
