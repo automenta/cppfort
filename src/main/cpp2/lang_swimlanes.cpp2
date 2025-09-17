@@ -1,0 +1,327 @@
+// lang_swimlanes.cpp2 - Specialized agent swimlanes for each C-family language
+// Each swimlane has its own parser orbits, semantic dimensions, and CCEK choreography
+
+#include "wide_scanner_fanout.cpp2"
+#include "orbit_scanner.cpp2"
+#include <coroutine>
+#include <thread>
+
+export module lang_swimlanes;
+
+// Base swimlane interface for language-specific agents
+type LangSwimlane : interface = {
+    name : () -> str const
+    parse : (in str code) -> vec<OrbitEvent>
+    semantic_orbits : () -> map<str, str> const
+    fanout_combinators : () -> vec<FanoutPromise>
+    run_agent : () -> CCEKGenerator<ParseResult>
+}
+
+// C Language Swimlane - ANSI/C99/C11
+type CSwimlane : LangSwimlane = {
+    scanner : WideScanner
+
+    name : () -> str const = { return "C_AGENT" }
+
+    semantic_orbits : () -> map<str, str> const = {
+        return {
+            {"struct", "C_STRUCT_ORBIT"},
+            {"union", "C_UNION_ORBIT"},
+            {"typedef", "C_TYPEDEF_ORBIT"},
+            {"enum", "C_ENUM_ORBIT"},
+            {"#define", "C_MACRO_ORBIT"},
+            {"#include", "C_INCLUDE_ORBIT"},
+            {"goto", "C_GOTO_ORBIT"},  // C allows goto
+            {"_Generic", "C11_GENERIC_ORBIT"},
+            {"_Static_assert", "C11_STATIC_ASSERT_ORBIT"}
+        }
+    }
+
+    fanout_combinators : () -> vec<FanoutPromise> = {
+        // Wide combinators for C patterns (no regex)
+        return {
+            parse_struct_combinator(),
+            parse_function_combinator(),
+            parse_macro_combinator(),
+            parse_pointer_combinator()  // C pointer arithmetic
+        }
+    }
+
+    run_agent : () -> CCEKGenerator<ParseResult> = {
+        co_await scanner.init()
+
+        // C-specific parsing with K&R support
+        OrbitEvent ev{"C_START", "agent_init", nullptr, 0, "C swimlane active", "L1"}
+        log_orbit(&ev)
+
+        // Parse with C semantics
+        auto result = co_await parse_c_translation_unit()
+        co_return result
+    }
+}
+
+// C++ Language Swimlane - C++98/11/14/17/20/23
+type CppSwimlane : LangSwimlane = {
+    scanner : WideScanner
+    template_depth : i32 = 0
+
+    name : () -> str const = { return "CPP_AGENT" }
+
+    semantic_orbits : () -> map<str, str> const = {
+        return {
+            {"class", "CPP_CLASS_ORBIT"},
+            {"template", "CPP_TEMPLATE_ORBIT"},
+            {"namespace", "CPP_NAMESPACE_ORBIT"},
+            {"virtual", "CPP_VIRTUAL_ORBIT"},
+            {"override", "CPP_OVERRIDE_ORBIT"},
+            {"constexpr", "CPP_CONSTEXPR_ORBIT"},
+            {"concept", "CPP20_CONCEPT_ORBIT"},
+            {"requires", "CPP20_REQUIRES_ORBIT"},
+            {"co_await", "CPP20_COROUTINE_ORBIT"},
+            {"module", "CPP20_MODULE_ORBIT"}
+        }
+    }
+
+    fanout_combinators : () -> vec<FanoutPromise> = {
+        // C++ needs template disambiguation
+        return {
+            parse_template_combinator(),  // <T> vs less-than
+            parse_class_combinator(),
+            parse_lambda_combinator(),     // [](){}
+            parse_auto_combinator(),       // auto deduction
+            parse_raii_combinator()        // RAII patterns
+        }
+    }
+
+    run_agent : () -> CCEKGenerator<ParseResult> = {
+        co_await scanner.init()
+
+        OrbitEvent ev{"CPP_START", "agent_init", nullptr, 0, "C++ swimlane active", "L1"}
+        log_orbit(&ev)
+
+        // Handle template depth for nested templates
+        auto result = co_await parse_cpp_translation_unit()
+        co_return result
+    }
+}
+
+// Cpp2 Language Swimlane - Herb Sutter's syntax 2
+type Cpp2Swimlane : LangSwimlane = {
+    scanner : WideScanner
+
+    name : () -> str const = { return "CPP2_AGENT" }
+
+    semantic_orbits : () -> map<str, str> const = {
+        return {
+            {":", "CPP2_DECLARATION_ORBIT"},  // name : type = value
+            {"->", "CPP2_RETURN_ORBIT"},
+            {"=", "CPP2_DEFINITION_ORBIT"},
+            {"is", "CPP2_IS_ORBIT"},
+            {"as", "CPP2_AS_ORBIT"},
+            {"inspect", "CPP2_INSPECT_ORBIT"},
+            {"@", "CPP2_METAFUNCTION_ORBIT"},
+            {"contract", "CPP2_CONTRACT_ORBIT"},
+            {"next", "CPP2_NEXT_ORBIT"},  // cpp2 next/break
+            {":=", "CPP2_INIT_ORBIT"}     // init vs assign
+        }
+    }
+
+    fanout_combinators : () -> vec<FanoutPromise> = {
+        // Cpp2 unified syntax combinators
+        return {
+            parse_unified_declaration_combinator(),  // name : kind = value
+            parse_postfix_operator_combinator(),     // * and & are postfix
+            parse_contract_combinator(),             // pre/post/assert
+            parse_metafunction_combinator(),         // @name
+            parse_ufcs_combinator()                  // unified function call
+        }
+    }
+
+    run_agent : () -> CCEKGenerator<ParseResult> = {
+        co_await scanner.init()
+
+        OrbitEvent ev{"CPP2_START", "agent_init", nullptr, 0, "Cpp2 swimlane active", "L1"}
+        log_orbit(&ev)
+
+        // Cpp2 order-independent parsing
+        auto result = co_await parse_cpp2_module()
+        co_return result
+    }
+}
+
+// Objective-C Language Swimlane
+type ObjCSwimlane : LangSwimlane = {
+    scanner : WideScanner
+    in_interface : bool = false
+
+    name : () -> str const = { return "OBJC_AGENT" }
+
+    semantic_orbits : () -> map<str, str> const = {
+        return {
+            {"@interface", "OBJC_INTERFACE_ORBIT"},
+            {"@implementation", "OBJC_IMPLEMENTATION_ORBIT"},
+            {"@property", "OBJC_PROPERTY_ORBIT"},
+            {"@synthesize", "OBJC_SYNTHESIZE_ORBIT"},
+            {"@protocol", "OBJC_PROTOCOL_ORBIT"},
+            {"@selector", "OBJC_SELECTOR_ORBIT"},
+            {"[", "OBJC_MESSAGE_START_ORBIT"},  // Message passing
+            {"]", "OBJC_MESSAGE_END_ORBIT"},
+            {"id", "OBJC_ID_ORBIT"},
+            {"NSString", "OBJC_NSSTRING_ORBIT"}
+        }
+    }
+
+    fanout_combinators : () -> vec<FanoutPromise> = {
+        return {
+            parse_message_combinator(),      // [object method:param]
+            parse_interface_combinator(),    // @interface Name : Super
+            parse_property_combinator(),     // @property (nonatomic, strong)
+            parse_block_combinator(),        // ^{ ... }
+            parse_selector_combinator()      // @selector(method:with:)
+        }
+    }
+
+    run_agent : () -> CCEKGenerator<ParseResult> = {
+        co_await scanner.init()
+
+        OrbitEvent ev{"OBJC_START", "agent_init", nullptr, 0, "ObjC swimlane active", "L1"}
+        log_orbit(&ev)
+
+        // Parse with Smalltalk-style messages
+        auto result = co_await parse_objc_unit()
+        co_return result
+    }
+}
+
+// D Language Swimlane
+type DSwimlane : LangSwimlane = {
+    scanner : WideScanner
+
+    name : () -> str const = { return "D_AGENT" }
+
+    semantic_orbits : () -> map<str, str> const = {
+        return {
+            {"invariant", "D_INVARIANT_ORBIT"},
+            {"unittest", "D_UNITTEST_ORBIT"},
+            {"mixin", "D_MIXIN_ORBIT"},
+            {"scope", "D_SCOPE_ORBIT"},
+            {"pure", "D_PURE_ORBIT"},
+            {"nothrow", "D_NOTHROW_ORBIT"},
+            {"@safe", "D_SAFE_ORBIT"},
+            {"@trusted", "D_TRUSTED_ORBIT"},
+            {"@system", "D_SYSTEM_ORBIT"},
+            {"static if", "D_STATIC_IF_ORBIT"},
+            {"alias", "D_ALIAS_ORBIT"}
+        }
+    }
+
+    fanout_combinators : () -> vec<FanoutPromise> = {
+        return {
+            parse_contract_combinator(),     // in/out/invariant
+            parse_unittest_combinator(),     // unittest { ... }
+            parse_mixin_combinator(),        // mixin(code)
+            parse_template_combinator(),     // D templates
+            parse_uda_combinator()           // @attributes
+        }
+    }
+
+    run_agent : () -> CCEKGenerator<ParseResult> = {
+        co_await scanner.init()
+
+        OrbitEvent ev{"D_START", "agent_init", nullptr, 0, "D swimlane active", "L1"}
+        log_orbit(&ev)
+
+        // Parse with D's compile-time features
+        auto result = co_await parse_d_module()
+        co_return result
+    }
+}
+
+// Swimlane Orchestrator - Runs all agents in parallel
+type SwimlaneOrchestrator : struct = {
+    swimlanes : vec<unique_ptr<LangSwimlane>>
+
+    SwimlaneOrchestrator : () -> SwimlaneOrchestrator = {
+        swimlanes.push_back(make_unique<CSwimlane>())
+        swimlanes.push_back(make_unique<CppSwimlane>())
+        swimlanes.push_back(make_unique<Cpp2Swimlane>())
+        swimlanes.push_back(make_unique<ObjCSwimlane>())
+        swimlanes.push_back(make_unique<DSwimlane>())
+    }
+
+    // Run all swimlanes concurrently
+    run_all : (in str code) -> map<str, ParseResult> = {
+        map<str, ParseResult> results
+        vec<jthread> threads
+
+        for (auto& lane : swimlanes) {
+            threads.emplace_back([&lane, &code, &results] {
+                auto gen = lane->run_agent()
+                auto result = gen.get()  // Await coroutine
+                results[lane->name()] = result
+            })
+        }
+
+        // Wait for all agents
+        for (auto& t : threads) {
+            t.join()
+        }
+
+        return results
+    }
+
+    // Detect language from code patterns (wide combinators, no regex)
+    detect_language : (in str code) -> str = {
+        // Use fanout to detect language patterns
+        i32 max_confidence = 0
+        str detected = "unknown"
+
+        for (auto& lane : swimlanes) {
+            auto combinators = lane->fanout_combinators()
+            i32 confidence = 0
+
+            // Run combinators to detect patterns
+            for (auto& comb : combinators) {
+                if (comb.matches(code)) {
+                    confidence++
+                }
+            }
+
+            if (confidence > max_confidence) {
+                max_confidence = confidence
+                detected = lane->name()
+            }
+        }
+
+        return detected
+    }
+}
+
+// Test harness
+main : () -> i32 = {
+    SwimlaneOrchestrator orchestrator
+
+    // Test code samples
+    str c_code = "typedef struct { int x; } point_t;"
+    str cpp_code = "template<typename T> class vector { T* data; };"
+    str cpp2_code = "main : () -> i32 = { return 0; }"
+    str objc_code = "@interface MyClass : NSObject @property NSString* name; @end"
+    str d_code = "unittest { assert(1 + 1 == 2); }"
+
+    // Detect languages
+    cout << "C detected as: " << orchestrator.detect_language(c_code) << endl
+    cout << "C++ detected as: " << orchestrator.detect_language(cpp_code) << endl
+    cout << "Cpp2 detected as: " << orchestrator.detect_language(cpp2_code) << endl
+    cout << "ObjC detected as: " << orchestrator.detect_language(objc_code) << endl
+    cout << "D detected as: " << orchestrator.detect_language(d_code) << endl
+
+    // Run all swimlanes on mixed code
+    str mixed = c_code + "\n" + cpp_code + "\n" + cpp2_code
+    auto results = orchestrator.run_all(mixed)
+
+    for (auto& [lang, result] : results) {
+        cout << lang << " found " << result.orbits.size() << " orbit events" << endl
+    }
+
+    return 0
+}

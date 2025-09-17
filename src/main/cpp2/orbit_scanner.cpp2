@@ -89,42 +89,49 @@ struct OrbitAnchor {
 // Wide Swift OrbitScanner using reaffirmed structure
 class OrbitScanner {
 private:
-    string buffer;  // Wide buffer for lexer-free scan
+    WideBuffer buffer;  // Use completed buffer
     vector<OrbitAnchor> anchors;  // Tuple<anchor> hierarchy
     TypeEvidenceSpan global_evidence;  // Global tokenization/confix counters
     
 public:
-    OrbitScanner(const string& input) : buffer(input) {}
+    OrbitScanner(const string& input) : buffer() {
+        buffer.reserve(input.size() * 2);  // Pre-allocate
+        buffer.append(input);
+    }
     
     // Scan with cascading range adds and hierarchies
     void scanHierarchies() {
         size_t pos = 0;
         while (pos < buffer.size()) {
-            OrbitAnchor new_anchor(pos, pos + 1, "token_" + to_string(pos));
-            // Cascade range adds for hierarchies (nested scopes)
-            if (pos > 0 && buffer[pos - 1] == '{') {
-                new_anchor.cascadeRange(make_tuple(pos - 1, pos, "open_hierarchy"));
-            } else if (buffer[pos] == '}') {
-                new_anchor.cascadeRange(make_tuple(pos, pos + 1, "close_hierarchy"));
+            auto maybe_byte = buffer.peek();
+            if (!maybe_byte) break;
+            
+            std::byte byte = *maybe_byte;
+            // Real byte processing for confix/tokenization
+            if (isConfixStart(byte)) {
+                // Use consumeUntil for pattern matching
+                auto maybe_chunk = buffer.consumeUntil(getConfixPattern(byte));
+                if (maybe_chunk) {
+                    // Process chunk with heuristics
+                    OrbitAnchor anchor(pos, pos + maybe_chunk->size(), "confix");
+                    anchor.confixHeuristic(*maybe_chunk, 0);
+                    anchors.push_back(anchor);
+                    
+                    // Emit event
+                    OrbitEvent ev = anchor.emitOrbitEvent(*maybe_chunk, pos);
+                    // Append to ISAM via cursor (stub)
+                    isamCursor.append(ev);
+                }
             }
-            anchors.push_back(new_anchor);
             
-            // Tokenization heuristic counters (keyword matches)
-            if (buffer.substr(pos, 8) == "function") {
-                new_anchor.addTokenizationEvidence("ORBIT_FUNCTION", "function", " {");
-            } else if (buffer.substr(pos, 5) == "print") {
-                new_anchor.addTokenizationEvidence("STMT_PRINT", "print", ";");
-            }
-            
-            // Confix heuristic orbits (prefix/suffix for taxonomic)
-            new_anchor.confixHeuristic(buffer, pos);
-            
-            // Emit event for ISAMCursor (append-block)
-            OrbitEvent event = new_anchor.emitOrbitEvent(buffer, pos);
-            // isam_cursor.append(event);  // Mock, real: ISAMCursor tblgen schema append
-            
+            buffer.advance();
             pos++;
         }
+        
+        // Integrate fanout for complex hierarchies
+        WideScanner fanoutScanner(buffer.data().data(), buffer.size());
+        fanoutScanner.fanout(0);
+        // Collect events from reduce...
     }
     
     // Get type evidence span for taxonomic aliases (IETF RFC-inspired)
@@ -164,6 +171,17 @@ public:
             mmd += "Evidence[" + evidence.type_name + " | Count: " + to_string(evidence.evidence_count) + " | Confix: " + evidence.confix_prefix + "/" + evidence.confix_suffix + "]\n";
         }
         return mmd;
+    }
+    
+private:
+    bool isConfixStart(std::byte b) {
+        // Heuristic: start of HTTP method, etc.
+        return (b == std::byte('G') || b == std::byte('P'));  // GET/POST
+    }
+    
+    std::string getConfixPattern(std::byte b) {
+        if (b == std::byte('G')) return " ";
+        return "";  // Etc.
     }
 };
 

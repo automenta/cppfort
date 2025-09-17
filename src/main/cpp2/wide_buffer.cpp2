@@ -14,16 +14,42 @@ struct WideBuffer {
     int position = 0;
     
     void append(const std::string& chunk) {
-        // TODO: Efficient append without copying
+        size_t old_size = data.size();
+        data.resize(old_size + chunk.size());
+        std::memcpy(data.data() + old_size, chunk.data(), chunk.size());
+        // No full copy: append to existing buffer
     }
     
     std::optional<std::byte> peek() {
-        // Peek next byte for pattern matching
-        return {};
+        if (position < data.size()) {
+            return std::byte(data[position]);
+        }
+        return std::nullopt;  // Bounds check
     }
     
     void advance() {
-        position++;
+        if (position < data.size()) {
+            position++;
+        }
+    }
+    
+    void reserve(size_t capacity) {
+        data.reserve(capacity);  // Pre-allocate for efficiency
+    }
+    
+    size_t capacity() const { return data.capacity(); }
+    size_t size() const { return data.size(); }
+    bool empty() const { return size() == 0; }
+    
+    // Consume until pattern (for pattern matching)
+    std::optional<std::string> consumeUntil(const std::string& pattern) {
+        size_t pat_pos = data.find(pattern, position);
+        if (pat_pos != std::string::npos) {
+            std::string consumed(data.begin() + position, data.begin() + pat_pos);
+            position = pat_pos + pattern.size();
+            return consumed;
+        }
+        return std::nullopt;
     }
 };
 

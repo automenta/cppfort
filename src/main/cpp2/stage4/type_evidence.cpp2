@@ -1,0 +1,292 @@
+// Type Evidence: Orbit events shaped like TableGen fragments with graph semantics
+// REPL <-> Parser event relations via ISAM cursor
+
+#include <array>
+#include <vector>
+#include <map>
+#include <string>
+#include <fstream>
+#include <cstring>
+#include <openssl/sha.h>
+
+// Orbit event shaped like TableGen fragment
+orbit_event: @type = {
+    // TableGen-like structure
+    mnemonic: std::string;        // Op mnemonic (e.g., "parse", "repl_edit")
+    traits: std::vector<std::string>;  // [Pure, Terminator, etc.]
+
+    // Graph semantics
+    node_id: std::array<uint8_t, 32>;  // SHA-256 of content
+    edges_to: std::vector<std::array<uint8_t, 32>>;  // Graph edges to other events
+    edges_from: std::vector<std::array<uint8_t, 32>>;  // Back edges
+
+    // Type evidence
+    evidence_kind: std::string;   // "lexical", "syntactic", "semantic", "runtime"
+    confidence: double;            // 0.0 - 1.0
+
+    // ISAM cursor position
+    isam_offset: size_t;
+    isam_size: uint32_t;
+
+    // TableGen-like attributes
+    arguments: std::map<std::string, std::string>;
+    results: std::map<std::string, std::string>;
+    regions: std::vector<std::string>;
+
+    // Compute node ID from content
+    compute_id: () -> void = {
+        SHA256_CTX ctx;
+        SHA256_Init(&ctx);
+        SHA256_Update(&ctx, mnemonic.data(), mnemonic.size());
+        SHA256_Update(&ctx, evidence_kind.data(), evidence_kind.size());
+        for (auto& [key, val] : arguments) {
+            SHA256_Update(&ctx, key.data(), key.size());
+            SHA256_Update(&ctx, val.data(), val.size());
+        }
+        SHA256_Final(node_id.data(), &ctx);
+    }
+
+    // TableGen-like assembly format
+    to_tblgen: () -> std::string = {
+        std::string result = "def ";
+        result += mnemonic + "_Event : OrbitOp<\"" + mnemonic + "\", [";
+        for (size_t i = 0; i < traits.size(); ++i) {
+            if (i > 0) result += ", ";
+            result += traits[i];
+        }
+        result += "]> {\n";
+
+        // Arguments
+        result += "  let arguments = (ins\n";
+        for (auto& [name, type] : arguments) {
+            result += "    " + type + ":$" + name + ",\n";
+        }
+        result += "  );\n";
+
+        // Results
+        result += "  let results = (outs\n";
+        for (auto& [name, type] : results) {
+            result += "    " + type + ":$" + name + ",\n";
+        }
+        result += "  );\n";
+
+        // Evidence metadata
+        result += "  let extraClassDeclaration = [{\n";
+        result += "    StringRef getEvidenceKind() { return \"" + evidence_kind + "\"; }\n";
+        result += "    double getConfidence() { return " + std::to_string(confidence) + "; }\n";
+        result += "  }];\n";
+        result += "}\n";
+
+        return result;
+    }
+};
+
+// Type evidence collector with graph relations
+type_evidence_graph: @type = {
+    events: std::map<std::array<uint8_t, 32>, orbit_event>;
+    isam_file: std::string;
+    current_offset: size_t = 0;
+
+    // Add event and write to ISAM
+    add_event: (ev: orbit_event) -> void = {
+        ev.compute_id();
+        ev.isam_offset = current_offset;
+
+        // Write to ISAM file
+        std::ofstream ofs(isam_file, std::ios::binary | std::ios::app);
+        std::string serialized = ev.to_tblgen();
+        uint32_t size = serialized.size();
+        ev.isam_size = size;
+
+        ofs.write(reinterpret_cast<const char*>(&size), sizeof(size));
+        ofs.write(serialized.data(), size);
+        current_offset += sizeof(size) + size;
+
+        events[ev.node_id] = ev;
+    }
+
+    // Create edge between events (REPL <-> Parser relation)
+    link_events: (from_id: std::array<uint8_t, 32>, to_id: std::array<uint8_t, 32>) -> void = {
+        if (events.find(from_id) != events.end() && events.find(to_id) != events.end()) {
+            events[from_id].edges_to.push_back(to_id);
+            events[to_id].edges_from.push_back(from_id);
+        }
+    }
+
+    // Find path between REPL and parser events
+    find_path: (repl_id: std::array<uint8_t, 32>, parser_id: std::array<uint8_t, 32>)
+               -> std::vector<std::array<uint8_t, 32>> = {
+        std::vector<std::array<uint8_t, 32>> path;
+        std::set<std::array<uint8_t, 32>> visited;
+
+        // BFS to find shortest path
+        std::queue<std::vector<std::array<uint8_t, 32>>> queue;
+        queue.push({repl_id});
+
+        while (!queue.empty()) {
+            auto current_path = queue.front();
+            queue.pop();
+
+            auto last = current_path.back();
+            if (last == parser_id) {
+                return current_path;
+            }
+
+            if (visited.count(last)) continue;
+            visited.insert(last);
+
+            if (events.find(last) != events.end()) {
+                for (auto& next : events[last].edges_to) {
+                    auto new_path = current_path;
+                    new_path.push_back(next);
+                    queue.push(new_path);
+                }
+            }
+        }
+
+        return path;  // Empty if no path found
+    }
+
+    // Generate TableGen for all connected events
+    generate_dialect: () -> std::string = {
+        std::string dialect = "// Auto-generated orbit event dialect\n";
+        dialect += "def OrbitDialect : Dialect {\n";
+        dialect += "  let name = \"orbit\";\n";
+        dialect += "  let cppNamespace = \"::mlir::orbit\";\n";
+        dialect += "}\n\n";
+
+        // Group events by evidence kind
+        std::map<std::string, std::vector<orbit_event*>> by_kind;
+        for (auto& [id, ev] : events) {
+            by_kind[ev.evidence_kind].push_back(&ev);
+        }
+
+        // Generate ops grouped by evidence
+        for (auto& [kind, evs] : by_kind) {
+            dialect += "// " + kind + " evidence events\n";
+            for (auto* ev : evs) {
+                dialect += ev->to_tblgen();
+                dialect += "\n";
+            }
+        }
+
+        return dialect;
+    }
+};
+
+// REPL event factory
+create_repl_event: (op: std::string, target: std::string) -> orbit_event = {
+    orbit_event ev;
+    ev.mnemonic = "repl_" + op;
+    ev.traits = {"NoMemoryEffect"};
+    ev.evidence_kind = "semantic";
+    ev.confidence = 0.9;
+    ev.arguments["target"] = "StrAttr";
+    ev.arguments["operation"] = "StrAttr";
+    ev.results["modified"] = "AnyType";
+    return ev;
+}
+
+// Parser event factory
+create_parser_event: (production: std::string, tokens: std::vector<std::string>) -> orbit_event = {
+    orbit_event ev;
+    ev.mnemonic = "parse_" + production;
+    ev.traits = {"Pure"};
+    ev.evidence_kind = "syntactic";
+    ev.confidence = 0.95;
+    ev.arguments["production"] = "StrAttr";
+    for (size_t i = 0; i < tokens.size(); ++i) {
+        ev.arguments["token" + std::to_string(i)] = "StrAttr";
+    }
+    ev.results["ast_node"] = "AnyType";
+    return ev;
+}
+
+// Test demonstrating REPL <-> Parser graph relations
+test_orbit_graph: () -> int = {
+    type_evidence_graph graph;
+    graph.isam_file = "orbit_events.isam";
+
+    // Create parser events
+    auto parse_main = create_parser_event("function_def", {"main", ":", "()", "="});
+    auto parse_body = create_parser_event("compound_stmt", {"{", "}"});
+    auto parse_return = create_parser_event("return_stmt", {"return", "0"});
+
+    graph.add_event(parse_main);
+    graph.add_event(parse_body);
+    graph.add_event(parse_return);
+
+    // Create REPL events
+    auto repl_edit = create_repl_event("edit", "main");
+    auto repl_add = create_repl_event("add_virtual", "main");
+    auto repl_transform = create_repl_event("extract_method", "main");
+
+    graph.add_event(repl_edit);
+    graph.add_event(repl_add);
+    graph.add_event(repl_transform);
+
+    // Link parser -> REPL (parser provides AST for REPL edits)
+    graph.link_events(parse_main.node_id, repl_edit.node_id);
+    graph.link_events(parse_body.node_id, repl_edit.node_id);
+
+    // Link REPL -> REPL (edit flow)
+    graph.link_events(repl_edit.node_id, repl_add.node_id);
+    graph.link_events(repl_add.node_id, repl_transform.node_id);
+
+    // Link REPL -> parser (regenerate AST after transform)
+    graph.link_events(repl_transform.node_id, parse_main.node_id);
+
+    // Find path from parser to REPL transform
+    auto path = graph.find_path(parse_main.node_id, repl_transform.node_id);
+
+    std::cout << "Graph path length: " << path.size() << std::endl;
+    std::cout << "Events in graph: " << graph.events.size() << std::endl;
+
+    // Generate TableGen dialect
+    std::string dialect = graph.generate_dialect();
+    std::ofstream dialect_file("orbit_events.td");
+    dialect_file << dialect;
+
+    std::cout << "Generated orbit_events.td with " << graph.events.size() << " events" << std::endl;
+    std::cout << "ISAM file size: " << graph.current_offset << " bytes" << std::endl;
+
+    return 0;
+}
+
+// Integration with existing ISAM cursor
+integrate_with_isam: (cursor_file: std::string) -> void = {
+    // Read existing ISAM events
+    std::ifstream ifs(cursor_file, std::ios::binary | std::ios::ate);
+    size_t file_size = ifs.tellg();
+    ifs.seekg(0);
+
+    std::vector<char> data(file_size);
+    ifs.read(data.data(), file_size);
+
+    // Parse and convert to orbit events
+    size_t offset = 0;
+    type_evidence_graph graph;
+
+    while (offset + sizeof(uint32_t) <= data.size()) {
+        uint32_t size;
+        std::memcpy(&size, data.data() + offset, sizeof(size));
+        offset += sizeof(size);
+
+        if (offset + size > data.size()) break;
+
+        std::string record(data.data() + offset, size);
+
+        // Parse record as orbit event
+        orbit_event ev;
+        ev.mnemonic = "imported_" + std::to_string(offset);
+        ev.evidence_kind = "runtime";
+        ev.confidence = 1.0;
+        ev.isam_offset = offset - sizeof(size);
+        ev.isam_size = size;
+
+        graph.add_event(ev);
+        offset += size;
+    }
+
+    std::cout << "Imported " << graph.events.size() << " events from ISAM" << std::endl;
+}

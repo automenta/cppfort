@@ -1,0 +1,70 @@
+// CCEK Test: Demonstrates Merkle chokepoints and CAS blocks
+// Every entrypoint has deterministic Merkle verification
+// Module emissions have CAS blocks attached as reflection
+
+// Static const Keys (compile-time)
+main: (args) -> int = {
+    // Merkle chokepoint automatically inserted here by lowering pass
+
+    // Coroutine context with Keys/Elements
+    context: @ccek.coroutine = {
+        keys: {
+            "entry": "main_entry_7a8b9c",
+            "process": "data_process_4d5e6f",
+            "exit": "clean_exit_1a2b3c"
+        }
+        elements: {
+            counter: int = 0,      // Stateful POD
+            buffer: array<u8, 256> = {},  // Mutable element
+            token: u64 = 0xDEADBEEF  // Carried through transitions
+        }
+    }
+
+    // State transition with Element carrying
+    @ccek.transition("entry" -> "process") carry(counter, buffer) {
+        counter = counter + 1;
+        // CAS operation on buffer
+        @ccek.cas_emit(buffer[0], 0x00, 0xFF) -> success;
+        if success {
+            log_orbit("CAS_SUCCESS", "buffer_updated");
+        }
+    }
+
+    // Suspend point (choreographed coroutine)
+    suspend_token: = @ccek.suspend("process", counter, token);
+
+    // Await another coroutine
+    results: = @ccek.await("worker_coro");
+
+    // Resume with restored elements
+    restored: = @ccek.resume(suspend_token, "process");
+
+    // Final transition
+    @ccek.transition("process" -> "exit") carry(token) {
+        // Merkle verification of final state
+        verify_merkle(token);
+    }
+
+    return 0;
+}
+
+// Worker coroutine with CAS block
+worker: () @ccek.coroutine = {
+    // Module emission with attached CAS (reflection-like)
+    @ccek.module_emit("worker_module") cas {
+        merkle: "abc123def456",
+        ops: ["init", "process", "cleanup"],
+        pure: true  // No runtime expansions
+    }
+
+    // Yield values
+    @ccek.yield(42, "result");
+}
+
+// Helper with Merkle chokepoint
+verify_merkle: (token: u64) -> bool = {
+    // Merkle chokepoint at entry
+    expected: string = compute_merkle(token);
+    actual: string = @ccek.get_merkle();
+    return expected == actual;
+}

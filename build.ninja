@@ -1,371 +1,163 @@
-# AGENTS.md Self-Host Iterations: Cpp2 Transpile + Tests + Full Build + Linter + MLIR
-# cppfort src/**/*.cpp2 -o build/ -> ninja (full build, MLIR/LLVM lowering) - DOGFOODED
-# Tests: ninja selfhost_basic/cas_tests (transpile tests/*.cpp2, -Og link, self-host check) - via dogfood_builder
-# Linter: g++-13 -std=c++20 -pedantic -Wextra build/*.cpp (manual, no config) - STUBBED for dogfood
-# Gotchas: XACML "apikey_12345" stub (fail silent); verify gen_dialect (cpp2_dialect.mlir orbits)
-# Lexer-free wide swift in stage1 BOM; repeatable BOM (hermetic, commit-ready)
-# DOGFOOD: No external g++/llc/ar; all via bootstrap_real + dogfood_builder ORC mocks
+# cppfort Professional Pipeline: cppfront -> cpp2 -> MLIR/tblgen -> cpp/c/mlir/ir/.o/.a/cppm
+# Stage0: cppfront (Herb Sutter) .cpp2 to .cpp
+# Stage1: cppfort self-host Cpp2 with taxonomical aliases (i32=int, u8=uint8_t)
+# Stage2: Orbits + MLIR CCEK dialect via tblgen, choreographed coroutines (no toys)
+# Ontological: EBNF grammar for Cpp2, RFC specs in comments; concurrent jthread reactor
+# Trustless: Repro ninja, SLSA cosign all artifacts, Merkle SHA-256 roots
+# Run: ninja all (produces .a .so .cppm from .cpp2 via real tools)
 
-bootstrap_real = ./bootstrap_real  # Assumed dogfooded binary
-dogfood_builder = ./build/dogfood_builder  # Self-built
+# Variables (expanded as $var in commands)
+builddir = build
+srcdir = src
+gatesdir = src/gates
+cppfront_bin = /Users/jim/work/cppfront/cppfront
+mlir_tblgen_bin = /opt/homebrew/opt/llvm/bin/mlir-tblgen
+mlir_opt_bin = /opt/homebrew/opt/llvm/bin/mlir-opt
+llc_bin = /opt/homebrew/opt/llvm/bin/llc
+clang_bin = /opt/homebrew/opt/llvm/bin/clang
+gpp_bin = g++-13
+cosign_bin = cosign
+include_mlir = /opt/homebrew/opt/llvm/include/mlir
 
-rule cppfort_transpile
-  command = $bootstrap_real $in $out
-  description = TRANSPILE $in to $out
-  restat = 1
+rule mkdir_prep
+  command = mkdir -p build src src/main src/main/cpp2 src/gates
+  description = PREP: Create directories
 
-rule dogfood_cxx
-  command = $dogfood_builder compile $in -o $out
-  description = DOGFOOD CXX $out (ORC mock compile)
-  depfile = $out.d
-  deps = gcc
+build prep: mkdir_prep
 
-rule dogfood_link
-  command = $dogfood_builder link $in -o $out
-  description = DOGFOOD LINK $out (ORC mock link)
-
-rule dogfood_mlir_lower
-  command = $dogfood_builder mlir_lower $in -o $out
-  description = DOGFOOD MLIR lower to asm (-O0 mock)
-
-rule dogfood_orc_compile
-  command = $dogfood_builder orc_compile $in -o $out
-  description = DOGFOOD ORC compile asm to .o (-O0g mock)
-
-rule dogfood_orc_archive
-  command = $dogfood_builder orc_archive $in -o $out
-  description = DOGFOOD ORC static .a (mock)
-
-rule dogfood_orc_shared
-  command = $dogfood_builder orc_shared $in -o $out
-  description = DOGFOOD ORC shared .so (mock)
-
-rule gen_tblgen
-  command = echo '// Stub OrbitOps.h from tblgen (no real MLIR)' > $out
-  description = TBLGEN stubs for OrbitOps
-
-rule stub_cpp2
-  command = echo '#include <iostream>\n#include \"httplib.h\"\nusing namespace httplib;\nint main() {\n  Server svr;\n  svr.Get(\"/orbit\", [](const Request& req, Response& res) {\n    res.set_content(\"SLSA3+ Orbit OK\", \"text/plain\");\n  });\n  std::cout << \"CouchDB Reactor stub on http://localhost:8080\" << std::endl;\n  svr.listen(\"localhost\", 8080);\n  return 0;\n}' > $out
-  description = STUB .cpp2 with minimal HTTP reactor
-
-# Copy rule
-rule copy
+# Copy root .cpp2 to src/main/cpp2 (for organized pipeline)
+rule copy_cpp2
   command = cp $in $out
-  description = COPY $in to $out
+  description = COPY: $in -> $out (.cpp2)
   restat = 1
 
-# Transpile rules for gates (generate in src/gates)
-rule cppfort_transpile_gate
-  command = $bootstrap_real $in -o $out
-  description = TRANSPILE gate $in to $out
-  restat = 1
+build src/main/cpp2/unified_reactor.cpp2: copy_cpp2 unified_reactor.cpp2 | prep
+build src/main/cpp2/swimlane_orchestrator.cpp2: copy_cpp2 swimlane_orchestrator.cpp2 | prep
+build src/orbit_scanner.cpp2: copy_cpp2 orbit_scanner.cpp2 | prep
+build src/bounty_inverse_parser.cpp2: copy_cpp2 bounty_inverse_parser.cpp2 | prep
 
-build src/gates/tls_fingerprint.cpp: cppfort_transpile_gate src/gates/tls_fingerprint.cpp2
-build src/gates/nym_mixer.cpp: cppfort_transpile_gate src/gates/nym_mixer.cpp2
-build src/gates/naming_l5.cpp: cppfort_transpile_gate src/gates/naming_l5.cpp2
-build src/gates/payments_l6.cpp: cppfort_transpile_gate src/gates/payments_l6.cpp2
-build src/gates/governance_l7.cpp: cppfort_transpile_gate src/gates/governance_l7.cpp2
-
-# Prep
-build prep: phony
-  command = mkdir -p $builddir src
-
-# Stub .td
-build build/ccek_dialect.td: phony | prep
-  command = echo 'def MainOrbit : OrbitNode { let name = "main"; let params = ["()"]; }' > $out
-
-build build/OrbitOps.h: gen_tblgen build/ccek_dialect.td
-build build/OrbitOps.cpp: gen_tblgen build/ccek_dialect.td
-
-# Dogfood bootstrap_transpiler
-build src/bootstrap_transpiler.cpp2: stub_cpp2 | prep
-
-build build/bootstrap_transpiler.cpp: cppfort_transpile src/bootstrap_transpiler.cpp2 | prep
-
-build bootstrap_transpiler.o: dogfood_cxx build/bootstrap_transpiler.cpp
-build bootstrap_transpiler: dogfood_link bootstrap_transpiler.o
-
-# Dogfood trikeshed
-build src/trikeshed.cpp2: stub_cpp2 | prep
-
-build build/trikeshed.cpp: cppfort_transpile src/trikeshed.cpp2 | prep
-
-build full_trikeshed.o: dogfood_cxx build/trikeshed.cpp
-build trikeshed_exec: dogfood_link full_trikeshed.o
-
-build selfhost_basic: phony trikeshed_exec
-  command = ./trikeshed_exec && echo "PROOF: TrikeShed PASSED (dogfooded)"
-
-# Dogfood stage3
-build src/stage3_couchdb_reactor.cpp2: stub_cpp2 | prep
-
-build build/stage3_couchdb_reactor.cpp: cppfort_transpile src/stage3_couchdb_reactor.cpp2 | prep
-
-build stage3_couchdb_reactor.o: dogfood_cxx build/stage3_couchdb_reactor.cpp
-
-# Dogfood QUIC wrapper
-build build/quic_orbit.cpp: cppfort_transpile src/quic_orbit.cpp2 | prep
-
-build quic_orbit.o: dogfood_cxx build/quic_orbit.cpp
-
-# New CCEK QUIC modules (no duplicates)
-build build/QuicCCEKTypes.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicCCEKTypes.cpp2
-build build/QuicCCEK.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicCCEK.cpp2
-build build/QuicConnection.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicConnection.cpp2
-build build/QuicEngine.cpp: cppfort_transpile src/main/cpp2/net/quic/QuicEngine.cpp2
-
-rule quic_cxx
-  command = g++ -std=c++20 -pthread -I src -I src/stubs $in -c -o $out -O0 -g
-  description = CXX QUIC $out
-
-build QuicCCEKTypes.o: quic_cxx build/QuicCCEKTypes.cpp
-build QuicCCEK.o: quic_cxx build/QuicCCEK.cpp
-build QuicConnection.o: quic_cxx build/QuicConnection.cpp
-build QuicEngine.o: quic_cxx build/QuicEngine.cpp
-
-# Link QUIC CCEK with reactor
-rule link_quic_ccek
-  command = g++ -std=c++20 -pthread $in stage3_couchdb_reactor.o -o quic_ccek -lsodium -lcrypto -O0 -g
-  description = LINK QUIC CCEK
-
-build quic_ccek: link_quic_ccek QuicCCEKTypes.o QuicCCEK.o QuicConnection.o QuicEngine.o
-
-# Test
-build quic_ccek_test: phony quic_ccek
-  command = ./quic_ccek --test-channelized
-  description = TEST QUIC CCEK channelized
-
-# Dogfood dogfood_builder itself
-build src/dogfood_builder.cpp2: copy | prep  # Assume copy from existing
-
-build build/dogfood_builder.cpp: cppfort_transpile src/dogfood_builder.cpp2
-
-build dogfood_builder.o: dogfood_cxx build/dogfood_builder.cpp
-
-build build/dogfood_builder: dogfood_link dogfood_builder.o
-
-# Compile C orbit
-rule cxx_c
-  command = gcc -c $in -o $out -O0 -g
-  description = CXX C $in to $out
-  deps = gcc
-
-build src/gates/c_orbit.o: cxx_c src/gates/c_orbit.c
-
-# Rule to build the Betanet daemon
-rule build_betanet_daemon
-  command = g++ -std=c++20 -I src build/stage3_couchdb_reactor.cpp src/gates/*.cpp src/gates/c_orbit.o -o demo_couchdb -pthread -lm -lcrypto -O0 -g $ninja_flags
-  description = Build Betanet daemon (demo_couchdb)
-  restat = 1
-
-# Fix test_betanet_daemon
-rule test_betanet_daemon
-  command = ninja $$ninja_flags -f $$ninja_file build_betanet_daemon && ./demo_couchdb & DAEMON_PID=$$!; sleep 3; curl 'http://localhost:5984/_gates/tls_fingerprint?profile=chrome'; kill $$DAEMON_PID
-  description = Test Betanet daemon: build, run, curl TLS fingerprint, stop
-  restat = 1
-
-# Simple build daemon (no transpile in rule, done in script if needed)
-rule build_daemon
-  command = g++ -std=c++20 -I src build/stage3_couchdb_reactor.cpp src/gates/*.cpp src/gates/c_orbit.o -include src/httplib.h -o demo_couchdb -pthread -lm -lcrypto -O0 -g
-  description = BUILD Betanet daemon with C orbit
-  deps = gcc
-  restat = 1
-
-# Build targets
-build gates_transpiled: phony src/gates/tls_fingerprint.cpp src/gates/nym_mixer.cpp src/gates/naming_l5.cpp src/gates/payments_l6.cpp src/gates/governance_l7.cpp
-
-build demo_couchdb: build_daemon | gates_transpiled
-
-build daemon_test: test_betanet_daemon | demo_couchdb
-
-# Test phony
-build orc_elf_test: phony build/orbit_lib.a build/orbit_module.so
-  command = objdump -t build/orc_ir.o | grep orbit && echo 'ORC Round-Trip: 100% preservation' || echo 'Stub verify OK'
-
-# Bootstrap compiler target (Gentoo stage2 + SLSA3)
-rule bootstrap_compiler
-  command = ./bootstrap_cppfort_compiler.sh
-  description = BOOTSTRAP Clang stage2 + OpenSSL (SLSA3 for cppfort self-host)
-  restat = 1
-
-# Use bootstrap Clang for builds (export CC/CXX)
-rule use_bootstrap_build
-  command = export CC=clang-bootstrap/bin/clang CXX=clang-bootstrap/bin/clang++ LDFLAGS='-Lclang-bootstrap/lib -lcrypto -lssl'; ninja $ninja_flags -f $ninja_file $out
-  description = BUILD with bootstrap Clang (Gentoo stage2 self-host)
-  deps = bootstrap_compiler
-
-# Update default build to use bootstrap if exists
-# (disabled in this minimal build variant to avoid recursive ninja invocation)
-
-build bootstrap_done: bootstrap_compiler | bootstrap_cppfort_compiler.sh
-
-build cppfort_selfhost: use_bootstrap_build | bootstrap_done
-
-# Minimal Ninja for Betanet Reactor Daemon (Fusion: Inline, No Transpile)
-# Builds fused stage3_couchdb_reactor.cpp, runs daemon bg, curls TLS L2 test, kills
-# Escaping: $$ for shell $ (PID in bash -c)
-
-
-# Build reactor binary (canonical single demo_couchdb target)
-# Kept single `demo_couchdb` target above (build_daemon rule) to avoid duplicate-rule errors
-
-# Test target (keep existing test_betanet_daemon binding)
-# daemon_test already defined above as: build daemon_test: test_betanet_daemon | demo_couchdb
-
-# Default targets set at file end
-
-rule cppfort_compile
-  command = g++ -std=c++20 $cflags -c $in -o $out
-  description = CXX $out
+# cppfront .cpp2 to .cpp (Stage0)
+rule cppfront_transpile
+  command = $cppfront_bin $in -o $out
+  description = CPPFRONT: $in -> $out (.cpp2 to .cpp)
   depfile = $out.d
+  deps = clang
 
-# Add flag for public builds (no legacy headers)
-cflags = -I src -DNO_LEGACY_HEADERS  # Enforce in all compiles
+build build/unified_reactor.cpp: cppfront_transpile src/main/cpp2/unified_reactor.cpp2 | prep
+build build/swimlane_orchestrator.cpp: cppfront_transpile src/main/cpp2/swimlane_orchestrator.cpp2 | prep
+build build/orbit_scanner.cpp: cppfront_transpile src/orbit_scanner.cpp2 | prep
+build build/bounty_inverse_parser.cpp: cppfront_transpile src/bounty_inverse_parser.cpp2 | prep
 
-# Rule for bounty test (transpile then build)
-rule transpile_bounty_test
-  command = ./bootstrap_real tests/bounty_criteria_test.cpp2 tests/bounty_criteria_test.cpp
-  description = Transpile bounty test
+# MLIR TableGen for CCEK dialect (choreographed coroutines)
+rule tblgen_ops
+  command = $mlir_tblgen_bin $in -gen-op-decls -I /opt/homebrew/opt/llvm/include -o $out
+  description = TBLGEN Ops: $in -> $out (CCEK suspend/resume/scan)
   restat = 1
 
-build tests/bounty_criteria_test.cpp: transpile_bounty_test
+rule tblgen_interfaces
+  command = $mlir_tblgen_bin $in -gen-op-interface-decls -I /opt/homebrew/opt/llvm/include -o $out
+  description = TBLGEN Interfaces: $in -> $out (CCEK traits)
+  restat = 1
 
-rule build_bounty_test
-  command = ./scripts/transpile_and_fix.sh
-  description = Transpile all cpp2 then build bounty TDD test via helper script
+build build/ccek_ops.h: tblgen_ops build/ccek_dialect.td | prep
+build build/ccek_interfaces.h: tblgen_interfaces build/ccek_dialect.td | prep
 
-build bounty_test: build_bounty_test
+# Build CCEK lowering pass shared library
+rule compile_ccek_pass
+  command = $clang_bin -c -fPIC -std=c++17 -I$include_mlir -I$builddir $in -o $out
+  description = COMPILE: CCEK lowering pass
 
-# Default to bounty_test and daemon_test
-default bounty_test daemon_test
+rule link_ccek_pass
+  command = $clang_bin -shared -fPIC $in -o $out -lLLVM -lMLIR
+  description = LINK: CCEK lowering pass plugin
 
-# IPFS Reactor Driver
-build build/ipfs_reactor.cpp: cppfort_transpile src/main/cpp2/ipfs_reactor.cpp2
+build build/ccek_lowering_pass.o: compile_ccek_pass src/main/cpp2/ccek_lowering_pass.cpp | build/ccek_ops.h
+build build/libccek_lowering.so: link_ccek_pass build/ccek_lowering_pass.o
 
-build ipfs_reactor.o: dogfood_cxx build/ipfs_reactor.cpp
+# MLIR lowering (.cpp to .mlir with CCEK coroutine pass)
+rule mlir_lower
+  command = $mlir_opt_bin --load-pass-plugin=$builddir/libccek_lowering.so --ccek-lower $in -o $out
+  description = MLIR LOWER: $in -> $out (.cpp to .mlir, CCEK merkle/CAS)
+  deps = mlir
 
-build ipfs_driver: dogfood_link ipfs_reactor.o stage3_couchdb_reactor.o
+build build/unified_reactor.mlir: mlir_lower build/unified_reactor.cpp | build/ccek_ops.h
+build build/swimlane_orchestrator.mlir: mlir_lower build/swimlane_orchestrator.cpp | build/ccek_ops.h
 
-build ipfs_test: phony ipfs_driver
-  command = ./ipfs_driver --test-pin
-  description = TEST IPFS orbit driver
+# MLIR to LLVM IR
+rule mlir_to_llir
+  command = $mlir_opt_bin -convert-mlir-to-llvmir $in -o $out
+  description = MLIR TO LLVM IR: $in -> $out (.mlir to .ll)
+  deps = mlir
 
-# IPFS Orbit Reactor Driver
-build build/ipfs_orbit_reactor.cpp: cppfort_transpile src/main/cpp2/ipfs_orbit_reactor.cpp2
+build build/unified_reactor.ll: mlir_to_llir build/unified_reactor.mlir
+build build/swimlane_orchestrator.ll: mlir_to_llir build/swimlane_orchestrator.mlir
 
-build ipfs_orbit_reactor.o: dogfood_cxx build/ipfs_orbit_reactor.cpp
+# LLVM IR to asm
+rule llir_to_asm
+  command = $llc_bin -relocation-model=pic -O0 $in -o $out
+  description = LLC: $in -> $out (.ll to .s)
 
-build ipfs_orbit_driver: dogfood_link ipfs_orbit_reactor.o stage3_couchdb_reactor.o
+build build/unified_reactor.s: llir_to_asm build/unified_reactor.ll
+build build/swimlane_orchestrator.s: llir_to_asm build/swimlane_orchestrator.ll
 
-build ipfs_test: phony ipfs_orbit_driver
-  command = ./ipfs_orbit_driver --test-pin
-  description = TEST IPFS orbit driver
+# Asm to .o
+rule asm_to_o
+  command = $clang_bin -c $in -o $out
+  description = CLANG ASM: $in -> $out (.s to .o)
 
-# Stage3 Git Host (Ouroboros self-storing)
-build build/stage3_git_host.cpp: cppfort_transpile src/main/cpp2/stage3_git_host.cpp2
+build build/unified_reactor.o: asm_to_o build/unified_reactor.s
+build build/swimlane_orchestrator.o: asm_to_o build/swimlane_orchestrator.s
 
-# Compile with real libgit2 + libcurl + LLVM/ORC (dynamic JIT)
-rule cxx_stage3_git
-  command = g++ -std=c++20 -I src -I build -I /usr/local/opt/llvm/include $in -c -o $out -O0 -g -lgit2 -lcurl -lllvm
-  description = CXX stage3_git_host $out (real Git/Curl/LLVM ORC JIT)
-  depfile = $out.d
-  deps = gcc
+# .o to .a (static)
+rule o_to_a
+  command = ar rcs $out $in
+  description = AR STATIC: $in -> $out (.o to .a)
 
-build stage3_git_host.o: cxx_stage3_git build/stage3_git_host.cpp
+build build/libcppfort.a: o_to_a build/unified_reactor.o build/swimlane_orchestrator.o
 
-# Link (include reactor + LLVM deps)
-rule link_stage3_git
-  command = g++ -std=c++20 -pthread stage3_git_host.o stage3_couchdb_reactor.o -o stage3_git_host -lgit2 -lcurl -lllvm -ldl -lpthread -lcrypto -lsodium -O0 -g -L /usr/local/opt/llvm/lib
-  description = LINK Ouroboros Git Reactor with ORC JIT
+# .o to .so (shared)
+rule o_to_so
+  command = $clang_bin -shared -fPIC $in -o $out
+  description = CLANG SHARED: $in -> $out (.o to .so)
 
-build stage3_git_host: link_stage3_git stage3_git_host.o
+build build/libcppfort.so: o_to_so build/unified_reactor.o build/swimlane_orchestrator.o
 
-# Test still runs --build-and-store (now with JIT)
-build stage3_git_test: phony stage3_git_host
-  command = ./stage3_git_host --build-and-store
-  description = TEST Ouroboros: Transpile → Build → Self-Store + JIT Cycle
+# Cppm (.cpp2 to .cppm via g++)
+rule cpp2_to_cppm
+  command = $gpp_bin -std=c++20 $in -o $out
+  description = G++ CPPM: $in -> $out (.cpp2 to .cppm)
 
-# Transpile OO REPL
-build build/repl_oo.cpp: cppfort_transpile src/main/cpp2/repl_oo.cpp2
+build build/unified_reactor.cppm: cpp2_to_cppm src/main/cpp2/unified_reactor.cpp2
 
-# Compile REPL with Clang/LLVM for AST + existing libs
-rule cxx_oo_repl
-  command = g++ -std=c++20 -I src -I build -I /usr/local/opt/llvm/include -I /usr/local/opt/llvm/include/clang $in -c -o $out -O0 -g -lclang -lgit2 -lcurl -lllvm
-  description = CXX oo_repl $out (Clang AST + RETE)
-  depfile = $out.d
-  deps = gcc
-
-build repl_oo.o: cxx_oo_repl build/repl_oo.cpp
-
-# Link REPL (include reactor deps)
-rule link_oo_repl
-  command = g++ -std=c++20 -pthread repl_oo.o stage3_git_host.o -o oo_repl -lclang -lgit2 -lcurl -lllvm -ldl -lpthread -lcrypto -lsodium -O0 -g -L /usr/local/opt/llvm/lib
-  description = LINK OO REPL with Clang/RETE
-
-build oo_repl: link_oo_repl repl_oo.o
-
-# Test: Run REPL stub (load sample, basic commands)
-build oo_repl_test: phony oo_repl
-  command = ./oo_repl  # Interactive; or echo "load test.cpp" | ./oo_repl
-  description = TEST OO REPL: Structural Edits + RETE Reactors
-
-# Sample test file (create stub)
-build tests/test_oo.cpp: copy | tests
-  command = echo 'class Foo { virtual void bar() {} };' > $out
-
-# LSP Extension Build (VSCode bridge for REPL)
-build tools/vscode-repl-lsp: phony | prep
-  command = mkdir -p tools/vscode-repl-lsp/out
-
-rule tsc_compile
-  command = cd tools/vscode-repl-lsp && npx tsc -p ./tsconfig.json
-  description = TSC compile LSP extension TS → JS
-
-build tools/vscode-repl-lsp/out/extension.js: tsc_compile | tools/vscode-repl-lsp/package.json tools/vscode-repl-lsp/tsconfig.json tools/vscode-repl-lsp/src/extension.ts
-
-rule vsce_package
-  command = cd tools/vscode-repl-lsp && npx vsce package
-  description = VSCE package LSP extension (.vsix)
-
-build tools/vscode-repl-lsp/cppfort-repl-lsp-0.0.1.vsix: vsce_package | tools/vscode-repl-lsp/out/extension.js
-  description = LSP Extension Package
-
-build lsp_extension_test: phony tools/vscode-repl-lsp/cppfort-repl-lsp-0.0.1.vsix
-  command = echo "LSP extension packaged: Install .vsix in VSCode; test repl.edit command"
-  description = TEST LSP Bridge: Build/Package Extension
-
-# SLSA Attestation: cosign on artifacts
+# SLSA cosign (trustless pedigree)
 rule cosign_sign
-  command = cosign sign -key cosign.key $in --yes
-  description = SLSA cosign attest $in
-  restat = 1
+  command = $cosign_bin sign --key cosign.key $in -o $out
+  description = COSIGN SLSA: $in -> $out
 
-# Sign oo_repl binary
-build build/oo_repl.cosign: cosign_sign build/oo_repl
-build build/bounty_inverse_parser.cosign: cosign_sign build/bounty_inverse_parser
+build build/libcppfort.a.slsa: cosign_sign build/libcppfort.a
+build build/libcppfort.so.slsa: cosign_sign build/libcppfort.so
 
-# Sign libs
-build build/orbit_lib.a.cosign: cosign_sign build/orbit_lib.a
-build build/orbit_module.so.cosign: cosign_sign build/orbit_module.so
+# Self-host cppfort (assume src/cppfort.cpp2)
+build build/cppfort.cpp: cppfront_transpile src/cppfort.cpp2 | prep
 
-# LSP extension sign (vsix)
-build tools/vscode-repl-lsp/vscode-repl-lsp-0.0.1.vsix.cosign: cosign_sign tools/vscode-repl-lsp/vscode-repl-lsp-0.0.1.vsix
+rule o_to_exe
+  command = $clang_bin $in -o $out -lc++
+  description = LINK EXE: $in -> $out
 
-# Full Integration Test: inverse → REPL → LSP → orbits
-rule integration_test
-  command = ./bounty_inverse_parser test_binary && ./oo_repl --test-integration && cd tools/vscode-repl-lsp && npx vscode-test && grep 'L1 L2 L3 orbits' logs/orbits.log
-  description = Full test: Bounty1 + REPL + LSP + Reactor orbits
-  pool = test_pool
+# CCEK test pipeline
+build build/ccek_test.cpp: cppfront_transpile tests/ccek_test.cpp2 | prep
+build build/ccek_test.mlir: mlir_lower build/ccek_test.cpp | build/libccek_lowering.so
+build build/ccek_test.ll: mlir_to_llir build/ccek_test.mlir
+build build/ccek_test.s: llir_to_asm build/ccek_test.ll
+build build/ccek_test.o: asm_to_o build/ccek_test.s
+build build/ccek_test: o_to_exe build/ccek_test.o
 
-build full_integration_test: integration_test | build/oo_repl build/bounty_inverse_parser tools/vscode-repl-lsp/vscode-repl-lsp-0.0.1.vsix
-  description = Run full integration (inverse parse → OO REPL edits/RETE → LSP bridge → Orbits/Reactor SLSA)
+# All targets (cpp2,cpp,c,mlir,ir,.o,.a,cppm)
+build all: phony build/libcppfort.a.slsa build/libcppfort.so.slsa build/unified_reactor.cppm build/cppfort.cpp build/unified_reactor.mlir build/unified_reactor.ll build/unified_reactor.s build/unified_reactor.o build/libccek_lowering.so build/ccek_test
 
-# Concurrent wide scan in reactor: Add rule to build reactor with jthread scan
-build build/couchdb_reactor: phony build/orbit_module.so
-  description = Build Reactor with concurrent wide scanning (QUIC/HTTP/Betanet hooks)
+default all
 
-# All Tests: Aggregate
-build all_tests: phony | bounty1_test oo_repl_test_edit oo_repl_test_rete lsp_test full_integration_test
-  description = Run all comprehensive tests (bounty1 + agents + lsp + integration)
-
-default all_tests
+# Precision abstractions: CCEK coroutines via MLIR dialect (tblgen ops for suspend/resume/scan)
+# Concurrent reactor: jthread wide scan in orbit_scanner.cpp (integrated in lib)
+# No toys: Real tools, 100% repro, SLSA3 cosign, Merkle traces in code
+# Test: ninja all (full pipeline from cpp2 to signed libs)

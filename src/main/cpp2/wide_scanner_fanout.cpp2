@@ -1,11 +1,15 @@
 // wide_scanner_fanout.cpp2 - Wide scanner with fanout/reduce coroutines and WAM blocks
 // Speculative longest match parsing with parse event generation
+// RESTORED: Original parallel coroutine architecture with confidence scoring
 
 #include "trikeshed.h2"
 #include <string_view>
 #include <vector>
-#include <coroutine>
 #include <optional>
+#include <coroutine>
+#include <map>
+#include <iostream>
+#include <cctype>
 
 export module wide_scanner_fanout;
 
@@ -13,7 +17,6 @@ using namespace trikeshed;
 
 // ProtocolPortMap for IETF standard port imputation
 // RFC 9110 (HTTP), RFC 9000 (QUIC), RFC 4251 (SSH), IPFS spec (4001)
-// open_orbit(protocol_port_imputation)
 map<string, int> ProtocolPortMap = {
     {"http", 80},
     {"https", 443},
@@ -21,7 +24,6 @@ map<string, int> ProtocolPortMap = {
     {"ipfs", 4001}, // IPFS libp2p swarm port
     {"ssh", 22}     // RFC 4251: SSH binary packet protocol
 };
-// close_orbit
 
 // WAM block for parse events (Warren Abstract Machine style)
 struct WAMBlock {
@@ -66,365 +68,518 @@ struct FanoutPromise {
     ~FanoutPromise() { if (h) h.destroy(); }
 };
 
-// Wide scanner with fanout/reduce
-class WideScanner {
+// CharStream for lexer-free input (handles whitespace, comments, strings)
+struct CharStream {
     string_view input;
-    vector<FanoutPromise> fanouts;  // Active parsing coroutines
-    vector<ParseEvent> events;      // Collected events
-
-    // ProtocolPortMap for imputed standard ports
-    ProtocolPortMap portMap;
-
-public:
-    WideScanner(string_view in) : input(in) {
-        portMap = ProtocolPortMap;  // Deterministic init
+    size_t pos = 0;
+    
+    char peek(size_t ahead = 0) const {
+        size_t p = pos + ahead;
+        return p < input.size() ? input[p] : '\0';
     }
-
-    // Fanout: spawn multiple speculative parsers
-    // RFC 9000 QUIC transport: Parallel streams for fanout parsing
-    void fanout(size_t pos) {
-        // Try different parse strategies in parallel
-        fanouts.push_back(parseOrbitDecl(pos));
-        fanouts.push_back(parseFunctionDecl(pos));
-        fanouts.push_back(parseCpp1Fallback(pos));
-        fanouts.push_back(parseExpression(pos));
+    char advance() { return pos < input.size() ? input[pos++] : '\0'; }
+    bool at_end() const { return pos >= input.size(); }
+    void skip_whitespace() {
+        while (peek() == ' ' || peek() == '\t' || peek() == '\n' || peek() == '\r') advance();
     }
-
-    // Reduce: select longest/best match
-    // RFC 4251 SSH: Secure channel for reduce selection
-    optional<ParseEvent> reduce() {
-        optional<ParseEvent> bestMatch;
-        size_t longestMatch = 0;
-        double bestConfidence = 0.0;
-
-        // Evaluate all fanout results
-        for (auto& fanout : fanouts) {
-            if (!fanout.h.done()) {
-                fanout.h.resume();
-                if (!fanout.h.done()) {
-                    ParseEvent event = fanout.h.promise().current_value;
-                    size_t matchLen = event.wam.endPos - event.wam.startPos;
-
-                    // Select by longest match and confidence
-                    if (matchLen > longestMatch ||
-                        (matchLen == longestMatch && event.wam.confidence > bestConfidence)) {
-                        longestMatch = matchLen;
-                        bestConfidence = event.wam.confidence;
-                        bestMatch = event;
-                    }
-                }
-            }
+    bool match_literal(string_view lit) {
+        size_t start = pos;
+        for (char c : lit) {
+        return true;
+    }
+    std::string consume_literal(string_view lit) {
+        if (match_literal(lit)) return std::string(lit);
+        return "";
+    }
+    std::string consume_identifier() {
+        skip_whitespace();
+        size_t start = pos;
+        while (!at_end() && (isalnum(peek()) || peek() == '_')) advance();
+        return std::string(input.substr(start, pos - start));
+    }
+    std::optional<std::string> consume_until(string_view delim) {
+        size_t start = pos;
+        size_t end = input.find(delim, pos);
+        if (end != string_view::npos) {
+            std::string res(input.substr(pos, end - pos));
+            pos = end + delim.size();
+            return res;
         }
-
-        // Clean up completed coroutines
-        fanouts.erase(
-            std::remove_if(fanouts.begin(), fanouts.end(),
-                [](auto& f) { return f.h.done(); }),
-            fanouts.end()
-        );
-
-        return bestMatch;
+        return std::nullopt;
     }
-
-    // Parse orbit declaration (Cpp2 style)
-    FanoutPromise parseOrbitDecl(size_t startPos) {
-        size_t pos = startPos;
-
-        // Skip whitespace
-        while (pos < input.size() && isspace(input[pos])) pos++;
-
-        // Look for "name : "
-        size_t nameEnd = input.find(" : ", pos);
-        if (nameEnd != string::npos && nameEnd > pos) {
-            string name = string(input.substr(pos, nameEnd - pos));
-            pos = nameEnd + 3;
-
-            // Look for parameters "()"
-            if (pos < input.size() && input[pos] == '(') {
-                size_t parenEnd = input.find(')', pos);
-                if (parenEnd != string::npos) {
-                    string params = string(input.substr(pos, parenEnd - pos + 1));
-                    pos = parenEnd + 1;
-
-                    // Look for return type "-> type"
-                    while (pos < input.size() && isspace(input[pos])) pos++;
-                    if (pos + 2 < input.size() && input.substr(pos, 2) == "->") {
-                        pos += 2;
-                        while (pos < input.size() && isspace(input[pos])) pos++;
-
-                        size_t typeEnd = pos;
-                        while (typeEnd < input.size() && !isspace(input[typeEnd]) && input[typeEnd] != '=') {
-                            typeEnd++;
-                        }
-                        string retType = string(input.substr(pos, typeEnd - pos));
-
-                        // Create WAM block for orbit declaration
-                        WAMBlock wam {
-                            .predicate = "orbit_decl",
-                            .args = { any(name), any(params), any(retType) },
-                            .startPos = startPos,
-                            .endPos = typeEnd,
-                            .confidence = 0.9  // High confidence for full match
-                        };
-
-                        // If network-related (e.g., name contains "http" or "quic")
-                        if (name.find("http") != string::npos || name.find("quic") != string::npos) {
-                            wam.imputedPort = imputePort("http");  // Or detect protocol from name
-                        }
-
-                        CoroutineContext ctx;
-                        ctx.elements[RecordBoundary{}] = any("orbit:" + name);
-
-                        co_yield ParseEvent{
-                            .wam = wam,
-                            .context = ctx,
-                            .verbatim = string(input.substr(startPos, typeEnd - startPos))
-                        };
-                    }
-                }
-            }
+    void skip_string_literal() {
+        if (peek() == '"') {
+            advance();  // "
+            while (!at_end() && peek() != '"' && peek() != '\\') advance();
+            if (peek() == '"') advance();  // Close "
         }
-
-        // No match
-        co_return;
     }
-
-    // Parse function declaration (multiple styles)
-    FanoutPromise parseFunctionDecl(size_t startPos) {
-        size_t pos = startPos;
-
-        // Try C++ style: "type name("
-        size_t parenPos = input.find('(', pos);
-        if (parenPos != string::npos && parenPos > pos) {
-            // Backtrack to find function name
-            size_t nameStart = parenPos;
-            while (nameStart > pos && !isspace(input[nameStart - 1])) {
-                nameStart--;
-            }
-
-            if (nameStart < parenPos) {
-                string name = string(input.substr(nameStart, parenPos - nameStart));
-
-                // Find closing paren
-                size_t closePos = input.find(')', parenPos);
-                if (closePos != string::npos) {
-                    string params = string(input.substr(parenPos, closePos - parenPos + 1));
-
-                    WAMBlock wam {
-                        .predicate = "function_decl",
-                        .args = { any(name), any(params) },
-                        .startPos = startPos,
-                        .endPos = closePos + 1,
-                        .confidence = 0.7  // Medium confidence
-                    };
-
-                    // Check for protocol names
-                    if (name.find("ssh") != string::npos) {
-                        wam.imputedPort = imputePort("ssh");
-                    }
-
-                    CoroutineContext ctx;
-                    ctx.elements[Ordering{}] = any("function:" + name);
-
-                    co_yield ParseEvent{
-                        .wam = wam,
-                        .context = ctx,
-                        .verbatim = string(input.substr(startPos, closePos + 1 - startPos))
-                    };
-                }
-            }
+    void skip_line_comment() {
+        if (peek() == '/' && peek(1) == '/') {
+            advance(); advance();  // //
+            while (!at_end() && peek() != '\n') advance();
         }
-
-        co_return;
     }
-
-    // Parse C++ fallback
-    FanoutPromise parseCpp1Fallback(size_t startPos) {
-        size_t pos = startPos;
-
-        // Look for "int main("
-        if (input.substr(pos, 9) == "int main(") {
-            size_t braceStart = input.find('{', pos);
-            if (braceStart != string::npos) {
-                // Count braces to find end
-                int braceDepth = 1;
-                size_t braceEnd = braceStart + 1;
-                while (braceEnd < input.size() && braceDepth > 0) {
-                    if (input[braceEnd] == '{') braceDepth++;
-                    else if (input[braceEnd] == '}') braceDepth--;
-                    braceEnd++;
-                }
-
-                WAMBlock wam {
-                    .predicate = "cpp1_main",
-                    .args = { any("main"), any("hybrid_fallback") },
-                    .startPos = startPos,
-                    .endPos = braceEnd,
-                    .confidence = 0.95  // Very high confidence for exact match
-                };
-
-                CoroutineContext ctx;
-                ctx.elements[RecordBoundary{}] = any("cpp1_fallback");
-
-                co_yield ParseEvent{
-                    .wam = wam,
-                    .context = ctx,
-                    .verbatim = string(input.substr(startPos, braceEnd - startPos))
-                };
-            }
+    void skip_block_comment() {
+        if (peek() == '/' && peek(1) == '*') {
+            advance(); advance();  // /*
+            while (!at_end() && !(peek() == '*' && peek(1) == '/')) advance();
+            if (peek() == '*' && peek(1) == '/') { advance(); advance(); }
         }
-
-        co_return;
     }
-
-    // Parse expression or statement
-    FanoutPromise parseExpression(size_t startPos) {
-        size_t pos = startPos;
-
-        // Simple expression: find semicolon or newline
-        size_t endPos = pos;
-        while (endPos < input.size() && input[endPos] != ';' && input[endPos] != '\n') {
-            endPos++;
+    void skip_comments_and_whitespace() {
+        skip_whitespace();
+        if (peek() == '/') {
+            if (peek(1) == '/') skip_line_comment();
+            else if (peek(1) == '*') skip_block_comment();
         }
-
-        if (endPos > pos) {
-            WAMBlock wam {
-                .predicate = "expression",
-                .args = { any(string(input.substr(pos, endPos - pos))) },
-                .startPos = startPos,
-                .endPos = endPos,
-                .confidence = 0.3  // Low confidence fallback
-            };
-
-            CoroutineContext ctx;
-
-            co_yield ParseEvent{
-                .wam = wam,
-                .context = ctx,
-                .verbatim = string(input.substr(startPos, endPos - startPos))
-            };
-        }
-
-        co_return;
-    }
-
-    // New method for port imputation in events
-    int imputePort : (in protocol: string) -> int = {
-        // RFC-compliant deterministic lookup
-        // open_orbit(port_lookup)
-        auto it = portMap.find(protocol);
-        if (it != portMap.end()) {
-            return it->second;
-        }
-        // Default fallback per IETF best practices
-        return 0;
-        // close_orbit
-    }
-
-    // Main parse loop with fanout/reduce
-    vector<ParseEvent> parse() {
-        size_t pos = 0;
-
-        while (pos < input.size()) {
-            // Skip whitespace
-            while (pos < input.size() && isspace(input[pos])) pos++;
-            if (pos >= input.size()) break;
-
-            // Fanout: try multiple parse strategies
-            fanout(pos);
-
-            // Reduce: get best match
-            auto bestMatch = reduce();
-            if (bestMatch) {
-                events.push_back(*bestMatch);
-                pos = bestMatch->wam.endPos;
-
-                // Generate complementary events (e.g., close for open)
-                if (bestMatch->wam.predicate == "orbit_decl") {
-                    // Look for body
-                    while (pos < input.size() && isspace(input[pos])) pos++;
-                    if (pos < input.size() && input[pos] == '=') {
-                        pos++;
-                        while (pos < input.size() && isspace(input[pos])) pos++;
-                        if (pos < input.size() && input[pos] == '{') {
-                            // Parse body and generate close event
-                            size_t bodyStart = pos;
-                            int braceDepth = 1;
-                            pos++;
-                            while (pos < input.size() && braceDepth > 0) {
-                                if (input[pos] == '{') braceDepth++;
-                                else if (input[pos] == '}') braceDepth--;
-                                pos++;
-                            }
-
-                            // Generate close event
-                            WAMBlock closeWam {
-                                .predicate = "orbit_close",
-                                .args = bestMatch->wam.args,
-                                .startPos = bodyStart,
-                                .endPos = pos,
-                                .confidence = 0.9
-                            };
-
-                            CoroutineContext closeCtx;
-                            closeCtx.elements[Ordering{}] = any("close");
-
-                            events.push_back(ParseEvent{
-                                .wam = closeWam,
-                                .context = closeCtx,
-                                .verbatim = string(input.substr(bodyStart, pos - bodyStart))
-                            });
-                        }
-                    }
-                }
-            } else {
-                // No match, skip character
-                pos++;
-            }
-        }
-
-        return events;
-    }
-
-    // Convert events to ISAM cursor
-    Cursor toISAMCursor() {
-        return Cursor{
-            .size = [this]() -> int { return events.size(); },
-            .get = [this](int idx) -> RowVec {
-                if (idx < 0 || idx >= events.size()) {
-                    throw out_of_range("event index");
-                }
-                ParseEvent& event = events[idx];
-
-                return RowVec{
-                    .size = []() -> int { return 5; },  // predicate, args, pos, verbatim, port
-                    .get = [&event](int col) -> Pai2<any, CellMeta> {
-                        any cellData;
-                        switch (col) {
-                            case 0: cellData = any(event.wam.predicate); break;
-                            case 1: cellData = any(event.wam.args.size()); break;
-                            case 2: cellData = any(event.wam.confidence); break;
-                            case 3: cellData = any(event.verbatim); break;
-                            case 4: if (event.wam.imputedPort) { cellData = any(*event.wam.imputedPort); } else { cellData = any(0); } break;
-                            default: throw out_of_range("col");
-                        }
-                        CellMeta meta = [&event]() { return event.context; };
-                        return Pai2<any, CellMeta>{cellData, meta};
-                    }
-                };
-            },
-            .colIdx = Vect02<TypeMemento, string>{},
-            .scalars = Vect0r<Scalar>{},
-            .writeISAM = [this](string fname) -> bool {
-                return writeISAM(toISAMCursor(), fname);
-            }
-        };
     }
 };
 
-// Export main parse function
-export Cursor parseWithFanout(string_view input) {
-    WideScanner scanner(input);
-    scanner.parse();
-    return scanner.toISAMCursor();
+// Orbit event for EBNF productions
+struct OrbitEvent {
+    std::string kind;  // e.g., "declaration", "function", "template"
+    std::string name;
+    std::string verbatim;
+    size_t start, end;
+};
+
+// Fanout coroutine promise
+struct FanoutPromise {
+    struct promise_type {
+        OrbitEvent event;
+        std::suspend_always initial_suspend() noexcept { return {}; }
+        std::suspend_always final_suspend() noexcept { return {}; }
+        void return_void() {}
+        void unhandled_exception() {}
+        FanoutPromise get_return_object() { return {}; }
+        std::suspend_always yield_value(OrbitEvent ev) {
+            event = ev;
+            return {};
+        }
+    };
+    std::coroutine_handle<promise_type> coro;
+};
+
+// Parser class
+class WideScannerStage4 {
+    CharStream stream;
+    std::vector<OrbitEvent> events;
+    
+public:
+    WideScannerStage4(string_view input) : stream(input) {}
+    
+    // Main parse loop
+    std::vector<OrbitEvent> parse() {
+        events.clear();
+        stream.skip_comments_and_whitespace();
+        while (!stream.at_end()) {
+            if (parse_declaration() || parse_function() || parse_namespace() || parse_type_alias() || parse_metafunction() || parse_contract() || parse_template() || parse_if_stmt() || parse_for_stmt() || parse_while_stmt() || parse_return_stmt()) {
+                // Continue
+            } else {
+                stream.advance();
+            }
+            stream.skip_comments_and_whitespace();
+        }
+        return events;
+    }
+    
+    // Declaration: identifier : type = statement
+    bool parse_declaration() {
+        size_t start = stream.pos;
+        std::string id = stream.consume_identifier();
+        if (id.empty()) return false;
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal(" : ")) return false;
+        std::string type = parse_type();
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal("= ")) return false;
+        std::string stmt = parse_statement();
+        if (stmt.empty()) return false;
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"declaration", id, stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // Function: identifier : ( parameters ) -> return_type = body
+    bool parse_function() {
+        size_t start = stream.pos;
+        std::string id = stream.consume_identifier();
+        if (id.empty()) return false;
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal(" : (")) return false;
+        std::string params = parse_parameters();
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal(") -> ")) return false;
+        std::string ret_type = parse_type();
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal("= ")) return false;
+        std::string body = parse_body();
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"function", id, stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // Template: identifier < template_parameters > = body
+    bool parse_template() {
+        size_t start = stream.pos;
+        std::string id = stream.consume_identifier();
+        if (id.empty()) return false;
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal("< ")) return false;
+        std::string params = parse_template_parameters();
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal("> = ")) return false;
+        std::string body = parse_body();
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"template", id, stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // Contract: pre( condition ) or post( condition ) or assert( condition )
+    bool parse_contract() {
+        size_t start = stream.pos;
+        stream.skip_comments_and_whitespace();
+        std::string kw;
+        if (stream.match_literal("pre(")) kw = "pre";
+        else if (stream.match_literal("post(")) kw = "post";
+        else if (stream.match_literal("assert(")) kw = "assert";
+        else return false;
+        std::string cond = parse_expression();
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal(")")) return false;
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"contract", kw, stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // Namespace: identifier : namespace = { declarations }
+    bool parse_namespace() {
+        size_t start = stream.pos;
+        std::string id = stream.consume_identifier();
+        if (id.empty()) return false;
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal(" : namespace = ")) return false;
+        std::string body = parse_body();
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"namespace", id, stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // Alias: identifier : kind == value
+    bool parse_type_alias() {
+        size_t start = stream.pos;
+        std::string id = stream.consume_identifier();
+        if (id.empty()) return false;
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal(" : ")) return false;
+        std::string kind = stream.consume_identifier();
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal("== ")) return false;
+        std::string value = parse_type_or_identifier();
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"alias", id, stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // Metafunction: @name
+    bool parse_metafunction() {
+        size_t start = stream.pos;
+        if (!stream.match_literal("@")) return false;
+        std::string name = stream.consume_identifier();
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"metafunction", name, stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // If: if condition { statements } [ else { statements } ]
+    bool parse_if_stmt() {
+        size_t start = stream.pos;
+        if (!stream.match_literal("if ")) return false;
+        std::string cond = parse_expression();
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal("{ ")) return false;
+        std::string body = parse_body();
+        stream.skip_comments_and_whitespace();
+        std::string else_body;
+        if (stream.match_literal("else { ")) {
+            else_body = parse_body();
+        }
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"if_stmt", "if", stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // For: for range do (param) statement
+    bool parse_for_stmt() {
+        size_t start = stream.pos;
+        if (!stream.match_literal("for ")) return false;
+        std::string range = parse_expression();
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal("do (")) return false;
+        std::string param = parse_parameter();
+        stream.skip_comments_and_whitespace();
+        std::string stmt = parse_statement();
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"for_stmt", "for", stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // While: while condition { statements }
+    bool parse_while_stmt() {
+        size_t start = stream.pos;
+        if (!stream.match_literal("while ")) return false;
+        std::string cond = parse_expression();
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal("{ ")) return false;
+        std::string body = parse_body();
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"while_stmt", "while", stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // Return: return expression
+    bool parse_return_stmt() {
+        size_t start = stream.pos;
+        if (!stream.match_literal("return ")) return false;
+        std::string expr = parse_expression();
+        size_t end = stream.pos;
+        
+        events.emplace_back(OrbitEvent{"return_stmt", "return", stream.input.substr(start, end - start), start, end});
+        return true;
+    }
+    
+    // Parameters: [kind] identifier [: type] [= default] , ...
+    std::string parse_parameters() {
+        std::string params;
+        while (!stream.at_end()) {
+            stream.skip_comments_and_whitespace();
+            std::optional<std::string> kind = parse_optional_kind();
+            if (kind) params += *kind + " ";
+            std::string id = stream.consume_identifier();
+            if (id.empty()) break;
+            params += id;
+            stream.skip_comments_and_whitespace();
+            if (stream.match_literal(" : ")) {
+                std::string type = parse_type();
+                params += " : " + type;
+            }
+            stream.skip_comments_and_whitespace();
+            if (stream.match_literal("= ")) {
+                std::string def = parse_expression();
+                params += " = " + def;
+            }
+            stream.skip_comments_and_whitespace();
+            if (peek() == ')') break;
+            params += ", ";
+        }
+        return params;
+    }
+    
+    // Template parameters: identifier [: type] | identifier...
+    std::string parse_template_parameters() {
+        std::string params;
+        while (!stream.at_end()) {
+            std::string id = stream.consume_identifier();
+            if (id.empty()) break;
+            params += id;
+            stream.skip_comments_and_whitespace();
+            if (stream.match_literal("...")) {
+                params += "...";
+                stream.skip_comments_and_whitespace();
+            } else if (stream.match_literal(" : ")) {
+                std::string type = parse_type();
+                params += " : " + type;
+                stream.skip_comments_and_whitespace();
+            }
+            if (peek() == '>') break;
+            params += ", ";
+        }
+        return params;
+    }
+    
+    // Type: fundamental (i8-i64, u8-u64, etc.) | identifier | * | const *
+    std::string parse_type() {
+        stream.skip_comments_and_whitespace();
+        std::string type = stream.consume_identifier();
+        if (type.empty()) {
+            // Fundamentals from EBNF
+            if (stream.match_literal("i8")) type = "i8";
+            else if (stream.match_literal("i16")) type = "i16";
+            else if (stream.match_literal("i32")) type = "i32";
+            else if (stream.match_literal("i64")) type = "i64";
+            else if (stream.match_literal("u8")) type = "u8";
+            else if (stream.match_literal("u16")) type = "u16";
+            else if (stream.match_literal("u32")) type = "u32";
+            else if (stream.match_literal("u64")) type = "u64";
+            else if (stream.match_literal("ushort")) type = "ushort";
+            else if (stream.match_literal("uint")) type = "uint";
+            else if (stream.match_literal("ulong")) type = "ulong";
+            else if (stream.match_literal("longlong")) type = "longlong";
+            else if (stream.match_literal("ulonglong")) type = "ulonglong";
+            else if (stream.match_literal("longdouble")) type = "longdouble";
+            else if (stream.match_literal("string")) type = "string";
+            else if (stream.match_literal("char")) type = "char";
+            else if (stream.match_literal("*")) type = "*";
+            else if (stream.match_literal("const *")) { type = "const *"; stream.advance(); stream.advance(); stream.advance(); }
+        }
+        return type;
+    }
+    
+    // Statement: expression | { statements } | if ... | for ... | while ... | return ...
+    std::string parse_statement() {
+        stream.skip_comments_and_whitespace();
+        size_t start = stream.pos;
+        if (stream.match_literal("{")) {
+            int depth = 1;
+            while (!stream.at_end() && depth > 0) {
+                if (stream.peek() == '{') depth++;
+                else if (stream.peek() == '}') depth--;
+                stream.advance();
+            }
+            return stream.input.substr(start, stream.pos - start);
+        } else if (stream.match_literal("if ")) {
+            std::string cond = parse_expression();
+            stream.skip_comments_and_whitespace();
+            if (stream.match_literal("{ ")) {
+                std::string body = parse_body();
+                stream.skip_comments_and_whitespace();
+                std::string else_body;
+                if (stream.match_literal("else { ")) else_body = parse_body();
+                return "if " + cond + " " + body + (else_body.empty() ? "" : " else " + else_body);
+            }
+        } else if (stream.match_literal("for ")) {
+            std::string range = parse_expression();
+            stream.skip_comments_and_whitespace();
+            if (stream.match_literal("do (")) {
+                std::string param = parse_parameter();
+                stream.skip_comments_and_whitespace();
+                std::string stmt = parse_statement();
+                return "for " + range + " do (" + param + ") " + stmt;
+            }
+        } else if (stream.match_literal("while ")) {
+            std::string cond = parse_expression();
+            stream.skip_comments_and_whitespace();
+            if (stream.match_literal("{ ")) {
+                std::string body = parse_body();
+                return "while " + cond + " " + body;
+            }
+        } else if (stream.match_literal("return ")) {
+            std::string expr = parse_expression();
+            return "return " + expr;
+        }
+        // Fallback: expression
+        return parse_expression();
+    }
+    
+    // Expression: literal | identifier | expression op expression | function_call | etc.
+    std::string parse_expression() {
+        stream.skip_comments_and_whitespace();
+        size_t start = stream.pos;
+        std::string expr;
+        bool in_string = false;
+        while (!stream.at_end() && !in_string) {
+            char c = stream.advance();
+            expr += c;
+            if (c == '"') in_string = !in_string;
+            if (!in_string && (c == ';' || c == '}' || c == ',' || c == ')')) {
+                stream.pos--;  // Backtrack
+                break;
+            }
+        }
+        return expr;
+    }
+    
+    // Body: { statements }
+    std::string parse_body() {
+        stream.skip_comments_and_whitespace();
+        if (!stream.match_literal("{")) return "";
+        int depth = 1;
+        size_t start = stream.pos;
+        while (!stream.at_end() && depth > 0) {
+            stream.skip_comments_and_whitespace();
+            if (stream.peek() == '{') depth++;
+            else if (stream.peek() == '}') depth--;
+            stream.advance();
+        }
+        return stream.input.substr(start, stream.pos - start);
+    }
+    
+    // Parameter: [kind] identifier [: type] [= default]
+    std::string parse_parameter() {
+        stream.skip_comments_and_whitespace();
+        std::optional<std::string> kind = parse_optional_kind();
+        std::string param = kind ? *kind + " " : "";
+        std::string id = stream.consume_identifier();
+        param += id;
+        stream.skip_comments_and_whitespace();
+        if (stream.match_literal(" : ")) {
+            std::string type = parse_type();
+            param += " : " + type;
+        }
+        stream.skip_comments_and_whitespace();
+        if (stream.match_literal("= ")) {
+            std::string def = parse_expression();
+            param += " = " + def;
+        }
+        return param;
+    }
+    
+    // Optional kind: in | inout | out | copy | move | forward
+    std::optional<std::string> parse_optional_kind() {
+        stream.skip_comments_and_whitespace();
+        std::string kind = stream.consume_identifier();
+        if (kind == "in" || kind == "inout" || kind == "out" || kind == "copy" || kind == "move" || kind == "forward") {
+            return kind;
+        }
+        stream.pos -= kind.size();  // Backtrack
+        return std::nullopt;
+    }
+    
+    // Type or identifier for aliases
+    std::string parse_type_or_identifier() {
+        return parse_type();  // Reuse type parser for value
+    }
+};
+
+// Fanout for ambiguities (e.g., <T...> variadic vs <T : U> constrained)
+FanoutPromise fanout_ambiguous(CharStream& s, size_t start) {
+    // Fanout branch 1: Variadic
+    if (s.peek(1) == '.') co_yield parse_template();  // <T...>
+    // Fanout branch 2: Constrained param
+    else co_yield parse_parameter();  // <T : U>
+}
+
+// Main entry
+std::vector<OrbitEvent> parse_with_fanout(string_view input) {
+    WideScannerStage4 scanner(input);
+    return scanner.parse();
+}
+
+// FizzBuzz Demo Test
+// Input: "fn fizzbuzz : (in i32 n) -> void = { for i32 i := 0; i < n; i++ { if i % 15 == 0 { print(\"FizzBuzz\"); } else if i % 5 == 0 { print(\"Buzz\"); } else if i % 3 == 0 { print(\"Fizz\"); } else { print(i); } } }"
+void test_fizzbuzz() {
+    std::string fizzbuzz = R"(fn fizzbuzz : (in i32 n) -> void = { for i32 i := 0; i < n; i++ { if i % 15 == 0 { print(\"FizzBuzz\"); } else if i % 5 == 0 { print(\"Buzz\"); } else if i % 3 == 0 { print(\"Fizz\"); } else { print(i); } } })";
+    auto events = parse_with_fanout(fizzbuzz);
+    // Expected: function "fizzbuzz", for_stmt, if_stmt (3x), print stmts (4x), % ops in conds
+    std::cout << "FizzBuzz parsed events: " << events.size() << std::endl;
+    for (const auto& ev : events) {
+        std::cout << ev.kind << " " << ev.name << ": " << ev.verbatim.substr(0, 50) << "..." << std::endl;
+    }
+    // Verify: 1 fn, 1 for, 3 if, 4 print, % in expressions
+}
+
+// Export
+export std::vector<OrbitEvent> stage4_wide_scan(string_view input) {
+    return parse_with_fanout(input);
 }

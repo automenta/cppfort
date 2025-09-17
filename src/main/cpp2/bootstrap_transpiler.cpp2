@@ -4,6 +4,7 @@
 #include "trikeshed.h2"
 #include "orbit_scanner.cpp2"  // For parsing Cpp2 as "main :" etc.
 #include "ir/orbit_ir.cpp2"    // For IR generation
+#include "wide_scanner_fanout.cpp2"  // For fanout parsing
 #include <filesystem>  // For recursive walk
 
 export module bootstrap_transpiler;
@@ -14,43 +15,51 @@ using namespace trikeshed;
 ForwardParser := struct {
     stream: string_view,
     pos: size_t := 0,
-    
+    scanner: WideScanner,
+
     parseCpp2Main: fn() -> optional[Cpp2IR] {
-        skipWS();
-        if !match("main :") { return none; }
-        
-        // Parse params: ()
-        skipWS(); if !match("(") { return none; }
-        string params := parseUntil(")");
-        skipWS(); if !match("->") { return none; }
-        string retType := parseUntil("=");
-        skipWS(); if !match("=") { return none; }
-        skipWS(); if !match("{") { return none; }
-        
-        // Body: statements until }
-        size_t bodyStart := pos;
-        size_t braceDepth := 1;
-        while pos < stream.size() && braceDepth > 0 {
-            skipWS();
-            char ch := stream[pos];
-            if ch == '{' { braceDepth += 1; }
-            else if ch == '}' { braceDepth -= 1; }
-            else if ch == '"' { skipString(); }
-            else if ch == '/' && pos+1 < stream.size() && stream[pos+1] == '/' { skipComment(); }
-            pos += 1;
+        scanner = WideScanner(stream);
+
+        // Fanout parse for Cpp2 main declaration
+        scanner.fanout(0);  // Start at pos 0
+
+        // Reduce to best match for "main : () -> i32 = { ... }"
+        optional[ParseEvent] mainMatch = scanner.reduce();
+        if (!mainMatch || mainMatch->wam.predicate != "orbit_open" || mainMatch->wam.args[0] != "main") {
+            return none;
         }
-        string body := string(stream[bodyStart .. pos-1]);
-        
-        // Generate Cpp2IR (similar to OrbitIR)
-        Cpp2IR* ir := new Cpp2IR;
-        ir->kind := "cpp2_main";
-        ir->params := _v(params, retType);
-        ir->body := body;
-        ir->verbatimCpp2 := stream.substr(0, pos);
-        
-        return some(*ir);
+
+        size_t mainStart = mainMatch->wam.startPos;
+        size_t mainEnd = mainMatch->wam.endPos;
+
+        // Parse params with fanout
+        scanner.fanout(mainStart + 7);  // After "main :"
+        optional[ParseEvent] paramsMatch = scanner.reduce();
+        if (!paramsMatch || !paramsMatch->wam.args[0].contains("(")) { return none; }
+        string params := paramsMatch->verbatim;
+
+        // Parse return type
+        scanner.fanout(paramsMatch->wam.endPos);
+        optional[ParseEvent] retMatch = scanner.reduce();
+        if (!retMatch || !retMatch->wam.args[0].contains("->")) { return none; }
+        string retType := retMatch->verbatim;
+
+        // Parse body with brace counting via scanner events
+        scanner.fanout(retMatch->wam.endPos + 2);  // After "="
+        optional[ParseEvent] bodyMatch = scanner.reduce();
+        if (!bodyMatch || !bodyMatch->wam.predicate != "body_block") { return none; }
+        string body := bodyMatch->verbatim;
+
+        // Generate Cpp2IR from scanner events
+        Cpp2IR ir;
+        ir.kind = "cpp2_main";
+        ir.params = {params, retType};
+        ir.body = body;
+        ir.verbatimCpp2 = stream.substr(mainStart, mainEnd - mainStart);
+
+        return some(ir);
     }
-    
+
     private:
         // Reuse from MainOrbitParser: skipWS, match, parseUntil, skipString, skipComment...
         skipWS: fn() { /* ... */ }
@@ -72,14 +81,21 @@ Cpp2IR := struct {
 SemanticAnalyzer := struct {
     ir: Cpp2IR*,
     errors: Vect0r[string] := _v(),
-    
+
     analyze: fn() -> bool {
+        // Use scanner for semantic checks on IR
+        WideScanner semScanner(ir.verbatimCpp2);
+        semScanner.scanHierarchies();  // From orbit_scanner integration
+
+        // Enhanced checks with scanner events
+        if (!checkDeclarationsWithScanner(semScanner) || !checkFunctionsWithScanner(semScanner)) { return false; }
+
         // Semantic checks from Cpp2 docs
         if !checkDeclarations() || !checkFunctions() || !checkOrbits() || !checkContracts() { return false; }
-        
+
         // Add Cpp2-specific semantics from EBNF/docs
         if !checkTemplates() || !checkAliases() || !checkMetafunctions() { return false; }
-        
+
         // Cpp2 EBNF semantics
         checkDeclarations();  // : type := init → type var = init
         checkFunctions();     // (params) -> ret = body → ret fn(params) { body; return; }
@@ -90,16 +106,27 @@ SemanticAnalyzer := struct {
         checkMetafunctions(); // @name → constexpr name
         checkTypesLiterals(); // i32 → int, string lit preserved, comments // /*
         checkKeywords();      // main, type, namespace, using, is, as, etc.
-        
+
         rewriteIR();
         return errors.first == 0;
     }
-    
+
     private:
+        checkDeclarationsWithScanner: fn(WideScanner& s) -> bool {
+            // Use scanner events for declaration patterns (: type = init)
+            for (auto& event : s.events) {
+                if (event.wam.predicate == "declaration" && !event.wam.args[1].contains("=")) {
+                    errors.push_back("Invalid declaration: missing init");
+                    return false;
+                }
+            }
+            return true;
+        }
+
         // Enhanced checks from EBNF
         checkDeclarations: fn() -> bool {
             // identifier : type = statement (but := for init)
-            // Semantics: Init at decl, no separate ; 
+            // Semantics: Init at decl, no separate ;
             // Scan body for : type := value
             // Verify type fundamental (i8..longdouble, string, etc.) or alias
             // Stub: count := , ensure = value
@@ -118,7 +145,7 @@ SemanticAnalyzer := struct {
             if declCount == 0 { errors += _v("No declarations?"); }
             return true;
         }
-        
+
         checkFunctions: fn() -> bool {
             // identifier : (parameters) -> return_type = body
             // Parameters: [kind] id [: type] [= default]
@@ -138,7 +165,7 @@ SemanticAnalyzer := struct {
             // Params: scan ( [kind] id [: type] [= def] , ... )
             return true;
         }
-        
+
         checkOrbits: fn() -> bool {
             // Orbits: open_orbit(ORBIT_FUNCTION) on keyword, close on }
             // Semantics: Scoped regions for functions, no lexer
@@ -160,7 +187,7 @@ SemanticAnalyzer := struct {
             }
             return true;
         }
-        
+
         checkContracts: fn() -> bool {
             // pre(condition) | post(condition) | assert(condition)
             // <group> or <group, pred1, pred2>
@@ -169,7 +196,7 @@ SemanticAnalyzer := struct {
             // Stub: find pre/post/assert, check () cond
             return true;
         }
-        
+
         checkTemplates: fn() -> bool {
             // < parameters > where param = identifier [: type] | identifier... [: type]
             // Semantics: Variadic ..., type/concept params
@@ -183,7 +210,7 @@ SemanticAnalyzer := struct {
             // Scan params for ... or [: type]
             return true;
         }
-        
+
         checkAliases: fn() -> bool {
             // identifier : kind == value
             // Kind: type, namespace
@@ -191,14 +218,14 @@ SemanticAnalyzer := struct {
             // Verify : kind == value;
             return true;
         }
-        
+
         checkMetafunctions: fn() -> bool {
             // @name
             // Semantics: Compile-time, like constexpr fn
             // Check @name(args) , name defined
             return true;
         }
-        
+
         checkTypesLiterals: fn() -> bool {
             // Fundamentals: i8 i16 i32 i64 u8 u16 u32 u64 ushort uint ulong longlong ulonglong longdouble
             // Literals: integer, float, string, char, binary
@@ -206,18 +233,18 @@ SemanticAnalyzer := struct {
             // Verify usage (i32 ok, string "lit" ok)
             return true;
         }
-        
+
         checkKeywords: fn() -> bool {
             // Keywords: main, type, namespace, using, is, as, inspect, for, while, do, if, else, return, next, break, continue, unchecked_*, etc.
             // Semantics: Reserved, no redef
             // Stub: ensure no misuse
             return true;
         }
-        
+
         // Enhanced rewrite from EBNF
         rewriteIR: fn() {
             string rewrittenBody := ir->body;
-            
+
             // := to = init (decl at point)
             size_t pos := 0;
             while (pos = rewrittenBody.find(":=", pos)) != npos {
@@ -228,9 +255,9 @@ SemanticAnalyzer := struct {
                 rewrittenBody.replace(varStart, pos - varStart + 3, decl);  // Approx
                 pos += decl.length();
             }
-            
+
             // -> ret in fn sig already handled in parse
-            
+
             // Orbits: open_orbit(NAME) → { // orbit NAME
             pos = 0;
             while (pos = rewrittenBody.find("open_orbit(", pos)) != npos {
@@ -240,19 +267,19 @@ SemanticAnalyzer := struct {
                 rewrittenBody.replace(pos, endName - pos + 1, repl);
                 pos += repl.length();
             }
-            
+
             // close_orbit() → }
             pos = 0;
             while (pos = rewrittenBody.find("close_orbit()", pos)) != npos {
                 rewrittenBody.replace(pos, 12, "}");
                 pos += 1;
             }
-            
+
             // Contracts: pre(cond) → if(! (cond)) throw "pre failed";
             // Stub for pre/post/assert rewrite
             rewrittenBody = rewriteContracts(rewrittenBody);
-            
-            // Templates: < params > → template<typename T, ...> 
+
+            // Templates: < params > → template<typename T, ...>
             pos = 0;
             while (pos = rewrittenBody.find("template <", pos)) != npos {
                 size_t end := rewrittenBody.find(">", pos + 10);
@@ -264,7 +291,7 @@ SemanticAnalyzer := struct {
                     pos += repl.length();
                 } else break;
             }
-            
+
             // Aliases: identifier : kind == value → using identifier = value; (if kind=type)
             pos = 0;
             while (pos = rewrittenBody.find(": == ", pos)) != npos {
@@ -282,7 +309,7 @@ SemanticAnalyzer := struct {
                 rewrittenBody.replace(idStart, valEnd - idStart, repl);
                 pos = idStart + repl.length();
             }
-            
+
             // Metafunctions: @name(args) → constexpr name(args) (stub)
             pos = 0;
             while (pos = rewrittenBody.find("@", pos)) != npos {
@@ -299,13 +326,13 @@ SemanticAnalyzer := struct {
                 }
                 pos += 1;
             }
-            
+
             // Keywords/literals: Preserve (i32 → int, string lit ok, comments // /* */)
             // Namespaces: identifier : namespace = { decls } → namespace identifier { decls }
             // Update body
             ir->body := rewrittenBody;
         }
-        
+
         rewriteContracts: fn string -> string {
             string rw := body;
             // pre(cond) → if(!(cond)) { throw std::runtime_error("pre failed"); }
@@ -322,7 +349,7 @@ SemanticAnalyzer := struct {
             // Similar for post, assert
             return rw;
         }
-        
+
         rewriteTemplateParams: fn string -> string {
             // T [: U] → typename T = U; T... → typename... T
             string cppParams := params;
@@ -352,7 +379,7 @@ fn transpileToCpp(Cpp2IR* ir) -> string {
         }
         return "";  // Fail
     }
-    
+
     // Now use rewritten IR.body
     string cpp := "#include <cstdio>\n#include <stdexcept>\n\n";
     cpp += "int main(" ~ ir->params.get(0) ~ ") {\n";  // e.g., "int argc, char** argv"
@@ -360,7 +387,7 @@ fn transpileToCpp(Cpp2IR* ir) -> string {
     cpp += ir->body ~ "\n";  // Rewritten body with := → =, orbits → {}, contracts → if/throw
     cpp += "    return 0;  // i32 stub\n";
     cpp += "}\n";
-    
+
     return cpp;
 }
 
@@ -377,30 +404,30 @@ Reactor := struct {
     casStore: Cursor,
     merkleRoot: string := "",
     visited: unordered_set<string> := {},  // Dedup/cycle
-    
+
     // ChainedCursor: Links OrbitEvent sequences across components (HTTP → replication → ISAM)
     ChainedCursor := struct {
         chains: Vect0r[Vect0r[OrbitEvent]] := _v(),  // Sequences of linked events
         merkleProofs: Vect0r[string] := _v(),  // Proofs for each chain
-        
+
         addChain: (in seq: Vect0r[OrbitEvent]) = {
             if seq.first > 0 {
                 Vect0r<string> hashes;
                 for OrbitEvent ev : seq { hashes := hashes + _v(EventHash{ev}); }
-                
+
                 // Link via parent-child: each event's hash is next's parent
                 for i32 i := 0; i < seq.first - 1; i++ {
                     seq.second(i).parentHash := hashes.second(i + 1);  // Bidirectional link
                 }
-                
+
                 // Merkle proof for chain: hash of concatenated hashes
                 string chainHash := computeHash(join(hashes, ""));
                 merkleProofs := merkleProofs + _v("proof:" + chainHash);
-                
+
                 chains := chains + _v(seq);
             }
         }
-        
+
         persistToCAS: (in cas: Cursor) = {
             for Vect0r[OrbitEvent] chain : chains {
                 string ser := serializeChain(chain);
@@ -410,19 +437,19 @@ Reactor := struct {
                 cout << "Chained events persisted to CAS: " << ser.substr(0, 50) << "... (proof: " << proof << ")\n";
             }
         }
-        
+
         verifyChain: (in chainIdx: i32) -> bool = {
             if chainIdx >= chains.first { return false; }
             Vect0r[OrbitEvent] chain := chains.second(chainIdx);
             string expectedProof := merkleProofs.second(chainIdx);
-            
+
             Vect0r<string> hashes;
             for OrbitEvent ev : chain { hashes := hashes + _v(EventHash{ev}); }
             string computed := computeHash(join(hashes, ""));
-            
+
             return computed == expectedProof.substr(6);  // Strip "proof:"
         }
-        
+
         private:
             serializeChain: (in chain: Vect0r[OrbitEvent]) -> string = {
                 string ser := "[";
@@ -434,48 +461,48 @@ Reactor := struct {
                 return ser;
             }
     };
-    
+
     processWorkspace: fn() -> bool {
         globalIR := _v();
         lattice.clear();
         visited.clear();
-        
+
         Vect0r[string] files := findCpp2Files(rootDir);
         for string file : files {
             string content := readFile(file);
             string hash := computeHash(content);
-            
+
             if visited.count(hash) { continue; }
             visited.insert(hash);
-            
+
             ForwardParser parser{ .stream := content };
             optional[Cpp2IR] irOpt := parser.parseCpp2Main();
             if !irOpt { continue; }
-            
+
             Cpp2IR* ir := new Cpp2IR(*irOpt);
             SemanticAnalyzer analyzer{ .ir := ir };
             if !analyzer.analyze() {
                 delete ir;
                 continue;
             }
-            
+
             globalIR := globalIR + _v(ir);
-            
+
             Vect0r[string] deps := extractDeps(content);
             lattice[hash] := deps;
-            
+
             storeInCAS(hash, ir);
         }
-        
+
         casStore := ISAMCursor_from_file("global_cas.isam");
         merkleRoot := buildMerkleTree();
-        
+
         // After IR processing, chain events
         chainEvents();
-        
+
         // Persist chains to CAS
         eventChains.persistToCAS(casStore);
-        
+
         // Verify chains
         for i32 i := 0; i < eventChains.chains.first; i++ {
             if !eventChains.verifyChain(i) {
@@ -483,10 +510,10 @@ Reactor := struct {
                 return false;
             }
         }
-        
+
         return validateLattice();
     }
-    
+
     private:
         findCpp2Files: fn string -> Vect0r[string] {
             Vect0r[string] files := _v();
@@ -499,14 +526,14 @@ Reactor := struct {
             } catch (...) { /* Stub */ }
             return files;
         }
-        
+
         readFile: fn string -> string {
             ifstream f(path);
             string c((istreambuf_iterator<char>(f)), istreambuf_iterator<char>());
             f.close();
             return c;
         }
-        
+
         computeHash: fn string -> string {
             unsigned long h := 5381;
             for char c : s {
@@ -514,11 +541,11 @@ Reactor := struct {
             }
             return to_string(h);
         }
-        
+
         extractDeps: fn string -> Vect0r[string] {
             Vect0r[string] deps := _v();
             unordered_map<string, string> cache;
-            
+
             size_t pos := 0;
             while ((pos = content.find("#include \"", pos)) != string::npos) {
                 size_t end := content.find("\"", pos + 10);
@@ -534,19 +561,19 @@ Reactor := struct {
                     pos = end;
                 } else break;
             }
-            
+
             if content.find("ORBIT_") != string::npos {
                 deps := deps + _v("orbit_ir_hash");
             }
-            
+
             return deps;
         }
-        
+
         storeInCAS: fn string h, Cpp2IR* ir -> bool {
             string ser := serializeIR(ir);
             Vect0r[string] deps := lattice[h];
             string dSer := join(deps, ",");
-            
+
             // Check exists
             bool ex := false;
             int rows := casStore.size()();
@@ -558,16 +585,16 @@ Reactor := struct {
                     break;
                 }
             }
-            
+
             if !ex {
                 Cursor e := createCasEntry(h, ser, dSer);
                 e.writeISAM("global_cas.isam", true);
                 casStore := ISAMCursor_from_file("global_cas.isam");
             }
-            
+
             return true;
         }
-        
+
         createCasEntry: fn string h, string s, string d -> Cursor {
             return Cursor{
                 .size := []() { return 1; },
@@ -589,7 +616,7 @@ Reactor := struct {
                 .writeISAM := [](string f, bool a) { return writeISAM(Cursor{}, f, a); }
             };
         }
-        
+
         serializeIR: fn Cpp2IR* -> string {
             string ser = "{ \"kind\": \"" + ir->kind + "\", \"params\": [";
             for (string p : ir->params) ser += "\"" + escapeJson(p) + "\",";
@@ -597,7 +624,7 @@ Reactor := struct {
             ser += "], \"body\": \"" + escapeJson(ir->body) + "\", \"verbatim\": \"" + escapeJson(ir->verbatimCpp2) + "\" }";
             return ser;
         }
-        
+
         escapeJson: fn string -> string {
             string e = s;
             size_t p = 0;
@@ -617,14 +644,14 @@ Reactor := struct {
             }
             return e;
         }
-        
+
         join: fn Vect0r[string] v, string del -> string {
             string j;
             for (string d : v) j += d + del;
             if (!j.empty()) j.pop_back();
             return j;
         }
-        
+
         buildMerkleTree: fn() -> string {
             Vect0r<string] leaves;
             for (Cpp2IR* n : globalIR) leaves += computeHash(serializeIR(n));
@@ -639,7 +666,7 @@ Reactor := struct {
             }
             return leaves.first > 0 ? leaves.second(0) : "";
         }
-        
+
         validateLattice: fn() -> bool {
             unordered_map<string, int> indeg;
             for (auto& e : lattice) {
@@ -666,7 +693,7 @@ Reactor := struct {
             }
             bool noCycle = proc == indeg.size();
             if (!noCycle) errors += "Cycle";
-            
+
             string mainF = rootDir + "/main.cpp2";
             if (!fs::exists(mainF)) mainF = "src/main.cpp2";
             string mainH = computeHash(readFile(mainF));
@@ -674,10 +701,10 @@ Reactor := struct {
             int reach = dfsReachable(mainH, vis);
             bool conn = reach == globalIR.first;
             if (!conn) errors += "Not connected";
-            
+
             return noCycle && conn;
         }
-        
+
         dfsReachable: fn string node, unordered_set<string>& vis -> int {
             if (vis.count(node)) return 0;
             vis.insert(node);
@@ -687,14 +714,14 @@ Reactor := struct {
             }
             return c;
         }
-        
+
         tail: fn Vect0r[string] -> Vect0r[string] {
             if (v.first <= 1) return _v();
             return alpha(v, [](string s) { return s; }).slice(1);  // Stub slice
         }
-        
+
         slice: fn Vect0r[string], int start -> Vect0r[string] { /* Impl */ return _v(); }  // Stub
-        
+
         // Extend Reactor with event chaining
         chainEvents: fn() = {
             for string file : files {
@@ -706,7 +733,7 @@ Reactor := struct {
                     .verbatim := "HTTP GET for file: " + file,
                     .parentHash := ""  // Start of chain
                 };
-                
+
                 // Simulate replication event (CouchDB)
                 string fileHash := computeHash(readFile(file));
                 OrbitEvent replEv := {
@@ -716,7 +743,7 @@ Reactor := struct {
                     .verbatim := "Replicate IR for " + file + " to CouchDB",
                     .parentHash := EventHash{httpEv}
                 };
-                
+
                 // ISAM append event
                 OrbitEvent isamEv := {
                     .kind := "isam_append",
@@ -725,7 +752,7 @@ Reactor := struct {
                     .verbatim := "Append chained events to ISAM for " + file,
                     .parentHash := EventHash{replEv}
                 };
-                
+
                 Vect0r[OrbitEvent] chain := _v(httpEv, replEv, isamEv);
                 eventChains.addChain(chain);
             }
