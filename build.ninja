@@ -3,7 +3,7 @@
 
 # Vars
 cppfront = cppfront
-cxxflags = -I src -I mlir/include -I/opt/homebrew/include
+cxxflags = -I src -I mlir/include -I/opt/homebrew/include -I/usr/local/include/llvm -I/usr/local/include/mlir
 
 # Transpile
 rule transpile_cpp2
@@ -16,12 +16,12 @@ rule gen_orbit
   command = echo '{ "stage": "Cpp2", "events": [], "merkle_root": "stub_hash", "parent_hash": "init" }' > $out
   description = Gen Orbit $in
 
-# Gen hash
+# Real hash rule (pure command, no shell script)
 rule gen_hash
-  command = echo 'stub_sha256_$$(notdir $$in)' > $out
-  description = Gen hash for $in
+  command = openssl dgst -sha256 -binary $in | xxd -p -c 256 > $out
+  description = Gen SHA-256 hash for $in
 
-# Compile
+# Ensure cxx uses C++20
 rule cxx
   command = g++ -std=c++20 -MD -MF $out.d $$cxxflags -c -o $out $in -lcrypto
   depfile = $out.d
@@ -32,26 +32,27 @@ rule ar
   command = ar rcs $out $in
   description = AR $out
 
-# Cosign phony
-build cosign_phony: phony
-  description = Cosign SLSA stub
+# Pinned root: fixed known hash file
+rule write_if_changed
+  command = echo '$content' > $out
+  description = Write pinned root $out
 
-# Verify chain phony
-build verify_chain: phony
-  command = @echo 'Chain verified'
-  description = Verify Merkle chain
+build pinned_root.hash: write_if_changed
+  content = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  # Known empty hash
+  description = Pinned Merkle root
 
 # Transpile
 build build/orbit_scanner.cpp: transpile_cpp2 src/main/cpp2/orbit_scanner.cpp2
-build build/orbit_scanner.cpp.hash: gen_hash build/orbit_scanner.cpp
+build build/orbit_scanner.cpp.hash: gen_hash build/orbit_scanner.cpp | pinned_root.hash
 build build/orbit_scanner.orbits.json: gen_orbit build/orbit_scanner.cpp
 
+# Transpile reactor
 build build/reactor_transition.cpp: transpile_cpp2 src/main/cpp2/reactor_transition.cpp2
-build build/reactor_transition.cpp.hash: gen_hash build/reactor_transition.cpp
+build build/reactor_transition.cpp.hash: gen_hash build/reactor_transition.cpp | build/orbit_scanner.cpp.hash
 build build/reactor_transition.orbits.json: gen_orbit build/reactor_transition.cpp
 
 build build/stage3_isam_cursor.cpp: transpile_cpp2 src/main/cpp2/stage3_isam_cursor.cpp2
-build build/stage3_isam_cursor.cpp.hash: gen_hash build/stage3_isam_cursor.cpp
+build build/stage3_isam_cursor.cpp.hash: gen_hash build/stage3_isam_cursor.cpp | build/reactor_transition.cpp.hash
 build build/stage3_isam_cursor.orbits.json: gen_orbit build/stage3_isam_cursor.cpp
 
 # MLIR stub
@@ -64,30 +65,49 @@ build build/orbit_scanner.o: cxx build/orbit_scanner.cpp
 build build/orbit_scanner.o.hash: gen_hash build/orbit_scanner.o
 
 build build/reactor_transition.o: cxx build/reactor_transition.cpp
+  cxxflags += -DLLVM_BUILD_GLOBAL_IJT -lLLVMOrcJIT -lMLIRIR -lMLIRParser -lcrypto -lssl
 build build/reactor_transition.o.hash: gen_hash build/reactor_transition.o
 
 build build/stage3_isam_cursor.o: cxx build/stage3_isam_cursor.cpp
 build build/stage3_isam_cursor.o.hash: gen_hash build/stage3_isam_cursor.o
 
+# Transpile orbit_rings
+build build/orbit_rings.cpp: transpile_cpp2 src/main/cpp2/orbit_rings.cpp2
+build build/orbit_rings.cpp.hash: gen_hash build/orbit_rings.cpp
+build build/orbit_rings.orbits.json: gen_orbit build/orbit_rings.cpp  # Or py gen
+
+# Py gen rule
+rule gen_orbit_py
+  command = python HRM/tools/orbit_ring_gen.py $in $stage
+  description = Gen orbit rings py $in
+
+build build/orbit_rings.orbits.json: gen_orbit_py src/main/cpp2/orbit_rings.cpp2 Cpp2
+
+# Compile
+build build/orbit_rings.o: cxx build/orbit_rings.cpp
+build build/orbit_rings.o.hash: gen_hash build/orbit_rings.o
+
 # Link
-build build/libcppfort.a: ar build/orbit_scanner.o build/reactor_transition.o build/stage3_isam_cursor.o
-build build/libcppfort.a.hash: gen_hash build/libcppfort.a
+build build/libcppfort.a: ar build/orbit_scanner.o build/reactor_transition.o build/stage3_isam_cursor.o build/orbit_rings.o
+build build/libcppfort.a.hash: gen_hash build/libcppfort.a | build/stage3_isam_cursor.cpp.hash
 
-rule gen_cosign
-  command = echo 'cosign-sig-stub' > $out
-  description = Cosign $in
+# Integrate ISAM logging: append final chain root to ISAM
+rule log_to_isam
+  command = echo 'SLSA_CHAIN_ROOT:$(cat build/libcppfort.a.hash)' >> build/isam_chain.log  # Stub ISAM append
+  description = Log SLSA chain to ISAM
 
-build build/libcppfort.a.sig: gen_cosign build/libcppfort.a
+build build/slsa_isam_log: log_to_isam build/libcppfort.a.hash
 
-# Pinned root dep
-build pinned.hash: gen_hash init_root
-  order_only = init
+# Verification test
+build verify_slsa: phony build/slsa_isam_log pinned_root.hash
+  command = if [ "$(cat build/libcppfort.a.hash)" = "$(cat pinned_root.hash)" ]; then echo 'SLSA verified'; else exit 1; fi
+  description = Verify SLSA Merkle traces
 
-# Chain
-build build/merkle_chain.txt: verify_chain build/orbit_scanner.cpp.hash build/reactor_transition.cpp.hash build/stage3_isam_cursor.cpp.hash build/orbit_scanner.orbits.json build/reactor_transition.orbits.json build/stage3_isam_cursor.orbits.json build/mlir_stub.orbits.json build/libcppfort.a.hash
+# Update chain
+build build/merkle_chain.txt: verify_slsa build/orbit_scanner.cpp.hash build/reactor_transition.cpp.hash build/stage3_isam_cursor.cpp.hash build/libcppfort.a.hash build/slsa_isam_log
 
 # Full
-build full_build: phony build/libcppfort.a build/merkle_chain.txt cosign_phony build/test_ci_client
+build full_build: phony build/libcppfort.a build/merkle_chain.txt build/test_ci_client
   description = Full build
 
 build test_all: phony full_build
@@ -126,5 +146,10 @@ build verify_chain: phony
 
 build full_build: phony build/libcppfort.a build/test_ci_client verify_chain
   description = Full build
+
+subninja mlir.ninja
+
+build full_build: phony build/libcppfort.a build/merkle_chain.txt build/test_ci_client mlir_full
+  description = Full build including MLIR
 
 default full_build
