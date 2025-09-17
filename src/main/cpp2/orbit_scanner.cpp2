@@ -18,33 +18,64 @@
 #include <functional>
 
 #include "orbit_scanner.h2"
+#include "orbit_rings.h2"
+#include "http_quic_parser.cpp2"  // Include new parser
 
-using u8 = uint8_t;
-using u64 = uint64_t;
-using i32 = int;
 using str = std::string;
+using u8 = std::uint8_t;
+using u64 = std::uint64_t;
+using i32 = std::int32_t;
 using usize = std::size_t;
-using u16 = uint16_t;
-using u32 = uint32_t;
+using u16 = std::uint16_t;
+using u32 = std::uint32_t;
 
-// Out-of-line method implementations only
-std::string read_file(std::string path) {
+str read_file(const str& path) {  // Changed to const &
     std::ifstream file(path);
     if (!file) return "";
-    return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    return str((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 }
 
-// WideScanner methods
-WideScanner::WideScanner(const std::string& dir) {
+// WideScanner implementations
+WideScanner::WideScanner(const str& dir) {
     // Impl using header
+    std::cout << "WideScanner initialized for " << dir << std::endl;
 }
 
-void WideScanner::start_scan(std::string root_dir) {
+void WideScanner::start_scan(const str& root_dir) {
+    std::cout << "Scanning " << root_dir << " with HTTP/QUIC parsers" << std::endl;
+    // Simulate network data
+    str httpData = "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n";
+    scanNetwork("http", httpData);
+    str quicData = "\x01\x00\x00\x00\x01";  // Stub QUIC packet
+    scanNetwork("quic", quicData);
+}
+
+void WideScanner::process_content(const str& content, const str& file_path) {
     // Impl
+    std::cout << "Processing " << file_path << std::endl;
+    // Add event
+    auto timestamp = static_cast<u64>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+    OrbitEvent ev{"file", file_path, {}, timestamp, content.substr(0, 100), "L5", MerkleTree::compute_hash(content)};
+    events.push_back(ev);
 }
 
-void WideScanner::process_content(std::string content, std::string file_path) {
-    // Impl
+void WideScanner::scanNetwork(const str& protocol, const str& data) {
+    std::span<const u8> spanData(reinterpret_cast<const u8*>(data.data()), data.size());
+    if (protocol == "http") {
+        HTTPParser parser;
+        OrbitEvent ev = parser.parse(spanData);
+        events.push_back(ev);
+        log_orbit(&ev);
+    } else if (protocol == "quic") {
+        QUICParser parser;
+        OrbitEvent ev = parser.parse(spanData);
+        events.push_back(ev);
+        log_orbit(&ev);
+    }
+    // Channelize: Enqueue to backend
+    // backend.enqueueEvent(ev);
 }
 
-// Stub other methods
+void log_orbit(const OrbitEvent* ev) {
+    std::cout << "[ORBIT] " << ev->kind << "." << ev->name << ": " << ev->verbatim << std::endl;
+}

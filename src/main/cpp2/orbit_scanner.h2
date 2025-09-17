@@ -1,15 +1,32 @@
+#ifndef ORBIT_SCANNER_H
+#define ORBIT_SCANNER_H
+
+#include <string>
+#include <vector>
+#include <cstdint>
+
 using str = std::string;
-using vec = std::vector<str>;
+using u64 = std::uint64_t;
+
+struct OrbitEvent;  // Forward declaration
 
 struct TypeEvidence;
 struct OrbitAnchor;
-struct OrbitEvent;
-struct WideScanner;
 struct OrbitRing;
 struct MerkleTree;
 struct ScannerCombinator;
 struct ScanChannel;
 
+struct WideScanner {
+    WideScanner(const str& dir);
+    void start_scan(const str& root_dir);
+    void process_content(const str& content, const str& file_path);
+
+    std::vector<OrbitEvent> events;
+};
+
 void log_orbit(const OrbitEvent* ev);
 
 extern std::vector<OrbitRing> lowering_rings;
+
+#endif
