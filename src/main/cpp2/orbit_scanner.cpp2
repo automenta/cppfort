@@ -12,7 +12,7 @@
 #include <tuple>
 #include <algorithm>  // for sorting
 #include <openssl/sha.h>
-#include "stage3_isam_cursor.h2"
+#include "stage3_isam_cursor.h2"  // Assume full ISAM
 
 using u8 = uint8_t;
 using u64 = uint64_t;
@@ -48,22 +48,26 @@ struct OrbitAnchor {
 
     OrbitEvent emitOrbitEvent(const std::string& text, uint64_t pos) {
         cascadeRange(std::make_tuple(pos, pos + 1, "token"));
-        OrbitEvent ev{"scanner", "anchor_emit", {}, 0, text.c_str(), "L1", ""};
+        OrbitEvent ev{"scanner", "anchor_emit", text, pos};
         return ev;
     }
 };
 
+// Full OrbitEvent with std::string
 struct OrbitEvent {
-    const char* kind;
-    const char* name;
-    const char** params;
-    int num_params;
-    const char* verbatim;
-    const char* level;
+    std::string kind;
+    std::string name;
+    std::vector<std::string> params;
+    u64 pos;
+    std::string verbatim;
+    std::string level;
     std::string parentHash;
 };
 
-extern "C" void log_orbit(OrbitEvent* event);
+void log_orbit(const OrbitEvent* event);  // External
+
+// Global lowering_rings
+vec<OrbitRing> lowering_rings;  // Assume OrbitRing defined elsewhere or stub
 
 type MerkleTree : struct = {
     str hash;
@@ -98,8 +102,10 @@ type MerkleTree : struct = {
     str get_root_hash() { return hash; }
 };
 
-type ScannerCombinator : struct = {
-    function<str(str, u64&)> matcher;
+using ScannerCombinatorFunc = std::function<str(str&, u64&)>;
+
+struct ScannerCombinator {
+    ScannerCombinatorFunc matcher;
     str pattern;
 
     str match(str input, u64& pos) {
@@ -119,7 +125,19 @@ type WideScanner : struct = {
     atomic<bool> running = true;
     ISAMCursor isam;
 
+    // Global rings
+    static vec<OrbitRing>& get_lowering_rings() { return lowering_rings; }
+
     WideScanner() : isam(10000) {
+        // Full combinators for grammars
+        combinators.push_back({[](str s, u64& p) -> str {
+            if (p + 11 <= s.size() && s.substr(p, 11) == "open_orbit(") { p += 11; return "open_orbit"; }
+            return "";
+        }, "open_orbit("});
+        combinators.push_back({[](str s, u64& p) -> str {
+            if (p + 12 <= s.size() && s.substr(p, 12) == "close_orbit(") { p += 12; return "close_orbit"; }
+            return "";
+        }, "close_orbit("});
         combinators.push_back({[](str s, u64& p) -> str {
             if (p + 2 <= s.size() && s.substr(p, 2) == ":=") { p += 2; return "assign"; }
             return "";
@@ -128,6 +146,11 @@ type WideScanner : struct = {
             if (p + 2 <= s.size() && s.substr(p, 2) == "->") { p += 2; return "ret"; }
             return "";
         }, "->"});
+        combinators.push_back({[](str s, u64& p) -> str {
+            if (p + 6 <= s.size() && s.substr(p, 6) == "param(") { p += 6; return "param"; }
+            return "";
+        }, "param("});
+        // Add more for full grammar (yield, await, etc.)
     }
 
     void start_scan(str root_dir) {
@@ -145,10 +168,10 @@ type WideScanner : struct = {
             if (entry.is_regular_file() && entry.path().extension() == ".cpp2") {
                 files.push_back(entry.path().string());
             } else if (entry.is_directory()) {
-                scan_directory(entry.path().string());  // Recursive for determinism
+                scan_directory(entry.path().string());  // Full recursive
             }
         }
-        // Sort for deterministic order
+        // Deterministic sort
         sort(files.begin(), files.end());
         for (const str& file_path : files) {
             str content = read_file(file_path);
@@ -158,7 +181,9 @@ type WideScanner : struct = {
 
     void process_content(str content, str file_path) {
         u64 pos = 0;
-        vec<str> leaves;  // For Merkle leaves: serialized events
+        vec<str> leaves;
+        vec<OrbitEvent> events;
+        OrbitAnchor current_anchor(0, 0, "file_start");
         while (pos < content.size()) {
             bool matched = false;
             for (auto& comb : combinators) {
@@ -166,38 +191,53 @@ type WideScanner : struct = {
                 str match_type = comb.matcher(content, check_pos);
                 if (!match_type.empty()) {
                     pos = check_pos;
-                    OrbitEvent ev{"wide_scan", "match", nullptr, 0, match_type.c_str(), "L1", file_path};
+                    OrbitEvent ev{match_type, "grammar_match", {}, pos, content.substr(pos - match_type.size(), match_type.size()), "L1", file_path};
+                    events.push_back(ev);
                     log_orbit(&ev);
-                    isam.append(ev);  // Full ISAM append
-                    str event_str = str(ev.kind) + ":" + ev.name + ":" + ev.verbatim;  // Serialize for leaf
+                    isam.append(ev);
+                    str event_str = ev.kind + ":" + ev.name + ":" + ev.verbatim;
                     leaves.push_back(event_str);
-                    vec<i32> evidence = {1, 1};
-                    if (verify_evidence(evidence)) {
-                        // MLIR stub: Emit simple MLIR op for verified evidence
-                        str mlir_op = "ccEK.orbit_event \"verified\" { parent = \"" + ev.parentHash + "\" } : () -> ()";
-                        OrbitEvent ver_ev{"verified", "mlir_ready", nullptr, 0, mlir_op.c_str(), "L2", ev.parentHash};
-                        log_orbit(&ver_ev);
-                        isam.append(ver_ev);
-                        leaves.push_back("MLIR:" + mlir_op);
-                    }
+                    current_anchor.addTokenizationEvidence(match_type);
                     matched = true;
                     break;
                 }
             }
             if (!matched) pos++;
         }
-        // Build Merkle tree from events and append root to ISAM
+        // Full verify
+        vec<i32> counts = {static_cast<i32>(events.size()), static_cast<i32>(current_anchor.evidence.size()), static_cast<i32>(current_anchor.hierarchies.size())};
+        if (verify_evidence(counts, current_anchor)) {
+            str mlir = "module { ccek.orbit \"" + ev.kind + "\" (\"" + ev.name + "\" : i32) { } \"" + ev.verbatim + "\" : \"L2\" }";
+            str mlir_path = file_path + ".mlir";
+            std::ofstream mlir_file(mlir_path);
+            mlir_file << mlir;
+            mlir_file.close();
+            // Ninja dep for lower (assume build $mlir_path.lowered: mlir_lower $mlir_path)
+            OrbitEvent ver_ev{"verified", "mlir_emitted", {}, 0, mlir_path, "L2", file_path};
+            log_orbit(&ver_ev);
+            isam.append(ver_ev);
+            leaves.push_back("MLIR:" + mlir_path);
+        }
+        // Build Merkle
         if (!leaves.empty()) {
             auto tree = MerkleTree{}.build_tree(leaves);
             str merkle_root = tree ? tree->get_root_hash() : "";
-            OrbitEvent trace_ev{"merkle_trace", "file_complete", nullptr, 0, merkle_root.c_str(), "L3", file_path};
+            OrbitEvent trace_ev{"merkle_trace", "file_complete", {}, 0, merkle_root, "L3", file_path};
             log_orbit(&trace_ev);
-            isam.append(trace_ev);  // Append trace to schema log
+            isam.append(trace_ev);
+            leaves.push_back("Merkle:" + merkle_root);
+            // Integrate rings (stub OrbitRing)
+            OrbitRing ring{events, merkle_root, ""};  // Assume struct
+            get_lowering_rings().push_back(ring);
         }
+        // After leaves/Merkle
+        integrate_ring("Cpp2_" + file_path);
+        // For MLIR stage
+        if (mlir_path) integrate_ring("MLIR_" + mlir_path);
     }
 
-    bool verify_evidence(vec<i32> counts) {
-        return counts.size() >= 2 && counts[0] > 0;
+    bool verify_evidence(vec<i32> counts, const OrbitAnchor& anchor) {
+        return counts.size() >= 3 && counts[0] > 0 && anchor.evidence.size() > 0 && anchor.hierarchies.size() > 1;
     }
 
     ~WideScanner() { running = false; }
@@ -209,9 +249,14 @@ str read_file(str path) {
     return str(istreambuf_iterator<char>(file), istreambuf_iterator<char>());
 }
 
-main : () -> i32 = {
-    WideScanner scanner = {};
+int main() {
+    WideScanner scanner;
     scanner.start_scan(".");
-    this_thread::sleep_for(chrono::seconds(10));
+    std::this_thread::sleep_for(chrono::seconds(10));
+    // Attest rings
+    for (auto& ring : lowering_rings) {
+        // Stub attest
+        std::cout << "Ring attested: " << ring.merkle_root << std::endl;
+    }
     return 0;
 }

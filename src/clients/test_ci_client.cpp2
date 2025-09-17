@@ -1,0 +1,90 @@
+#include <iostream>
+#include <string>
+#include <vector>
+#include <thread>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <filesystem>
+#include <chrono>
+#include "stage3_isam_cursor.h2"
+#include "orbit_scanner.h2"
+#include "reactor_transition.h2"
+#include "orbit_rings.h2"
+
+using str = std::string;
+using vec = std::vector;
+using namespace std::filesystem;
+
+WideScanner scanner(".");
+ReactorTransition reactor;
+ISAMCursor isam(10000);
+vec<OrbitRing> lowering_rings;  // Global
+
+pid_t forkProcess(const str& exe, const vec<str>& args) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        vec<char*> argsv{const_cast<char*>(exe.c_str())};
+        for (const auto& a : args) argsv.push_back(const_cast<char*>(a.c_str()));
+        argsv.push_back(nullptr);
+        execve(exe.c_str(), argsv.data(), environ);
+        exit(1);
+    }
+    return pid;
+}
+
+str research(const str& query) {
+    // Full scanner query
+    scanner.process_content(query, "query");
+    OrbitEvent ev{"ci_research", query, {}, "Researched " + query};
+    log_orbit(&ev);
+    isam.append(ev);
+    // Add to ring
+    lowering_rings.emplace_back(vec<OrbitEvent>{ev}, "stub_root", "init");
+    lowering_rings.back().build_merkle();
+    return "Status: " + query + " (orbits: " + std::to_string(lowering_rings.size()) + ")";
+}
+
+void iterate(const str& target) {
+    // Threshold check (orthogonal, full logic)
+    auto start = chrono::steady_clock::now();
+    pid_t ninjaPid = forkProcess("ninja", {target});
+    int status;
+    waitpid(ninjaPid, &status, 0);
+    auto end = chrono::steady_clock::now();
+    double time = chrono::duration<double>(end - start).count();
+    bool threshold = time > 2.0;  // Full metric
+    if (threshold) {
+        std::cout << "Threshold exceeded for " << target << " (time: " << time << "s)\n";
+        // Full re-orc
+        reactor.load_modules();
+        // Rebind ISAM
+        OrbitEvent reb_ev{"ci_rebind", target, {}, "Rebound " + target};
+        isam.append(reb_ev);
+        // Ring update
+        lowering_rings.back().add_event(reb_ev);
+        lowering_rings.back().build_merkle();
+    }
+    std::cout << "Iterated " << target << "\n";
+}
+
+void runConsole() {
+    std::cout << "Test CI Client Console (Commands: research <q>, iterate <t>, start daemon/client, reorc, rebound, quit)\n";
+    str cmd;
+    while (std::getline(std::cin, cmd)) {
+        if (cmd == "quit") break;
+        else if (cmd == "start daemon") forkProcess("./build/betanet_server", {});
+        else if (cmd == "start client") forkProcess("./build/htx_gateway", {});
+        else if (cmd.find("research ") == 0) std::cout << research(cmd.substr(9)) << "\n";
+        else if (cmd.find("iterate ") == 0) iterate(cmd.substr(8));
+        else if (cmd == "reorc") { reactor.load_modules(); std::cout << "Re-ORC all\n"; }
+        else if (cmd == "rebound") { /* full ISAM sync */ std::cout << "Rebound ISAM (" << isam.total_entries << ")\n"; }
+        else std::cout << "Unknown: " << cmd << "\n";
+        std::cout << "> ";
+    }
+}
+
+int main(int argc, char** argv) {
+    if (argc > 1 && argv[1] == str("console")) runConsole();
+    else std::cout << "Usage: ./test_ci_client console\n";
+    return 0;
+}

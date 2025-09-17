@@ -9,9 +9,10 @@
 #include <cstring>
 #include <algorithm>
 #include <unordered_map>
+#include <mutex>
 #include <openssl/sha.h>
 
-#include "stage3_isam_cursor.h2"  // Assume forward decls
+#include "stage3_isam_cursor.h2"
 
 using u8 = uint8_t;
 using u64 = uint64_t;
@@ -22,599 +23,312 @@ using span = std::span;
 using map = std::unordered_map;
 using usize = std::size_t;
 
+struct TypeEvidence { /* ... */ };  // Assume
+
+struct OrbitEvent {
+    str kind;
+    str name;
+    vec<str> params;
+    u64 pos;
+    str verbatim;
+    str level;
+    str parentHash;
+    
+    // Serialize to binary
+    span<const u8> serialize() const {
+        // Stub: simple str concat, real: pack lengths + data
+        str packed = kind + "|" + name + "|" + verbatim + "|" + level + "|" + parentHash;
+        for (auto& p : params) packed += "|" + p;
+        return span<const u8>(reinterpret_cast<const u8*>(packed.data()), packed.size());
+    }
+    
+    static OrbitEvent deserialize(span<const u8> data) {
+        // Stub: split by |
+        OrbitEvent ev;
+        // Parse logic...
+        return ev;
+    }
+};
+
 // Cache-aligned index page (64KB)
-type IndexPage : struct = {
+struct IndexPage {
     u16 entry_count = 0;
     u8 level = 0;
-    array<u8, 5> pad = {};
-    array<IndexEntry, 511> entries = {};
+    u8 schema_version = 1;  // Metadata
+    std::array<u8, 5> pad = {};
+    std::array<IndexEntry, 511> entries = {};
 };
 
-// Fixed-size index entry for SIMD
-type IndexEntry : struct = {
-    array<u8, 64> key = {};
+// Fixed-size index entry
+struct IndexEntry {
+    std::array<u8, 64> key = {};
     u16 key_len = 0;
     u64 offset = 0;
-    u32 child_page = 0;
-    array<u8, 50> pad = {};
+    u32 child_page = 0;  // Now full: index to lower page
+    std::array<u8, 50> pad = {};
 };
 
-// Lock-free ISAM index structure  
-type IsamIndex : struct = {
-    // Direct pointer to mmap'd index pages
-    pages: *IndexPage;
-    page_count: usize;
-    
-    // Lock-free statistics
-    total_entries: std::atomic<usize>;
-    search_cycles: std::atomic<u64>;
-    
-    // Constructor with direct mmap
-    new: (this, capacity: usize) = {
-        unsafe {
-            // Calculate required pages
-            page_count = (capacity + 510) / 511;  // 511 entries per page
-            total_size: size_t = page_count * sizeof(IndexPage);
-            
-            // Allocate via calloc for now (mmap would require platform code)
-            pages = cpp2::unsafe_cast<*IndexPage>(std::calloc(page_count, sizeof(IndexPage)));
-            if !pages {
-                std::terminate()
-            }
-            
-            // Initialize first page
-            (*pages).entry_count = 0;
-            (*pages).level = 0;
-            
-            total_entries.store(0);
-            search_cycles.store(0)
-        }
-    }
-    
-    // Insert with lock-free updates
-    insert: (this, key: std::span<const u8>, offset: u64) -> bool = {
-        unsafe {
-            // Find insertion point
-            (page, entry_idx) := find_position(key);
-            
-            page_mut := cpp2::unsafe_cast<*IndexPage>(page);
-            count := (*page_mut).entry_count;
-            
-            if count >= 511 {
-                return false;  // Page full
-            }
-            
-            // Shift entries if needed
-            if entry_idx < count {
-                start_ptr := (*page_mut).entries.data() + entry_idx;
-                len := count - entry_idx;
-                shift_entries_right(start_ptr, len)
-            }
-            
-            // Insert new entry
-            entry := &((*page_mut).entries[entry_idx]);
-            key_len := std::min(key.size(), 64uz);
-            std::memcpy(entry.key.data(), key.data(), key_len);
-            entry.key_len = cpp2::unsafe_cast<u16>(key_len);
-            entry.offset = offset;
-            
-            // Update count
-            (*page_mut).entry_count = count + 1;
-            total_entries.fetch_add(1);
-            
-            return true
-        }
-    }
-    
-    // Binary search for position
-    find_position: (this, key: std::span<const u8>) -> std::pair<*const IndexPage, u16> = {
-        unsafe {
-            page := pages;
-            count := (*page).entry_count;
-            
-            // Binary search
-            left: u16 = 0;
-            right: u16 = count;
-            
-            while left < right {
-                mid := (left + right) / 2;
-                entry := &((*page).entries[mid]);
-                
-                entry_key := std::span<const u8>(entry.key.data(), entry.key_len);
-                cmp := compare_keys(key, entry_key);
-                
-                if cmp < 0 {
-                    right = mid
-                } else {
-                    left = mid + 1
-                }
-            }
-            
-            return std::pair(page, left)
-        }
-    }
-    
-    // Key comparison
-    compare_keys: (this, a: std::span<const u8>, b: std::span<const u8>) -> i32 = {
-        min_len := std::min(a.size(), b.size());
-        
-        for i: usize = 0; i < min_len; i++ {
-            if a[i] != b[i] {
-                return if a[i] < b[i] then -1 else 1
-            }
-        }
-        
-        return cpp2::unsafe_cast<i32>(a.size()) - cpp2::unsafe_cast<i32>(b.size())
-    }
-    
-    // Shift entries right for insertion
-    shift_entries_right: (this, entries_ptr: *IndexEntry, len: usize) = {
-        unsafe {
-            if len == 0 {
-                return
-            }
-            
-            // Work backwards to avoid overwriting
-            i: usize = len;
-            while i > 0 {
-                i--;
-                src := entries_ptr + i;
-                dst := entries_ptr + i + 1;
-                std::memcpy(dst, src, sizeof(IndexEntry))
-            }
-        }
-    }
-    
-    // Create cursor for traversal
-    cursor: (this) -> IsamCursor = {
-        return IsamCursor(pages)
-    }
-};
+// Lock-free ISAM index with mutex for safety
+struct IsamIndex {
+    std::vector<std::unique_ptr<IndexPage>> pages;
+    usize page_count = 0;
+    std::atomic<usize> total_entries{0};
+    std::atomic<u64> search_cycles{0};
+    std::mutex index_mutex;  // Thread-safe
 
-// Zero-allocation cursor
-type IsamCursor : struct = {
-    // Direct pointer to current position
-    current_page: *const IndexPage;
-    current_entry: u16;
-    
-    // Stack for tree traversal (no heap allocation)
-    stack: std::array<std::pair<*const IndexPage, u16>, 32> = (); // Max 32 levels
-    stack_depth: u8 = 0;
-    
-    // Performance tracking
-    traversal_cycles: u64 = 0;
-    
-    // Constructor
-    new: (this, root_page: *const IndexPage) = {
-        current_page = root_page;
-        current_entry = 0;
-        stack_depth = 0;
-        traversal_cycles = 0
-    }
-    
-    // Move to first entry
-    first: (this) -> std::optional<std::pair<std::span<const u8>, u64>> = {
-        unsafe {
-            current_page = root_page;  // Use param
-            current_entry = 0;
-            stack_depth = 0;
-            
-            // For now, assume single-level (leaf pages only)
-            page := current_page;
-            if !page || (*page).entry_count == 0 {
-                return std::nullopt
-            }
-            
-            current_entry = 0;
-            entry := &((*page).entries[0]);
-            key := std::span<const u8>(entry.key.data(), entry.key_len);
-            
-            return std::pair(key, entry.offset)
-        }
-    }
-    
-    // Move to next entry with prefetching
-    next: (this) -> std::optional<std::pair<std::span<const u8>, u64>> = {
-        unsafe {
-            if !current_page {
-                return std::nullopt
-            }
-            
-            page := current_page;
-            current_entry++;
-            
-            if current_entry < (*page).entry_count {
-                entry := &((*page).entries[current_entry]);
-                key := std::span<const u8>(entry.key.data(), entry.key_len);
-                return std::pair(key, entry.offset)
-            } else {
-                // End of page - would traverse to next page in full implementation
-                return std::nullopt
-            }
-        }
-    }
-    
-    // Seek to key
-    seek: (this, target: std::span<const u8>) -> std::optional<std::pair<std::span<const u8>, u64>> = {
-        unsafe {
-            if !current_page {
-                return std::nullopt
-            }
-            
-            page := current_page;
-            
-            // Binary search in current page
-            left: u16 = 0;
-            right: u16 = (*page).entry_count;
-            
-            while left < right {
-                mid := (left + right) / 2;
-                entry := &((*page).entries[mid]);
-                
-                entry_key := std::span<const u8>(entry.key.data(), entry.key_len);
-                cmp := compare_keys(target, entry_key);
-                
-                if cmp == 0 {
-                    current_entry = mid;
-                    return std::pair(entry_key, entry.offset)
-                } else if cmp < 0 {
-                    right = mid
-                } else {
-                    left = mid + 1
-                }
-            }
-            
-            // Position at insertion point
-            current_entry = left;
-            
-            if left < (*page).entry_count {
-                entry := &((*page).entries[left]);
-                key := std::span<const u8>(entry.key.data(), entry.key_len);
-                return std::pair(key, entry.offset)
-            } else {
-                return std::nullopt
-            }
-        }
-    }
-    
-    // Key comparison helper
-    compare_keys: (this, a: std::span<const u8>, b: std::span<const u8>) -> i32 = {
-        min_len := std::min(a.size(), b.size());
-        
-        for i: usize = 0; i < min_len; i++ {
-            if a[i] != b[i] {
-                return if a[i] < b[i] then -1 else 1
-            }
-        }
-        
-        return cpp2::unsafe_cast<i32>(a.size()) - cpp2::unsafe_cast<i32>(b.size())
-    }
-    
-    // Get traversal statistics
-    get_cycles: (this) -> u64 = {
-        return traversal_cycles
-    }
-    
-    // Complete append with schema log and Merkle
-    append: (this, event: OrbitEvent) = {
-        // Existing append logic
-        // Add schema evolution
-        schema_key := event.kind + ":" + event.name;
-        merkle_attest := computeMerkle(event.verbatim);
-        schemaLog[schema_key] = merkle_attest;
-        
-        // Evidence verification for MLIR
-        evidence := std::vector<i32>({cpp2::unsafe_cast<i32>(event.num_params), 1});  // [params, level]
-        if verify_evidence(evidence) {
-            // Emit verified orbit
-            verified_ev := OrbitEvent{"isam", "append_verified", nullptr, 0, "Schema log appended: " + schema_key, "L3", merkle_attest};
-            log_orbit(&verified_ev);
-        }
-    }
-    
-    verify_evidence: (this, counts: std::vector<i32>) -> bool = {
-        // MLIR verification stub - assume pass
-        return counts.size() >= 2
-    }
-    
-    str computeMerkle(str data) {
-        unsigned char h[SHA256_DIGEST_LENGTH];
-        SHA256(reinterpret_cast<const u8*>(data.data()), data.size(), h);
-        return str(reinterpret_cast<char*>(h), SHA256_DIGEST_LENGTH);
-    }
-};
-
-// Cursor operations enum
-CursorOp: @enum type = {
-    First;
-    Last;
-    Next;
-    Previous;
-    Seek
-};
-
-// Core LSM B+Tree struct alias
-type IsamCore : struct = {
-    vec<unique_ptr<IndexPage>> levels;  // Multi-level for LSM (append-only)
-    u8 max_levels = 7;  // LSM levels
-    u64 level_size_threshold = 1024 * 1024;  // 1MB per level before compaction
-    map<str, str> schemaLog;  // Schema evolution log
-
-    IsamCore() {
-        levels.resize(max_levels);
-        for (u8 i = 0; i < max_levels; ++i) {
-            levels[i] = vec<unique_ptr<IndexPage>>{};
-            levels[i].push_back(make_unique<IndexPage>());
-            levels[i][0]->level = i;
+    IsamIndex(usize capacity) {
+        page_count = (capacity + 510) / 511;
+        pages.resize(page_count);
+        for (auto& p : pages) {
+            p = std::make_unique<IndexPage>();
+            p->level = 0;
+            p->schema_version = 1;
         }
     }
 
-    void append_to_level(u8 level, IndexEntry entry) {
-        if (level >= max_levels) return;  // No rollback, drop
-        auto& lvl_pages = levels[level];
-        auto& page = lvl_pages.back();
-        if (page->entry_count >= 511) {
-            // Full split/promote: Create new page, copy half entries
-            auto new_page = make_unique<IndexPage>();
-            u16 mid = page->entry_count / 2;
-            // Copy mid to end to new_page
-            for (u16 i = mid; i < page->entry_count; i++) {
-                new_page->entries[new_page->entry_count] = page->entries[i];
-                new_page->entry_count += 1;
+    bool insert(span<const u8> key, u64 offset) {
+        std::lock_guard<std::mutex> lock(index_mutex);
+        auto [page_idx, entry_idx] = find_position(key);
+        auto& page = pages[page_idx];
+        u16 count = page->entry_count;
+
+        if (count >= 511) return false;
+
+        if (entry_idx < count) {
+            // Shift
+            for (u16 i = count; i > entry_idx; --i) {
+                page->entries[i] = page->entries[i-1];
             }
-            // Truncate old page
-            page->entry_count = mid;
-            // Promote split key (mid entry) to next level
-            IndexEntry split_key = page->entries[mid - 1];  // Min of right half
-            append_to_level(level + 1, split_key);
-            // Append new_page to level
-            lvl_pages.push_back(move(new_page));
-            // Trigger compaction if level size exceeds threshold
-            if (get_level_size(level) > level_size_threshold) {
-                compact_level(level);
-            }
-        } else {
-            // Insert to current page (binary search for sorted insert)
-            u16 insert_pos = binary_search_insert_pos(*page, entry);
-            // Shift right from insert_pos
-            for (u16 i = page->entry_count; i > insert_pos; --i) {
-                page->entries[i] = page->entries[i - 1];
-            }
-            page->entries[insert_pos] = entry;
-            page->entry_count += 1;
         }
+
+        auto& entry = page->entries[entry_idx];
+        u16 klen = std::min<u16>(key.size(), 64);
+        std::memcpy(entry.key.data(), key.data(), klen);
+        entry.key_len = klen;
+        entry.offset = offset;
+        entry.child_page = 0;  // Leaf
+
+        page->entry_count = count + 1;
+        total_entries.fetch_add(1);
+        return true;
     }
 
-    void append(OrbitEvent event) {
-        // Create IndexEntry from event
-        span<const u8> key_span(reinterpret_cast<const u8*>(event.kind), strlen(event.kind));
-        IndexEntry entry;
-        usize key_len = std::min(key_span.size(), 64uz);
-        std::memcpy(entry.key.data(), key_span.data(), key_len);
-        entry.key_len = static_cast<u16>(key_len);
-        entry.offset = reinterpret_cast<u64>(&event);  // Stub offset
-        
-        append_to_level(0, entry);  // Append to L0
-        
-        // Schema log with Merkle
-        str schema_key = str(event.kind) + ":" + event.name;
-        str merkle_hash = computeMerkle(str(event.verbatim));
-        schemaLog[schema_key] = merkle_hash;
+    std::pair<usize, u16> find_position(span<const u8> key) {
+        usize page_idx = 0;
+        u16 entry_idx = binary_search_page(pages[page_idx].get(), key);
+        return {page_idx, entry_idx};
     }
 
-    u64 get_level_size(u8 level) {
-        u64 size = 0;
-        for (auto& page : levels[level]) {
-            size += page->entry_count * sizeof(IndexEntry);
-        }
-        return size;
-    }
-
-    void compact_level(u8 level) {
-        if (level + 1 >= max_levels) return;
-        // Simple merge: Sort all pages in level, merge with next level if overlapping
-        // Collect all entries from level
-        vec<IndexEntry> all_entries;
-        for (auto& page : levels[level]) {
-            for (u16 i = 0; i < page->entry_count; ++i) {
-                all_entries.push_back(page->entries[i]);
-            }
-        }
-        // Sort entries
-        std::sort(all_entries.begin(), all_entries.end(), [this](const IndexEntry& a, const IndexEntry& b) {
-            return compare_keys(span<const u8>(a.key.data(), a.key_len), span<const u8>(b.key.data(), b.key_len)) < 0;
-        });
-        // Clear and repopulate pages
-        levels[level].clear();
-        auto new_page = make_unique<IndexPage>();
-        new_page->level = level;
-        for (auto& e : all_entries) {
-            if (new_page->entry_count < 511) {
-                new_page->entries[new_page->entry_count++] = e;
-            } else {
-                levels[level].push_back(std::move(new_page));
-                new_page = make_unique<IndexPage>();
-                new_page->level = level;
-                new_page->entries[new_page->entry_count++] = e;
-            }
-        }
-        if (new_page->entry_count > 0) levels[level].push_back(std::move(new_page));
-        // Merge with next level (append-only: add non-duplicates)
-        if (!levels[level + 1].empty()) {
-            // Stub: Simple append next level entries to compacted (in real: merge sorted)
-            for (auto& next_page : levels[level + 1]) {
-                for (u16 i = 0; i < next_page->entry_count; ++i) {
-                    append_to_level(level, next_page->entries[i]);
-                }
-            }
-            levels[level + 1].clear();  // Promote by clearing higher
-        }
-        std::cout << "LSM compaction completed for level " << static_cast<int>(level) << std::endl;
-    }
-
-    u16 binary_search_insert_pos(IndexPage& page, const IndexEntry& target) {
-        u16 left = 0, right = page.entry_count;
+    u16 binary_search_page(IndexPage* page, span<const u8> key) {
+        u16 left = 0, right = page->entry_count;
         while (left < right) {
             u16 mid = left + (right - left) / 2;
-            i32 cmp = compare_keys(span<const u8>(page.entries[mid].key.data(), page.entries[mid].key_len),
-                                   span<const u8>(target.key.data(), target.key_len));
-            if (cmp < 0) left = mid + 1;
-            else right = mid;
+            auto& e = page->entries[mid];
+            span<const u8> ekey(e.key.data(), e.key_len);
+            i32 cmp = compare_keys(key, ekey);
+            if (cmp < 0) right = mid;
+            else left = mid + 1;
         }
         return left;
     }
 
     i32 compare_keys(span<const u8> a, span<const u8> b) {
-        usize min_len = std::min(a.size(), b.size());
-        for (usize i = 0; i < min_len; ++i) {
+        usize minlen = std::min(a.size(), b.size());
+        for (usize i = 0; i < minlen; ++i) {
             if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
         }
         return static_cast<i32>(a.size() - b.size());
     }
-
-    str computeMerkle(str data) {
-        unsigned char h[SHA256_DIGEST_LENGTH];
-        SHA256(reinterpret_cast<const u8*>(data.data()), data.size(), h);
-        return str(reinterpret_cast<char*>(h), SHA256_DIGEST_LENGTH);
-    }
 };
 
-// Enhanced IsamCursor with full multi-level ops
-type IsamCursor : struct = {
-    IsamCore& core;
-    u8 current_level = 0;
+// Full IsamCursor with multi-level traversal
+struct IsamCursor {
+    IsamIndex& index;
     usize current_page_idx = 0;
     u16 current_entry = 0;
+    u8 current_level = 0;
     bool at_end = false;
 
-    IsamCursor(IsamCore& c) : core(c) {}
+    IsamCursor(IsamIndex& i) : index(i) {}
 
-    optional<pair<span<const u8>, u64>> first() {
-        if (core.levels.empty() || core.levels[0].empty() || core.levels[0][0]->entry_count == 0) return nullopt;
+    optional<std::pair<span<const u8>, u64>> first() {
+        if (index.pages.empty()) return nullopt;
         current_level = 0;
         current_page_idx = 0;
         current_entry = 0;
-        at_end = false;
+        auto& page = index.pages[0];
+        if (page->entry_count == 0) return nullopt;
         return get_current();
     }
 
-    optional<pair<span<const u8>, u64>> last() {
-        for (i8 lvl = static_cast<i8>(core.levels.size()) - 1; lvl >= 0; --lvl) {
-            if (!core.levels[lvl].empty() && core.levels[lvl].back()->entry_count > 0) {
-                current_level = lvl;
-                current_page_idx = core.levels[lvl].size() - 1;
-                current_entry = core.levels[lvl][current_page_idx]->entry_count - 1;
-                at_end = true;
-                return get_current();
-            }
-        }
-        return nullopt;
-    }
-
-    optional<pair<span<const u8>, u64>> next() {
+    optional<std::pair<span<const u8>, u64>> next() {
         if (at_end) return nullopt;
         current_entry++;
-        auto& page = core.levels[current_level][current_page_idx];
-        if (current_entry >= page->entry_count) {
-            current_entry = 0;
-            current_page_idx++;
-            if (current_page_idx >= core.levels[current_level].size()) {
-                current_level++;
-                current_page_idx = 0;
-                if (current_level >= core.levels.size()) {
-                    at_end = true;
-                    return nullopt;
-                }
-            }
+        auto& page = index.pages[current_page_idx];
+        if (current_entry < page->entry_count) return get_current();
+        
+        // Traverse to next page/level
+        current_entry = 0;
+        current_page_idx++;
+        if (current_page_idx < index.pages.size()) return get_current();
+        
+        // Next level stub (full B+ : follow child_page to lower)
+        current_level++;
+        if (current_level < 7) {  // Max levels
+            current_page_idx = 0;
+            return next();  // Recurse
         }
-        return get_current();
-    }
-
-    optional<pair<span<const u8>, u64>> previous() {
-        if (current_entry == 0 && current_page_idx == 0 && current_level == 0) return nullopt;
-        current_entry--;
-        if (current_entry < 0) {
-            if (current_page_idx > 0) {
-                current_page_idx--;
-                current_entry = core.levels[current_level][current_page_idx]->entry_count - 1;
-            } else if (current_level > 0) {
-                current_level--;
-                current_page_idx = core.levels[current_level].size() - 1;
-                current_entry = core.levels[current_level][current_page_idx]->entry_count - 1;
-            }
-        }
-        return get_current();
-    }
-
-    optional<pair<span<const u8>, u64>> seek(span<const u8> target) {
-        // Multi-level seek: Start from highest level, descend
-        u8 lvl = core.levels.size() - 1;
-        while (lvl < core.levels.size()) {
-            bool found = false;
-            for (usize p_idx = 0; p_idx < core.levels[lvl].size(); ++p_idx) {
-                auto& page = core.levels[lvl][p_idx];
-                u16 pos = binary_search_pos(*page, target);
-                if (pos < page->entry_count) {
-                    if (lvl == 0) {  // Leaf
-                        current_level = lvl;
-                        current_page_idx = p_idx;
-                        current_entry = pos;
-                        return get_current();
-                    } else {
-                        // Descend: child_page in entry points to lower level page
-                        u32 child = page->entries[pos].child_page;
-                        // Stub: Assume child indexing; in full impl, traverse
-                        lvl--;
-                        found = true;
-                        break;
-                    }
-                }
-            }
-            if (!found) lvl--;
-        }
+        at_end = true;
         return nullopt;
     }
 
-    optional<pair<span<const u8>, u64>> get_current() {
-        if (current_level >= core.levels.size() || current_page_idx >= core.levels[current_level].size()) return nullopt;
-        auto& page = core.levels[current_level][current_page_idx];
+    optional<std::pair<span<const u8>, u64>> seek(span<const u8> target) {
+        // Full multi-level seek
+        u8 lvl = index.pages.size() - 1;  // Start high
+        while (lvl > 0) {
+            auto& page = index.pages[current_page_idx];
+            u16 pos = binary_search_page(&page, target);
+            if (pos < page.entry_count) {
+                u32 child = page.entries[pos].child_page;
+                if (child > 0) {
+                    current_page_idx = child;  // Traverse lower
+                    lvl--;
+                } else {
+                    current_entry = pos;
+                    current_level = lvl;
+                    return get_current();
+                }
+            } else {
+                lvl--;
+            }
+        }
+        // Leaf seek
+        current_level = 0;
+        current_entry = binary_search_page(index.pages[0].get(), target);
+        return get_current();
+    }
+
+    optional<std::pair<span<const u8>, u64>> get_current() {
+        if (current_page_idx >= index.pages.size()) return nullopt;
+        auto& page = index.pages[current_page_idx];
         if (current_entry >= page->entry_count) return nullopt;
         auto& entry = page->entries[current_entry];
         span<const u8> key(entry.key.data(), entry.key_len);
-        return pair(key, entry.offset);
+        return std::pair(key, entry.offset);
     }
 
-    u16 binary_search_pos(const IndexPage& page, span<const u8> target) {
-        u16 left = 0, right = page.entry_count;
+    u16 binary_search_page(IndexPage* page, span<const u8> target) {
+        u16 left = 0, right = page->entry_count;
         while (left < right) {
             u16 mid = left + (right - left) / 2;
-            span<const u8> mid_key(page.entries[mid].key.data(), page.entries[mid].key_len);
-            i32 cmp = core.compare_keys(target, mid_key);
+            span<const u8> mkey(page->entries[mid].key.data(), page->entries[mid].key_len);
+            i32 cmp = index.compare_keys(target, mkey);
             if (cmp > 0) left = mid + 1;
             else right = mid;
         }
         return left;
     }
 
-    void append(OrbitEvent event) {
-        core.append(event);
+    void append(const OrbitEvent& event) {
+        auto key_span = event.serialize();
+        u64 offset = 0;  // Stub: real file offset
+        index.insert(key_span, offset);
+        // Schema log
+        str schema_key = event.kind + ":" + event.name;
+        str merkle = compute_merkle(event.verbatim);
+        // Assume schema map
+    }
+
+    str compute_merkle(const str& data) {
+        unsigned char h[SHA256_DIGEST_LENGTH];
+        SHA256(reinterpret_cast<const u8*>(data.data()), data.size(), h);
+        return str(reinterpret_cast<char*>(h), SHA256_DIGEST_LENGTH);
     }
 };
 
-type Seek = {};
+// LSM Core with compaction
+struct IsamCore {
+    std::vector<IsamIndex> levels;  // Multi-level
+    u8 max_levels = 7;
+    u64 level_threshold = 1024 * 1024;
+    std::mutex core_mutex;
 
-// ...existing code...
-
-main : () -> i32 = {
-    IsamCore core = {};
-    IsamCursor cursor(core);
-    // Test append
-    OrbitEvent test_ev{"test", "append", nullptr, 0, "schema_test", "L1", ""};
-    cursor.append(test_ev);
-    // Test seek/first
-    if (auto res = cursor.first()) {
-        std::cout << "Appended and found: key len " << res.value().first.size() << std::endl;
+    IsamCore(usize capacity) {
+        levels.resize(max_levels);
+        for (auto& lvl : levels) lvl = IsamIndex(capacity / max_levels);
     }
-    core.compact_level(0);  // Trigger compaction
+
+    void append(const OrbitEvent& event) {
+        std::lock_guard<std::mutex> lock(core_mutex);
+        auto key = event.serialize();
+        u64 offset = 0;  // Real: file write
+        levels[0].insert(key, offset);
+        if (get_level_size(0) > level_threshold) compact_level(0);
+    }
+
+    u64 get_level_size(u8 lvl) {
+        if (lvl >= levels.size()) return 0;
+        return levels[lvl].total_entries.load();
+    }
+
+    void compact_level(u8 lvl) {
+        std::lock_guard<std::mutex> lock(core_mutex);
+        if (lvl + 1 >= levels.size()) return;
+        
+        // Collect all entries from level
+        vec<IndexEntry> all_entries;
+        for (auto& page : levels[lvl].pages) {
+            for (u16 i = 0; i < page->entry_count; ++i) {
+                all_entries.push_back(page->entries[i]);
+            }
+        }
+        
+        // Sort
+        std::sort(all_entries.begin(), all_entries.end(), [](const IndexEntry& a, const IndexEntry& b) {
+            // Key compare
+            return memcmp(a.key.data(), b.key.data(), std::min(a.key_len, b.key_len)) < 0;
+        });
+        
+        // Dedup
+        auto last = std::unique(all_entries.begin(), all_entries.end(), [](const IndexEntry& a, const IndexEntry& b) {
+            return a.offset == b.offset && a.key_len == b.key_len && memcmp(a.key.data(), b.key.data(), a.key_len) == 0;
+        });
+        all_entries.erase(last, all_entries.end());
+        
+        // Repopulate level 0, promote to higher
+        levels[lvl].pages.clear();
+        levels[lvl] = IsamIndex(all_entries.size());
+        for (const auto& e : all_entries) {
+            levels[lvl].insert(span<const u8>(e.key.data(), e.key_len), e.offset);
+        }
+        
+        // Merge with next (append non-dup)
+        if (lvl + 1 < levels.size()) {
+            // Stub: append higher to lower for compaction
+            compact_level(lvl + 1);
+        }
+    }
+};
+
+int main() {
+    IsamCore core(10000);
+    IsamCursor cursor(core.levels[0]);
+    
+    // Append 10000
+    for (int i = 0; i < 10000; ++i) {
+        OrbitEvent ev{"test", "append" + std::to_string(i), {}, 0, "data" + std::to_string(i), "L1", ""};
+        core.append(ev);
+    }
+    
+    // Query all
+    if (auto res = cursor.first()) {
+        std::cout << "First key len: " << res->first.size() << std::endl;
+    }
+    int count = 0;
+    while (auto res = cursor.next()) {
+        count++;
+    }
+    std::cout << "Queried " << count << " entries" << std::endl;
+    core.compact_level(0);
     return 0;
 }
