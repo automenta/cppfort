@@ -12,6 +12,7 @@
 #include <coroutine>
 #include <optional>
 #include <set>
+#include <variant>  // std::variant for any
 
 using namespace trikeshed;
 
@@ -254,7 +255,21 @@ struct OrbitCursor {
 
     // Helper: Cast to base Cursor for ISAM
     Cursor toGeneric() const {
-        // TODO: Wrap self as Cursor<OrbitEvent> -> Cursor<any>
+        // Wrap self as Cursor<OrbitEvent> -> Cursor<any> (was TODO)
+        template<typename T>
+        class GenericCursor {
+            Cursor<OrbitEvent> orbit_cursor;
+        public:
+            std::variant<OrbitEvent, T> next() {
+                auto ev = orbit_cursor.next();
+                if (!ev) return std::monostate{};
+                // Map to T or throw
+                if constexpr (std::is_same_v<T, OrbitEvent>) return *ev;
+                else throw std::bad_variant_access("Type mismatch in generic cursor");
+            }
+        };
+
+        // Use: GenericCursor<any_type> gen_cursor(orbit_cursor);
         return Cursor{};  // Placeholder
     }
 

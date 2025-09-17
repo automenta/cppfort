@@ -1,0 +1,177 @@
+// mlir_wide_scanner_demo.cpp2: Illustration of MLIR-wide scanner bootstrapping from OpenAPI YAML.
+// Bootstraps MLIR dialect ops from spec, channelized speculative scanning for type evidence spans.
+// Example: Speculative match for "function has 3 parameters, int,int,int" via comma counts, confix closes, digit limits.
+
+import std;
+import <fstream>;
+import <string_view>;
+import <vector>;
+import <optional>;
+import mlir_accessors;  // For MLIR buffer accessors
+
+using namespace std::literals;
+
+// Mock MLIR Context and OpBuilder (simplified for demo)
+struct MLIRContext {
+    void* ctx_ptr = nullptr;  // Mock
+};
+
+struct OpBuilder {
+    MLIRContext* ctx;
+    std::vector<std::string> ops;
+
+    OpBuilder(MLIRContext* c) : ctx(c) {}
+
+    void createScanOp(std::string_view name, std::string_view predicate) {
+        ops.push_back("scan_op: "s + std::string(name) + " { predicate: \""s + std::string(predicate) + "\" }");
+    }
+
+    void createSpanOp(std::string_view type, i32 start, i32 end) {
+        ops.push_back("span_op: "s + std::string(type) + " [start: "s + std::to_string(start) + ", end: "s + std::to_string(end) + "]");
+    }
+
+    std::string emit() {
+        std::string mlir;
+        for (auto& op : ops) {
+            mlir += op + "\n";
+        }
+        return mlir;
+    }
+};
+
+// TypeEvidence: Span/range with counts for quotes, escapes, confixes
+struct TypeEvidence {
+    i32 start_span;
+    i32 end_span;
+    i32 quote_count = 0;
+    i32 escape_count = 0;
+    i32 comma_count = 0;
+    i32 confix_close_count = 0;
+    i32 digit_count = 0;  // For numeric up to 9 digits
+    std::optional<std::string> type_class;  // Narrowed type, e.g., "int"
+
+    void add_span(i32 s, i32 e, char ch) {
+        start_span = std::min(start_span, s);
+        end_span = std::max(end_span, e);
+        if (ch == '"') ++quote_count;
+        else if (ch == '\\') ++escape_count;
+        else if (ch == ',') ++comma_count;
+        else if (ch == ')') ++confix_close_count;
+        else if (isdigit(ch)) ++digit_count;
+    }
+
+    bool fail_fast_predicate(std::string_view expected) {
+        // Example: "function has 3 parameters, int,int,int" -> expect 2 commas, 1 ), types 'int' x3
+        if (expected.find("3 parameters") != std::string_view::npos) {
+            if (comma_count != 2) return false;
+            if (confix_close_count != 1) return false;
+            if (digit_count > 9 * 3) return false;  // Up to 9 digits per int param
+            type_class = "int_params";
+            return true;
+        }
+        return false;
+    }
+};
+
+// ChannelizedScanner: Wide scan with channels for speculative fit
+struct ChannelizedScanner {
+    std::string_view input;
+    TypeEvidence evidence;
+    MLIRContext ctx;
+    OpBuilder builder{&ctx};
+
+    ChannelizedScanner(std::string_view in) : input(in) {}
+
+    // Speculative scan: Produce local orbit parser for longest fit
+    TypeEvidence speculative_scan(i32 start_pos, std::string_view spec_predicate) {
+        evidence = TypeEvidence{start_pos, start_pos};
+        i32 pos = start_pos;
+        while (pos < input.size()) {
+            char ch = input[pos];
+            evidence.add_span(pos, pos, ch);
+            pos++;
+
+            // Fail-fast check
+            if (evidence.fail_fast_predicate(spec_predicate)) {
+                builder.createSpanOp("type_evidence", evidence.start_span, pos);
+                builder.createScanOp("orbit_parser", spec_predicate);
+                break;
+            }
+
+            // Rule out: e.g., too many digits -> not int
+            if (evidence.digit_count > 27) {  // 9*3
+                evidence.type_class = std::nullopt;
+                break;
+            }
+        }
+        return evidence;
+    }
+};
+
+// Bootstrap from YAML: Load spec, generate MLIR ops for paths
+MLIRContext bootstrap_from_yaml(std::string_view yaml_path) {
+    std::ifstream file(std::string(yaml_path));
+    std::string yaml((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+    MLIRContext ctx;
+    OpBuilder b(&ctx);
+
+    // Simple parse: Find paths, generate scan ops
+    size_t pos = 0;
+    while ((pos = yaml.find("paths:", pos)) != std::string::npos) {
+        // Mock parse path
+        size_t path_start = yaml.find('/', pos);
+        size_t path_end = yaml.find('\n', path_start);
+        std::string path = yaml.substr(path_start, path_end - path_start);
+        b.createScanOp("path_scanner", path);
+
+        // For each path, add speculative predicate for params (e.g., DB name string)
+        b.createScanOp("param_spec", "string_literal");
+
+        pos = path_end;
+    }
+
+    // x-reactor-config: Enable features
+    if (yaml.find("enable_orbit_scanner: true") != std::string::npos) {
+        b.createScanOp("wide_scanner", "channelized_speculative");
+    }
+
+    // Emit MLIR for local orbit parsers
+    std::cout << "Bootstrapped MLIR:\n" << b.emit() << "\n";
+
+    // Use mlir_accessors for runtime (mock JIT load)
+    // mlir_bridge::getJITSymbol("scan_op");
+
+    return ctx;
+}
+
+// Demo main: Bootstrap + scan example
+int main() {
+    // Bootstrap from OpenAPI YAML
+    auto ctx = bootstrap_from_yaml("specs/couchdb_admin_party.yaml");
+
+    // Example input: Simulated channelized input (e.g., function def in YAML or code)
+    std::string_view input = R"(function has 3 parameters, int,int,int)";
+
+    ChannelizedScanner scanner(input);
+    auto evidence = scanner.speculative_scan(0, "function has 3 parameters, int,int,int");
+
+    std::cout << "Speculative fit evidence:\n";
+    std::cout << "Span: " << evidence.start_span << "-" << evidence.end_span << "\n";
+    std::cout << "Comma count: " << evidence.comma_count << " (expected 2)\n";
+    std::cout << "Confix close: " << evidence.confix_close_count << " (expected 1)\n";
+    std::cout << "Digit count: " << evidence.digit_count << " (<=27 for 3 ints)\n";
+    if (evidence.type_class) {
+        std::cout << "Narrowed type class: " << *evidence.type_class << "\n";
+    } else {
+        std::cout << "No match: Ruled out classes\n";
+    }
+
+    // Produce local orbit parser MLIR
+    std::cout << "Local orbit parser MLIR:\n" << scanner.builder.emit() << "\n";
+
+    // Integration with WideScanner: Emit OrbitEvent for type evidence
+    // (Would append to ISAM, Merkle trace)
+
+    return 0;
+}

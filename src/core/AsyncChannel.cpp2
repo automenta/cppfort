@@ -10,7 +10,7 @@ import <chrono>
 
 using namespace std
 
-namespace cppfort :
+namespace cppfort::core {
 
     template< typename T > class AsyncChannel : public virtual object {
 
@@ -54,31 +54,29 @@ namespace cppfort :
 
             
 
-            /// Receive a value from the channel asynchronously.
+            /// Receive a value from the channel.
 
-            /// Returns a future<optional<T>> that completes when a value is available or the channel is closed.
+            /// Returns a future that completes when a value is available.
 
-            future< optional<T> > receive() {
+            future< optional<T> > recv() {
 
-                return async( launch::async, [this]() -> optional<T> {
+                return async( launch::async, [this]() {
 
                     unique_lock<mutex> lock( mutex_ )
 
                     cv_.wait( lock, [this]() { return !queue_.empty() || closed_ } )
 
-                    if ( queue_.empty() && closed_ ) {
+                    if ( queue_.empty() ) {
 
-                        return nullopt
+                        return optional<T>{}
 
                     }
 
-                    T value = move( queue_.front() )
+                    auto value = move( queue_.front() )
 
                     queue_.pop()
 
-                    cv_.notify_all()  // Notify potential waiters
-
-                    return value
+                    return optional<T>{ move( value ) }
 
                 } )
 
@@ -86,22 +84,16 @@ namespace cppfort :
 
             
 
-            /// Close the channel (no more sends allowed).
+            void close() {
 
-            /// Returns a future that completes immediately.
+lock_guard<mutex> lock( mutex_ )
 
-            future<void> close() {
+                closed_ = true
 
-                return async( launch::async, [this]() {
-
-                    lock_guard<mutex> lock( mutex_ )
-
-                    closed_ = true
-
-                    cv_.notify_all()
-
-                } )
+                cv_.notify_all()
 
             }
 
-    }
+    }  // class AsyncChannel [3,1]  // evidence: 3 fields, 1 method group
+
+}  // namespace cppfort::core

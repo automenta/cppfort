@@ -49,6 +49,7 @@ public:
             tasks_.pop();
             lk.unlock();
             task();
+            cv_.notify_all();  // Signal completion
         }
     }
     void stop() { stop_ = true; cv_.notify_all(); }
@@ -112,7 +113,10 @@ public:
             curl_easy_setopt(curl_, CURLOPT_URL, (couch_url_ + "/_design/orbits/_view/by_level").c_str());
             res = curl_easy_perform(curl_);
             if (res == CURLE_OK) std::cout << "Couch GET view: " << response.substr(0, 100) << "...\n";
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));  // Choreo delay
+
+            // Wait for mock task completion
+            std::unique_lock lk(queue_.mtx_);
+            queue_.cv_.wait_for(lk, std::chrono::milliseconds(100), [&]{ return !queue_.tasks_.empty(); });
         }
     }
 
@@ -159,7 +163,10 @@ public:
             // Integrate REPL: Spawn separate process for oo_repl test, pass mock data
             std::string repl_cmd = "./build/oo_repl --test-orbit " + std::to_string(i) + " --data " + l1_result;
             system((repl_cmd + " &").c_str());
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));  // Sync with curl
+
+            // Wait for mock task completion
+            std::unique_lock lk(queue_.mtx_);
+            queue_.cv_.wait_for(lk, std::chrono::milliseconds(200), [&]{ return !queue_.tasks_.empty(); });
         }
 
         // Cleanup processes

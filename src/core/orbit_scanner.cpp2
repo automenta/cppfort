@@ -127,6 +127,12 @@ struct WideScanner {
     std::deque<OrbitEvent> recent_events_queue;  // Queue for last 10 events
     mutable std::mutex queue_mutex;  // For thread-safe access
     
+    // Add timer sync
+    std::mutex poll_mtx;
+    std::condition_variable poll_cv;
+    std::atomic<bool> poll_ready{false};
+    std::chrono::steady_clock::time_point last_poll;
+    
     WideScanner(str p, str isam_path) : path(p), isam(isam_path) {
         scan_thread = std::jthread([this] { poll_workspace(); });
     }
@@ -180,7 +186,17 @@ struct WideScanner {
                     }
                 }
             }
-            std::this_thread::sleep_for(5s);
+            auto now = std::chrono::steady_clock::now();
+            if (now - last_poll >= 5s) {
+                std::unique_lock lk(poll_mtx);
+                poll_cv.wait_for(lk, 5s, [&]{ return poll_ready.load(); });
+                if (poll_ready) {
+                    // Poll logic
+                    poll_ready = false;
+                    poll_cv.notify_all();
+                }
+                last_poll = now;
+            }
         }
     }
     

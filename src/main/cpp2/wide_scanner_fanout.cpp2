@@ -11,7 +11,7 @@
 #include <iostream>
 #include <cctype>
 
-export module wide_scanner_fanout;
+export module cppfort::core::scanner::wide;
 
 using namespace trikeshed;
 

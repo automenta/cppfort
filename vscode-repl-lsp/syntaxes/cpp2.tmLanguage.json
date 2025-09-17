@@ -1,0 +1,87 @@
+{
+    "scopeName": "source.cpp2",
+    "fileTypes": ["cpp2"],
+    "patterns": [
+        {
+            "include": "#keywords"
+        },
+        {
+            "include": "#strings"
+        },
+        {
+            "include": "#comments"
+        },
+        {
+            "include": "#orbits"
+        },
+        {
+            "match": "\\b(open_orbit|close_orbit|ORBIT_FUNCTION)\\b",
+            "name": "keyword.control.orbit.cpp2"
+        },
+        {
+            "match": "(:=|->)",
+            "name": "keyword.operator.assignment.cpp2"
+        },
+        {
+            "match": "\\b(class|struct|enum|namespace|if|else|for|while|return|function:)\\b",
+            "name": "keyword.control.cpp2"
+        },
+        {
+            "match": "\\b(i32|u8|int|uint8_t)\\b",
+            "name": "storage.type.cpp2"
+        },
+        {
+            "match": "\\[\\d+[,\\d]*\\]",
+            "name": "constant.numeric.evidence.cpp2"
+        }
+    ],
+    "repository": {
+        "keywords": {
+            "patterns": [
+                {
+                    "match": "\\b(auto|const|static|extern|virtual|override|public|private|protected|namespace|using|template|typename)\\b",
+                    "name": "keyword.control.cpp2"
+                }
+            ]
+        },
+        "strings": {
+            "name": "string.quoted.double.cpp2",
+            "begin": "\"",
+            "end": "\"",
+            "patterns": [
+                {
+                    "name": "constant.character.escape.cpp2",
+                    "match": "\\\\."
+                }
+            ]
+        },
+        "comments": {
+            "patterns": [
+                {
+                    "name": "comment.line.double-slash.cpp2",
+                    "match": "//.*"
+                },
+                {
+                    "name": "comment.block.cpp2",
+                    "begin": "/\\*",
+                    "end": "\\*/"
+                }
+            ]
+        },
+        "orbits": {
+            "patterns": [
+                {
+                    "name": "meta.orbit.cpp2",
+                    "begin": "\\[ORBIT",
+                    "end": "\\]",
+                    "patterns": [
+                        {
+                            "match": "\\b(L1|L2|L3)\\b",
+                            "name": "constant.language.orbit-level.cpp2"
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}
