@@ -1,0 +1,17 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "getOpName"
+      ],
+      "verbatim": "-> getOpName",
+      "level": "L1",
+      "parent_hash": ""
+    }
+  ],
+  "merkle_root": "grammar.return_type:-> getOpName@L1#",
+  "parent_hash": ""
+}

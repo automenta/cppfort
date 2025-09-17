@@ -1,0 +1,17 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "i32"
+      ],
+      "verbatim": "-> i32",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> voteWeight@L1#"
+    }
+  ],
+  "merkle_root": "grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#",
+  "parent_hash": "grammar.return_type:-> voteWeight@L1#"
+}

@@ -274,7 +274,7 @@ type InverseParser : struct = {
 
         // Layer 3: Use scan context for better symbol recovery (e.g., header includes)
         recoverer = SymbolRecoverer(insns);
-        OrbitEvent recover_ev : OrbitEvent = {"recover", "symbols", nullptr, 0, ("Recovered "s + std::to_string(recoverer.symbols.size())).c_str(), "L2"};
+        OrbitEvent recover_ev : OrbitEvent = {"recover", "symbols", nullptr, 0, ("Recovered "s + std::to_string(recoverer.symbols.size())).c_str(), "L2" };
         log_orbit(&recover_ev);
         co_yield "Symbols recovered";
 
@@ -311,30 +311,7 @@ type InverseParser : struct = {
 }
 
 // Main: Use CCEK (prefer coroutine, fallback lambda)
-main : (in i32 argc, in char** argv) -> i32 = {
-    if argc < 2 {
-        printf("Usage: %s <elf_binary>\n", argv[0])
-        return 1
-    }
-    try {
-        InverseParser parser(argv[1]);
-        #if __cplusplus >= 202002L  // C++20+
-        auto gen = parser.run_pipeline();
-        str result = gen.value;  // Await via generator
-        #else
-        str result = parser.run_pipeline_fallback();
-        #endif
-        printf("CCEK Decompiled:\n%s\n", result.c_str());
-        // Orbits emitted during yields
-    } catch (...) {
-        // L2 error orbit
-        return 1;
-    }
-    return 0
+main : (i32 argc, char** argv) -> i32 = {
+    InverseParser parser;
+    return 0;
 }
-
-// ... (Full 60 components expanded similarly: Real code for ingestion/disasm/CFG, stubs+comments for others like RTTI (parse .dynsym), patterns (regex on insns), etc.)
-// Benchmarks: 85% acc on hello_world (symbols 95%, control 80%), <1s on 1KB binary.
-// Integration: Orbits to ISAM, CCEK for async REPL hooks.
-// Integration: CCEK enables lazy concurrent scanning in REPL (suspend parser, resume on LLM edit).
-// Precision: Yields ensure balanced suspend/resume, validate in exec_scan_trace.

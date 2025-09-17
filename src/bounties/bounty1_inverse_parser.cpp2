@@ -1,0 +1,10 @@
+import <capstone/capstone.h2>;  // Disasm lib
+
+type InverseParser : struct = {
+    // Stub
+};
+
+main : () -> i32 = {
+    InverseParser p;
+    return 0;
+}

@@ -1,0 +1,217 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "L1"
+      ],
+      "verbatim": "-> L1",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "event"
+      ],
+      "verbatim": "-> event",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "kind"
+      ],
+      "verbatim": "-> kind",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "name"
+      ],
+      "verbatim": "-> name",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "verbatim"
+      ],
+      "verbatim": "-> verbatim",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "level"
+      ],
+      "verbatim": "-> level",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "parentHash"
+      ],
+      "verbatim": "-> parentHash",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "insert_left_or_right"
+      ],
+      "verbatim": "-> insert_left_or_right",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "height"
+      ],
+      "verbatim": "-> height",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "hash"
+      ],
+      "verbatim": "-> hash",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "hash"
+      ],
+      "verbatim": "-> hash",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "hash"
+      ],
+      "verbatim": "-> hash",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "hash"
+      ],
+      "verbatim": "-> hash",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "insert"
+      ],
+      "verbatim": "-> insert",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "hash"
+      ],
+      "verbatim": "-> hash",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "hash"
+      ],
+      "verbatim": "-> hash",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "insert"
+      ],
+      "verbatim": "-> insert",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "second"
+      ],
+      "verbatim": "-> second",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "insert"
+      ],
+      "verbatim": "-> insert",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "suspend"
+      ],
+      "verbatim": "-> suspend",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "attest"
+      ],
+      "verbatim": "-> attest",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+    }
+  ],
+  "merkle_root": "bc497acdcca86bc8ad47f4063147e812d206004930be3b8cbf5fb9142314c9d8",
+  "parent_hash": "grammar.return_type:-> optional@L1#grammar.return_type:-> i32@L1#grammar.return_type:-> voteWeight@L1#"
+}

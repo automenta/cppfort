@@ -1,0 +1,77 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "addChain"
+      ],
+      "verbatim": "-> addChain",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> get_root_hash@L1#29aed1e69f83b24dbe435312c7528f47330a7097d95ed59771cce81f7265319a"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "addChain"
+      ],
+      "verbatim": "-> addChain",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> get_root_hash@L1#29aed1e69f83b24dbe435312c7528f47330a7097d95ed59771cce81f7265319a"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "addChain"
+      ],
+      "verbatim": "-> addChain",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> get_root_hash@L1#29aed1e69f83b24dbe435312c7528f47330a7097d95ed59771cce81f7265319a"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "addChain"
+      ],
+      "verbatim": "-> addChain",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> get_root_hash@L1#29aed1e69f83b24dbe435312c7528f47330a7097d95ed59771cce81f7265319a"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "addChain"
+      ],
+      "verbatim": "-> addChain",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> get_root_hash@L1#29aed1e69f83b24dbe435312c7528f47330a7097d95ed59771cce81f7265319a"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "first"
+      ],
+      "verbatim": "-> first",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> get_root_hash@L1#29aed1e69f83b24dbe435312c7528f47330a7097d95ed59771cce81f7265319a"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "i32"
+      ],
+      "verbatim": "-> i32",
+      "level": "L1",
+      "parent_hash": "grammar.return_type:-> get_root_hash@L1#29aed1e69f83b24dbe435312c7528f47330a7097d95ed59771cce81f7265319a"
+    }
+  ],
+  "merkle_root": "f7166d9911af9df2d51d35c8552b994b15edcca4439033e5d25d772ee4517405",
+  "parent_hash": "grammar.return_type:-> get_root_hash@L1#29aed1e69f83b24dbe435312c7528f47330a7097d95ed59771cce81f7265319a"
+}

@@ -1,0 +1,57 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "getAllDatabases"
+      ],
+      "verbatim": "-> getAllDatabases",
+      "level": "L1",
+      "parent_hash": ""
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "createDatabase"
+      ],
+      "verbatim": "-> createDatabase",
+      "level": "L1",
+      "parent_hash": ""
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "pinContent"
+      ],
+      "verbatim": "-> pinContent",
+      "level": "L1",
+      "parent_hash": ""
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "sendData"
+      ],
+      "verbatim": "-> sendData",
+      "level": "L1",
+      "parent_hash": ""
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "attestConnection"
+      ],
+      "verbatim": "-> attestConnection",
+      "level": "L1",
+      "parent_hash": ""
+    }
+  ],
+  "merkle_root": "714dea0fa723efe4b19e379986bdbbd12caeb944f54ba85e041fd413564c782b",
+  "parent_hash": ""
+}

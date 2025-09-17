@@ -1,13 +1,29 @@
+#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+
 using namespace std;
 
 // Betanet Server in Cpp2: Port from Rust (couchdb_server + htx gates)
 // Self-hosted CouchDB emu with HTX (L2 cover transport), IPFS, SLSA orbits
 // Uses httplib for API, MockCouchDB from reactor, QUICHandler for RFC9000
 
-#include "httplib.h"  // API routes (port axum/warp)
-#include "mock_couchdb.h"  // In-memory DB (port sled)
-#include "quic_handler.h"  // HTX/QUIC (port Noise XK)
-#include "ipfs_handler.h"  // Content-addressed (port ipfs-api)
+// Comment out missing headers for now
+// #include "stubs/mock_couchdb.h"
+// #include "stubs/quic_handler.h"
+// #include "stubs/ipfs_handler.h"
+// #include "stubs/orbit_event.h"
+// #include <httplib.h>
+
+// Stub OrbitEvent for compilation
+struct OrbitEvent {
+    string kind;
+    string name;
+    vector<string> params;
+    string verbatim;
+    OrbitEvent(string k, string n, vector<string> p, string v) : kind(k), name(n), params(p), verbatim(v) {}
+};
 
 // Orbit integration for SLSA4tron
 struct BetanetOrbit : OrbitEvent {

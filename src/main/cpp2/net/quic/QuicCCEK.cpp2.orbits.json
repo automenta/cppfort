@@ -1,0 +1,87 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "send"
+      ],
+      "verbatim": "-> send",
+      "level": "L1",
+      "parent_hash": "05b54e2d23519c8000644dd072ffb6c834c2bcaf0fecabd3324e0280b850466d"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "receive"
+      ],
+      "verbatim": "-> receive",
+      "level": "L1",
+      "parent_hash": "05b54e2d23519c8000644dd072ffb6c834c2bcaf0fecabd3324e0280b850466d"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "closeStream"
+      ],
+      "verbatim": "-> closeStream",
+      "level": "L1",
+      "parent_hash": "05b54e2d23519c8000644dd072ffb6c834c2bcaf0fecabd3324e0280b850466d"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "resetStream"
+      ],
+      "verbatim": "-> resetStream",
+      "level": "L1",
+      "parent_hash": "05b54e2d23519c8000644dd072ffb6c834c2bcaf0fecabd3324e0280b850466d"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "validate"
+      ],
+      "verbatim": "-> validate",
+      "level": "L1",
+      "parent_hash": "05b54e2d23519c8000644dd072ffb6c834c2bcaf0fecabd3324e0280b850466d"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "prioritizeRanges"
+      ],
+      "verbatim": "-> prioritizeRanges",
+      "level": "L1",
+      "parent_hash": "05b54e2d23519c8000644dd072ffb6c834c2bcaf0fecabd3324e0280b850466d"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "createStream"
+      ],
+      "verbatim": "-> createStream",
+      "level": "L1",
+      "parent_hash": "05b54e2d23519c8000644dd072ffb6c834c2bcaf0fecabd3324e0280b850466d"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "requestRange"
+      ],
+      "verbatim": "-> requestRange",
+      "level": "L1",
+      "parent_hash": "05b54e2d23519c8000644dd072ffb6c834c2bcaf0fecabd3324e0280b850466d"
+    }
+  ],
+  "merkle_root": "29aed1e69f83b24dbe435312c7528f47330a7097d95ed59771cce81f7265319a",
+  "parent_hash": "05b54e2d23519c8000644dd072ffb6c834c2bcaf0fecabd3324e0280b850466d"
+}

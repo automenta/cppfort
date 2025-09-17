@@ -1,0 +1,17 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "resume"
+      ],
+      "verbatim": "-> resume",
+      "level": "L1",
+      "parent_hash": "9e55602472a9e59250cff5b0652e98f2c22adc41d0c337d3113b921109ebc441"
+    }
+  ],
+  "merkle_root": "grammar.return_type:-> resume@L1#9e55602472a9e59250cff5b0652e98f2c22adc41d0c337d3113b921109ebc441",
+  "parent_hash": "9e55602472a9e59250cff5b0652e98f2c22adc41d0c337d3113b921109ebc441"
+}

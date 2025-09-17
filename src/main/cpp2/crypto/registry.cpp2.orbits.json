@@ -1,0 +1,27 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "second"
+      ],
+      "verbatim": "-> second",
+      "level": "L1",
+      "parent_hash": ""
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "64B"
+      ],
+      "verbatim": "-> 64B",
+      "level": "L1",
+      "parent_hash": ""
+    }
+  ],
+  "merkle_root": "1c3416264ee8aab13775989f385763cec2f1b77dd6fd2f182d8fa8cc916fba4f",
+  "parent_hash": ""
+}

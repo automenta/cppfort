@@ -1,0 +1,60 @@
+# Per-dir ninja for src/main/cpp2 components (OrbitScanner, ReactorTransition, ISAMCursor, OrbitRings)
+
+rule transpile_local
+  command = /Users/jim/work/cppfront/cppfront $in -o $out
+  description = Transpile local $in
+
+rule compile_local
+  command = g++-13 -std=c++20 -c $in -o $out -I../../ -I/opt/homebrew/include -lcurl -lssl -lcrypto -L../../mlir/lib -lCCEK
+  description = Compile local $in (link MLIR CCEK)
+
+rule gen_ring_local
+  command = python3 ../../HRM/tools/orbit_ring_gen.py $in $stage $prev_root && if [ -f "$in.orbits.json" ]; then root=$$(python3 -c "import json; data = json.load(open('$in.orbits.json')); print(data.get('merkle_root', ''))"); echo "Merkle $$root for $$in ($$stage)"; echo "$$in:$$stage:$$root" >> ../../build/merkle_chain.txt; else echo "No orbits for $$in ($$stage)"; fi
+  description = Gen ring for local $in ($$stage)
+
+# Transpile key components
+build orbit_scanner.cpp: transpile_local orbit_scanner.cpp2
+build reactor_transition.cpp: transpile_local reactor_transition.cpp2
+build stage3_isam_cursor.cpp: transpile_local stage3_isam_cursor.cpp2
+build orbit_rings.cpp: transpile_local orbit_rings.cpp2
+
+# Gen rings post-transpile (Cpp2 stage)
+build orbit_scanner.cpp2.orbits.json: gen_ring_local orbit_scanner.cpp2 stage=Cpp2 prev_root=init
+build reactor_transition.cpp2.orbits.json: gen_ring_local reactor_transition.cpp2 stage=Cpp2 prev_root=init
+build stage3_isam_cursor.cpp2.orbits.json: gen_ring_local stage3_isam_cursor.cpp2 stage=Cpp2 prev_root=init
+build orbit_rings.cpp2.orbits.json: gen_ring_local orbit_rings.cpp2 stage=Cpp2 prev_root=init
+
+# Compile
+build orbit_scanner.o: compile_local orbit_scanner.cpp
+build reactor_transition.o: compile_local reactor_transition.cpp
+build stage3_isam_cursor.o: compile_local stage3_isam_cursor.cpp
+build orbit_rings.o: compile_local orbit_rings.cpp
+
+# Gen rings post-compile (Cpp stage, chain from Cpp2)
+build orbit_scanner.o.orbits.json: gen_ring_local orbit_scanner.o stage=Cpp prev_root=$$(python3 -c "import json; print(json.load(open('orbit_scanner.cpp2.orbits.json'))['merkle_root'])")
+build reactor_transition.o.orbits.json: gen_ring_local reactor_transition.o stage=Cpp prev_root=$$(python3 -c "import json; print(json.load(open('reactor_transition.cpp2.orbits.json'))['merkle_root'])")
+build stage3_isam_cursor.o.orbits.json: gen_ring_local stage3_isam_cursor.o stage=Cpp prev_root=$$(python3 -c "import json; print(json.load(open('stage3_isam_cursor.cpp2.orbits.json'))['merkle_root'])")
+build orbit_rings.o.orbits.json: gen_ring_local orbit_rings.o stage=Cpp prev_root=$$(python3 -c "import json; print(json.load(open('orbit_rings.cpp2.orbits.json'))['merkle_root'])")
+
+# MLIR stub integration (gen/lower .mlir post-cpp)
+rule gen_mlir_local
+  command = echo "module { func.func @stub_coro() { %coro = ... ; ccek.suspend %coro : !ccek.coroutine ; } }" > $out && ../../mlir/tools/ccek-opt/ccek-opt $out -ccek-lower > $out.lowered || (echo "MLIR lower fail for $$in" && exit 1)
+  description = Gen/lower MLIR for local $in
+
+build orbit_scanner.mlir: gen_mlir_local orbit_scanner.cpp
+build orbit_scanner.mlir.orbits.json: gen_ring_local orbit_scanner.mlir stage=MLIR prev_root=$$(python3 -c "import json; print(json.load(open('orbit_scanner.o.orbits.json'))['merkle_root'])")
+
+# Similar for others (stub)
+build reactor_transition.mlir: gen_mlir_local reactor_transition.cpp
+build stage3_isam_cursor.mlir: gen_mlir_local stage3_isam_cursor.cpp
+build orbit_rings.mlir: gen_mlir_local orbit_rings.cpp
+
+build reactor_transition.mlir.orbits.json: gen_ring_local reactor_transition.mlir stage=MLIR
+build stage3_isam_cursor.mlir.orbits.json: gen_ring_local stage3_isam_cursor.mlir stage=MLIR
+build orbit_rings.mlir.orbits.json: gen_ring_local orbit_rings.mlir stage=MLIR
+
+# Stub higher stages (IR/Asm/Object)
+build cpp2_components_ir.orbits.json: phony || gen_ring_local orbit_scanner.o stage=LLVM_IR prev_root=$$(python3 -c "import json; print(json.load(open('orbit_scanner.mlir.orbits.json'))['merkle_root'])"); gen_ring_local orbit_scanner.o stage=Asm prev_root=stub_asm; gen_ring_local build/libcppfort.a stage=Object prev_root=stub_object
+
+# Outputs for main ninja link
+default orbit_scanner.o reactor_transition.o stage3_isam_cursor.o orbit_rings.o orbit_scanner.mlir orbit_scanner.mlir.orbits.json  # Include MLIR

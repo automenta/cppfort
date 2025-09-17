@@ -1,0 +1,67 @@
+{
+  "stage": "Cpp2",
+  "events": [
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "getAttrOfType"
+      ],
+      "verbatim": "-> getAttrOfType",
+      "level": "L1",
+      "parent_hash": "67909142c6f890d525a394bcd20185e7af5206694753a987a8fe21b7cfa141fa"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "getAttrOfType"
+      ],
+      "verbatim": "-> getAttrOfType",
+      "level": "L1",
+      "parent_hash": "67909142c6f890d525a394bcd20185e7af5206694753a987a8fe21b7cfa141fa"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "getAttrOfType"
+      ],
+      "verbatim": "-> getAttrOfType",
+      "level": "L1",
+      "parent_hash": "67909142c6f890d525a394bcd20185e7af5206694753a987a8fe21b7cfa141fa"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "getAttrOfType"
+      ],
+      "verbatim": "-> getAttrOfType",
+      "level": "L1",
+      "parent_hash": "67909142c6f890d525a394bcd20185e7af5206694753a987a8fe21b7cfa141fa"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "getAttrOfType"
+      ],
+      "verbatim": "-> getAttrOfType",
+      "level": "L1",
+      "parent_hash": "67909142c6f890d525a394bcd20185e7af5206694753a987a8fe21b7cfa141fa"
+    },
+    {
+      "kind": "grammar",
+      "name": "return_type",
+      "params": [
+        "getAttrOfType"
+      ],
+      "verbatim": "-> getAttrOfType",
+      "level": "L1",
+      "parent_hash": "67909142c6f890d525a394bcd20185e7af5206694753a987a8fe21b7cfa141fa"
+    }
+  ],
+  "merkle_root": "01f57121847adcbdcc815ff65d74abac6b39543c016f545ba2571c14d0f2fa22",
+  "parent_hash": "67909142c6f890d525a394bcd20185e7af5206694753a987a8fe21b7cfa141fa"
+}

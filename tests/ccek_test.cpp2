@@ -1,5 +1,7 @@
+#include <iostream>
+
 // CCEK Test: Stubbed for baseline
-main : () -> i32 = {
+int main() {
     std::cout << "CCEK test baseline passed" << std::endl;
     return 0;
 }

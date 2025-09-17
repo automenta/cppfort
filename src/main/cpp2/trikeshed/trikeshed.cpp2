@@ -36,7 +36,7 @@ namespace trikeshed {
 /* Removed Cpp2 assignment alias; use explicit function names in C++ (alpha_cursor, reduce_cursor, etc.) */
 struct TypeMemento {
     virtual int networkSize() { return 0; }
-    virtual ~TypeMemento() = default
+    virtual ~TypeMemento() = default;
 };
 
 // Pai2 interface - pair abstraction
@@ -77,7 +77,7 @@ struct CoroutineContextKey {};
  
  // CoroutineContext - metadata container
 struct CoroutineContext {
-    std::map<CoroutineContextKey, std::any> elements
+    std::map<CoroutineContextKey, std::any> elements;
 };
 
  // Context elements (C++ structs)
@@ -88,7 +88,7 @@ struct Addressable { CoroutineContextKey key; };
  // Scalar - column metadata
 struct Scalar {
     TypeMemento* type;
-    std::string name
+    std::string name;
 };
 
 // Helper function to create a Scalar
@@ -96,7 +96,7 @@ Scalar createScalar(TypeMemento type, std::string name) {
     Scalar s;
     s.type = &type;
     s.name = name;
-    return s
+    return s;
 }
 
 // CellMeta - function to get CoroutineContext

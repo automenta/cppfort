@@ -211,3 +211,12 @@ mainInverse : () -> i32 = {
 }
 
 // close_orbit
+
+type InverseTranspiler : struct = {
+    // Stub
+};
+
+main : () -> i32 = {
+    InverseTranspiler it;
+    return 0;
+}
