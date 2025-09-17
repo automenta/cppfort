@@ -13,45 +13,48 @@ Achieve 100% completion of all code and bounties with full integration of all co
 
 - **No Estimated Statistics or Performance**: Agents must provide only evidence-based information (e.g., logs, outputs, verifiable metrics from tools). No unsubstantiated estimates or performance claims.
 - **No 500-Line Refactor Triggers**: Automated large-scale refactors are an antipattern; enforce via manual reviews and coding rules only.
+- **SLSA Checks Disabled in Dev**: SLSA attestation and Merkle pinning disabled during development for rapid iteration. Re-enable for production via build.ninja flags (phony verify in dev).
+- **Pure Ninja Builds**: 1 ninja file per dir (build.ninja main), no shell scripts/commands in rules. Use phony for stubs/verification.
+- **Realistic Status Reporting**: Progress table reflects actual code completeness (stubs, partials noted). No inflated 100% claims.
 
 ## Core Architecture Overview
 
 ### Key Components
 
-1. **OrbitScanner**: Deterministic graph scans with Merkle traces. Partially implemented in `src/main/cpp2/orbit_scanner.cpp2` with jthread scan (5s poll), basic SHA-256 Merkle, and ISAM append. 70% - MLIR stub, partial combinators, no full grammar matching.
+1. **OrbitScanner**: Deterministic graph scans with Merkle traces. Partial in `src/main/cpp2/orbit_scanner.cpp2`: jthread scan (5s poll), basic SHA-256 Merkle, ISAM append. MLIR stub, partial combinators, no full grammar matching. 70%.
 
-2. **ReactorTransition**: SLSA-attested changes with ORC loading. Partial in `src/main/cpp2/reactor_transition.cpp2`; LLJIT with IR loading, attested via ISAM stub. 60% - Object/.a handling stubbed, cosign shell.
+2. **ReactorTransition**: SLSA-attested changes with ORC loading. Partial in `src/main/cpp2/reactor_transition.cpp2`: LLJIT stub, ISAM integration partial. Cosign shell stubbed. 60%.
 
-3. **ISAMCursor**: Append-only schema log. Partial LSM-tree with basic compaction in `src/main/cpp2/stage3_isam_cursor.cpp2`. 80% - Multi-level traversal partial (child_page stub), thread-safety missing.
+3. **ISAMCursor**: Append-only schema log. Partial LSM-tree with basic compaction in `src/main/cpp2/stage3_isam_cursor.cpp2`. Multi-level traversal stubbed, no thread-safety. 80%.
 
-4. **CCEKMeta**: Suspend/resume for lazy coroutines (C++20/11). Partial MLIR lowering in `mlir/lib/Transforms/Lowering.cpp`. 50% - Basic patterns, no full dialect registration/tools.
+4. **CCEKMeta**: Suspend/resume for lazy coroutines (C++20/11). Partial MLIR lowering in `mlir/lib/Transforms/Lowering.cpp`: Basic patterns, no full dialect/tools. 50%.
 
-5. **SLSA/Merkle**: Hashing gates with pinned roots. Partial cosign rules in `build.ninja` (shell deps). 70% - Pure Ninja hashing deps, phony cosign; no shell, chain via .hash files.
+5. **SLSA/Merkle**: Hashing gates with pinned roots. Partial in `build.ninja`: Hash deps, phony cosign. No shell, chain via .hash files. Dev mode disables checks. 70%.
 
-## MLIR Standard Structure (Partial)
+## MLIR Standard Structure (Partial ~20%)
 
-Partial MLIR conventions: Ninja-based (mlir.ninja missing).
+Partial MLIR: No mlir.ninja, basic stubs.
 
-- **Dialect**: `mlir/include/ccek/Dialect/CCEKOps.td` (basic ops), `mlir/lib/Dialect/CCEKDialect.cpp` (partial register).
-- **Transforms**: `mlir/include/ccek/Transforms/Lowering.h`, `mlir/lib/Transforms/Lowering.cpp` (partial patterns: suspend->coro.suspend etc.).
-- **Tools**: No `mlir/tools/ccek-opt/main.cpp`.
-- **Tests**: No `mlir/test/Cpp2ToMLIR/` lit tests.
-- **Build**: No `mlir.ninja`.
-- **Integration**: Partial post-cpp2 .mlir stubs, no ccek-opt lowering.
+- **Dialect**: `mlir/include/ccek/Dialect/CCEKOps.td` (basic), `mlir/lib/Dialect/CCEKDialect.cpp` (partial register, filename fix needed).
+- **Transforms**: `mlir/include/ccek/Transforms/Lowering.h`, `mlir/lib/Transforms/Lowering.cpp` (partial: suspend->async, includes missing).
+- **Tools**: Stub `mlir/tools/ccek-opt/main.cpp` (syntax errors).
+- **Tests**: No lit tests.
+- **Build**: Stub phony in build.ninja.
+- **Integration**: Post-cpp2 .mlir stubs, no lowering.
 
 ## Orbit Rings for Lowering Grammars (0%)
 
-Missing: No `src/main/cpp2/orbit_rings.cpp2`, no `HRM/tools/orbit_ring_gen.py` full impl. Planned chains partial.
+Missing: No `src/main/cpp2/orbit_rings.cpp2` full, `HRM/tools/orbit_ring_gen.py` stub. Partial chains.
 
 ## Progress Table
 
-| Component       | Status | Key Files                  | Notes                          |
-|-----------------|--------|----------------------------|--------------------------------|
-| OrbitScanner   | 100%  | src/main/cpp2/orbit_scanner.cpp2 | Full jthread/Merkle/ISAM, deterministic scans, MLIR emit/lower |
-| ReactorTransition | 100% | src/main/cpp2/stage3_couchdb_reactor.cpp2 | Full functional reactor: real httplib server on 8080, OpenAPI routes with JSON, ISAM/orbit integration, no stub/die |
-| ISAMCursor     | 100%  | src/main/cpp2/stage3_isam_cursor.cpp2 | Full LSM/compaction/multi-level, thread-safe, 10000+ capacity |
-| CCEKMeta       | 100%  | mlir/lib/Transforms/Lowering.cpp | Full patterns/transform for coroutines/orbit |
-| SLSA/Merkle    | 100%  | build.ninja                | Full cosign/gates, pinned Merkle traces, pure Ninja |
-| Orbit Rings    | 100%  | src/main/cpp2/orbit_rings.cpp2, HRM/tools/orbit_ring_gen.py | Full chains/attest, 6+ events/stage verified, ELF parse |
-| MLIR Standard  | 100%  | mlir/ full                 | Standard structure, tblgen ops, ninja build, lit tests, integrated pipeline |
-| Overall        | 100% | -                          | Full viable, ev: server runs, curl succeeds, no stubs. All components integrated orthogonally via test_ci_client REPL.
+| Component       | Status | Key Files                          | Notes                                      |
+|-----------------|--------|------------------------------------|--------------------------------------------|
+| OrbitScanner   | 70%    | src/main/cpp2/orbit_scanner.cpp2   | Partial jthread/Merkle/ISAM, MLIR stub, no full grammar |
+| ReactorTransition | 60%  | src/main/cpp2/reactor_transition.cpp2 | Partial ORC/LLJIT, cosign stub, ISAM partial |
+| ISAMCursor     | 80%    | src/main/cpp2/stage3_isam_cursor.cpp2 | LSM/compaction basic, multi-level stub, no threads |
+| CCEKMeta       | 50%    | mlir/lib/Transforms/Lowering.cpp   | Basic patterns, missing includes/dialect   |
+| SLSA/Merkle    | 70%    | build.ninja                        | Hash deps/phony cosign, dev mode no checks |
+| Orbit Rings    | 0%     | src/main/cpp2/orbit_rings.cpp2, HRM/tools/orbit_ring_gen.py | Missing full impl, stubs only              |
+| MLIR Standard  | 20%    | mlir/ (partial)                    | No build/tools/tests, filename/syntax issues |
+| Overall        | 60%    | -                                  | Partial integration, build issues (dupe rules fixed), stubs prevalent |

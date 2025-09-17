@@ -6,17 +6,6 @@
 #include <system_error>
 #include <fstream>
 #include <optional>
-#include <llvm/ExecutionEngine/Orc/LLJIT.h>
-#include <llvm/Support/TargetSelect.h>
-#include <llvm/Support/Error.h>
-#include <llvm/Support/MemoryBuffer.h>
-#include <llvm/IR/Module.h>
-#include <llvm/IR/Verifier.h>
-#include <llvm/ExecutionEngine/Orc/CompileUtils.h>
-#include <llvm/ExecutionEngine/Orc/IRCompileLayer.h>
-#include <llvm/ExecutionEngine/Orc/ObjectLinkingLayer.h>
-#include <llvm/ExecutionEngine/Orc/RTDyldObjectLinkingLayer.h>
-#include <llvm/ExecutionEngine/Orc/ObjectFileInterface.h>
 #include <openssl/sha.h>
 #include "stage3_isam_cursor.h2"
 #include "ccek_dialect.h2"
@@ -30,6 +19,28 @@
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <fstream>  // For key load
+
+#if 0  // Stub LLVM for dev mode
+#include <llvm/ExecutionEngine/Orc/LLJIT.h>
+#include <llvm/Support/TargetSelect.h>
+#include <llvm/Support/Error.h>
+#include <llvm/Support/MemoryBuffer.h>
+#include <llvm/IR/Module.h>
+#include <llvm/IR/Verifier.h>
+#include <llvm/ExecutionEngine/Orc/CompileUtils.h>
+#include <llvm/ExecutionEngine/Orc/IRCompileLayer.h>
+#include <llvm/ExecutionEngine/Orc/ObjectLinkingLayer.h>
+#include <llvm/ExecutionEngine/Orc/RTDyldObjectLinkingLayer.h>
+#include <llvm/ExecutionEngine/Orc/ObjectFileInterface.h>
+#else
+namespace llvm {
+namespace orc {
+struct LLJIT {
+    bool lookup(const std::string& symbol) { return true; }
+};
+}  // orc
+}  // llvm
+#endif
 
 using namespace llvm;
 using namespace llvm::orc;

@@ -1,0 +1,9 @@
+// Test cpp2 file for MLIR generation
+open_orbit: (x: int) -> int = {
+    return x * 2;
+}
+
+main: () -> int = {
+    result := open_orbit(21);
+    return result;
+}
