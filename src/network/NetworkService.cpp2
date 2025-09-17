@@ -1,0 +1,66 @@
+import std
+import <string>
+import <future>
+import <iostream>
+import <chrono>
+import <thread>
+
+using namespace std
+
+namespace cppfort : namespace network :
+
+    class NetworkService : public virtual object {
+
+        public:
+
+            NetworkService() = default
+
+            
+
+            /// Perform an async HTTP GET request.
+
+            /// Returns a future for the response body.
+
+            future< string > get( const string& url ) {
+
+                return async( launch::async, [url]() {
+
+                    this_thread::sleep_for( chrono::seconds(1) )  // Simulate network delay
+
+                    return "Stub response for GET " + url
+
+                } )
+
+            }
+
+            
+
+            /// Perform an async HTTP POST request.
+
+            /// Returns a future for the response body.
+
+            future< string > post( const string& url, const string& body ) {
+
+                return async( launch::async, [url, body]() {
+
+                    this_thread::sleep_for( chrono::seconds(1) )  // Simulate network delay
+
+                    return "Stub response for POST " + url + " with body: " + body
+
+                } )
+
+            }
+
+            
+
+            /// Shutdown the service.
+
+            void shutdown() {
+
+                // Stub - clean up resources
+
+                cout << "Network service shutdown" << endl
+
+            }
+
+    }

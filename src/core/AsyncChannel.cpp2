@@ -1,0 +1,107 @@
+import std
+import <future>
+import <queue>
+import <mutex>
+import <condition_variable>
+import <optional>
+import <memory>
+import <thread>
+import <chrono>
+
+using namespace std
+
+namespace cppfort :
+
+    template< typename T > class AsyncChannel : public virtual object {
+
+        private:
+
+            queue<T> queue_
+
+            mutex mutex_
+
+            condition_variable cv_
+
+            bool closed_ = false
+
+        public:
+
+            AsyncChannel() = default
+
+            
+
+            /// Send a value asynchronously to the channel.
+
+            /// Returns a future that completes when the value is sent (non-blocking).
+
+            future<void> send( T value ) {
+
+                return async( launch::async, [this, value]() {
+
+                    lock_guard<mutex> lock( mutex_ )
+
+                    if ( !closed_ ) {
+
+                        queue_.push( move( value ) )
+
+                        cv_.notify_one()
+
+                    }
+
+                } )
+
+            }
+
+            
+
+            /// Receive a value from the channel asynchronously.
+
+            /// Returns a future<optional<T>> that completes when a value is available or the channel is closed.
+
+            future< optional<T> > receive() {
+
+                return async( launch::async, [this]() -> optional<T> {
+
+                    unique_lock<mutex> lock( mutex_ )
+
+                    cv_.wait( lock, [this]() { return !queue_.empty() || closed_ } )
+
+                    if ( queue_.empty() && closed_ ) {
+
+                        return nullopt
+
+                    }
+
+                    T value = move( queue_.front() )
+
+                    queue_.pop()
+
+                    cv_.notify_all()  // Notify potential waiters
+
+                    return value
+
+                } )
+
+            }
+
+            
+
+            /// Close the channel (no more sends allowed).
+
+            /// Returns a future that completes immediately.
+
+            future<void> close() {
+
+                return async( launch::async, [this]() {
+
+                    lock_guard<mutex> lock( mutex_ )
+
+                    closed_ = true
+
+                    cv_.notify_all()
+
+                } )
+
+            }
+
+    }

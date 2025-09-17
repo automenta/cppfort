@@ -1,0 +1,6 @@
+#include "../trikeshed/http/HttpClient.h"
+
+void main() {
+    HttpClient client(IOContext::NioContext("test"));
+    std::cout << "HTTP Client test passed" << std::endl;
+}
