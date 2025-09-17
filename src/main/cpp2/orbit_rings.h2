@@ -1,1 +1,43 @@
-struct OrbitRing;
+#ifndef ORBIT_RINGS_H
+#define ORBIT_RINGS_H
+
+#include <string>
+#include <vector>
+#include <cstdint>
+
+using str = std::string;
+using u64 = std::uint64_t;
+
+struct OrbitEvent {
+    str kind;
+    str name;
+    std::vector<str> tags;
+    u64 timestamp;
+    str verbatim;
+    str level;
+    str hash;
+};
+
+struct MerkleTree {
+    static str compute_hash(const str& data);
+    str build_tree(const std::vector<str>& leaves);
+    str get_root_hash() const;
+};
+
+struct OrbitRing {
+    std::vector<OrbitEvent> events;
+    str merkle_root;
+    str path;
+
+    OrbitRing(const std::vector<OrbitEvent>& evs, const str& root, const str& path);
+    void add_event(const OrbitEvent& ev);
+
+    str build_merkle();
+    str attest_ring();
+    str sign_merkle(const str& data);
+};
+
+void parse_elf(const str& obj_path, std::vector<OrbitEvent>& events);
+void add_ring(const str& stage, const str& input_file, const str& parent_hash = "");
+
+#endif

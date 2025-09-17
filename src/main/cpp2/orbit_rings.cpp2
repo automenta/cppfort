@@ -10,33 +10,57 @@
 
 using str = std::string;
 
-// Out-of-line method implementations only
-std::string OrbitRing::build_merkle() {
-    std::vector<std::string> leaves;
+// MerkleTree implementations
+str MerkleTree::compute_hash(const str& data) {
+    unsigned char hash[SHA256_DIGEST_LENGTH];
+    SHA256_CTX sha256;
+    SHA256_Init(&sha256);
+    SHA256_Update(&sha256, data.data(), data.size());
+    SHA256_Final(hash, &sha256);
+    return str((char*)hash, SHA256_DIGEST_LENGTH);
+}
+
+str MerkleTree::build_tree(const std::vector<str>& leaves) {
+    // Stub simple tree
+    if (leaves.empty()) return "";
+    return compute_hash(leaves[0]);
+}
+
+str MerkleTree::get_root_hash() const {
+    return "stub_root";
+}
+
+// OrbitRing implementations
+OrbitRing::OrbitRing(const std::vector<OrbitEvent>& evs, const str& root, const str& path) 
+    : events(evs), merkle_root(root), path(path) {}
+
+void OrbitRing::add_event(const OrbitEvent& ev) {
+    events.push_back(ev);
+}
+
+str OrbitRing::build_merkle() {
+    std::vector<str> leaves;
     for (const auto& ev : events) {
-        std::string ser = ev.kind + ev.verbatim;
+        str ser = ev.kind + ev.verbatim;
         leaves.push_back(ser);
     }
     MerkleTree tree;
-    return tree.build_tree(leaves)->get_root_hash();
+    return tree.build_tree(leaves);
 }
 
-std::string OrbitRing::attest_ring() {
-    std::string sig = sign_merkle(merkle_root);
+str OrbitRing::attest_ring() {
+    str sig = sign_merkle(merkle_root);
     return "cosign:" + sig + ":" + merkle_root;
 }
 
-std::string OrbitRing::sign_merkle(const std::string& data) {
+str OrbitRing::sign_merkle(const str& data) {
     return "sig_" + MerkleTree::compute_hash(data);
 }
 
-void parse_elf(const std::string& obj_path, std::vector<OrbitEvent>& events) {
+void parse_elf(const str& obj_path, std::vector<OrbitEvent>& events) {
+    events.push_back({"elf", "parse_stub", {}, 0ULL, "Stub ELF parse", "L6", ""});
+}
+
+void add_ring(const str& stage, const str& input_file, const str& parent_hash) {
     // Stub
-    events.push_back({"elf", "parse_stub", {}, 0, "Stub ELF parse", "L6", ""});
 }
-
-void add_ring(std::string stage, std::string input_file, std::string parent_hash = "") {
-    // Impl using header
-}
-
-// No main

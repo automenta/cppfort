@@ -1,12 +1,18 @@
-struct ReactorTransition;
-struct SLSA_Verifier;
+#ifndef REACTOR_TRANSITION_H
+#define REACTOR_TRANSITION_H
+
+#include <string>
+#include <memory>
 
 struct ReactorTransition {
     ReactorTransition();
     void load_modules();
     std::string transition(const std::string& input);
+
     struct LLJITStub {
         bool lookup(const std::string& symbol);
     };
-    LLJITStub* orc_jit;
+    std::unique_ptr<LLJITStub> orc_jit;
 };
+
+#endif

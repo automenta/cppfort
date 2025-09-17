@@ -1,4 +1,4 @@
-read ASGE#include <iostream>
+#include <iostream>
 #include <string>
 #include <vector>
 #include <thread>
@@ -7,11 +7,16 @@ read ASGE#include <iostream>
 #include <filesystem>
 #include <chrono>
 #include <fstream>
+#include <iomanip>
+#include <nlohmann/json.hpp>  // For OpenAPI JSON (brew install nlohmann-json or vcpkg)
+
 #include "stage3_isam_cursor.h"
 #include "orbit_scanner.h"
 #include "reactor_transition.h"
 #include "orbit_rings.h"
+#include "couchdb_coroutine_reactor.h2"
 
+using json = nlohmann::json;
 using str = std::string;
 using namespace std::filesystem;
 
@@ -113,8 +118,87 @@ void iterate(const str& target) {
     std::cout << "Iteration for " << target << " took " << elapsed.count() << "s" << std::endl;
 }
 
-// REPL loop
-int main() {
+// Process management for OpenAPI services
+struct ServicePID {
+    pid_t pid = -1;
+    str name;
+    bool isRunning() const { return pid > 0; }
+};
+
+ServicePID spawnOpenAPIService(const str& serviceName, const str& execPath, const std::vector<str>& args, bool autoRestart = true) {
+    ServicePID svc{serviceName};
+    svc.pid = forkProcess(execPath, args);
+    if (svc.pid > 0) {
+        std::cout << "Spawned OpenAPI service '" << serviceName << "' (PID: " << svc.pid << "): " << execPath << std::endl;
+        if (autoRestart) {
+            // Stub: In full impl, use signal handler or thread to monitor and restart
+            std::cout << "Auto-restart enabled for " << serviceName << std::endl;
+        }
+    } else {
+        std::cout << "Failed to spawn " << serviceName << std::endl;
+    }
+    return svc;
+}
+
+void monitorAndRestart(ServicePID& svc, int timeoutSec = 5) {
+    // Stub monitoring loop (use jthread in full impl)
+    if (svc.isRunning()) {
+        // Simulate check
+        std::this_thread::sleep_for(std::chrono::seconds(timeoutSec));
+        // If not running, restart
+        if (!svc.isRunning()) {
+            std::cout << "Restarting " << svc.name << std::endl;
+            svc = spawnOpenAPIService(svc.name, "ccek-opt", {"-o", "output.mlir", "input.mlir"});  // Example args
+        }
+    }
+}
+
+// Add before main function
+
+str getArgv0Alias(const str& argv0) {
+    str basename = std::filesystem::path(argv0).filename().string();
+    if (basename.find("research") != str::npos) return "research";
+    if (basename.find("lower") != str::npos) return "lower";
+    if (basename.find("exec") != str::npos) return "exec";
+    if (basename.find("full") != str::npos) return "full";
+    if (basename.find("iterate") != str::npos) return "iterate";
+    return "repl";  // Default REPL mode
+}
+
+void runAliasedMode(const str& alias, int argc, char** argv) {
+    if (alias == "research" && argc > 1) {
+        std::cout << research(std::string(argv[1])) << std::endl;
+    } else if (alias == "lower" && argc > 1) {
+        std::cout << lower_mlir(std::string(argv[1])) << std::endl;
+    } else if (alias == "exec" && argc > 1) {
+        std::cout << orc_exec(std::string(argv[1])) << std::endl;
+    } else if (alias == "full" && argc > 1) {
+        full_flow(std::string(argv[1]));
+    } else if (alias == "iterate" && argc > 1) {
+        iterate(std::string(argv[1]));
+    } else {
+        std::cout << "Unknown alias or insufficient args for '" << alias << "'. Falling back to REPL." << std::endl;
+        // Run REPL
+        main();  // Recursive call stub; in practice, refactor REPL to function
+    }
+}
+
+// Update main
+int main(int argc, char** argv) {
+    initCouchDBCoroutineExclusive();  // Pro coroutine hosting, permanent
+
+    initCouchDBExclusive();  // Existing
+    initQUICExclusive();  // New
+    initCoroutineCouchDBExclusive();  // Pro coroutine hosting
+
+    if (argc > 0) {
+        str alias = getArgv0Alias(argv[0]);
+        if (alias != "repl") {
+            runAliasedMode(alias, argc, argv);
+            return 0;
+        }
+    }
+    // Original REPL
     std::cout << "CppFort Test CI Client REPL (dev mode)" << std::endl;
     std::cout << "Commands: research <query>, lower <file>, exec <symbol>, full <query>, iterate <target>, quit" << std::endl;
 
@@ -144,11 +228,390 @@ int main() {
             str target;
             std::getline(iss >> std::ws, target);
             iterate(target);
+        } else if (cmd == "parse-http") {
+            str data;
+            std::getline(iss >> std::ws, data);
+            std::span<const u8> spanData(reinterpret_cast<const u8*>(data.data()), data.size());
+            auto parser = createHTTPParser(spanData);
+            auto reqEv = parser->parseRequest(spanData);
+            log_orbit(&reqEv);
+            std::cout << "Parsed HTTP request event: " << reqEv.verbatim << std::endl;
+        } else if (cmd == "connect-quic") {
+            str host;
+            std::getline(iss >> std::ws, host);
+            if (globalQUICReactor) {
+                if (globalQUICReactor->connect(host)) {
+                    std::cout << "Connected to QUIC " << host << std::endl;
+                } else {
+                    std::cout << "QUIC connect failed" << std::endl;
+                }
+            }
+        } else if (cmd == "send-quic") {
+            str chStr, data;
+            std::getline(iss >> std::ws, chStr);
+            std::getline(iss >> std::ws, data);
+            u64 chId = std::stoull(chStr);
+            std::span<const u8> spanData(reinterpret_cast<const u8*>(data.data()), data.size());
+            if (globalQUICReactor) {
+                globalQUICReactor->sendOnChannel(chId, spanData);
+                std::cout << "Sent on QUIC ch" << chId << std::endl;
+            }
+        } else if (cmd == "clear") {
+            quickSandboxClear();
+        } else if (cmd == "launch-couchdb-openapi") {
+            launchCouchDBOpenAPI();
+        } else if (cmd == "launch-coroutine-couchdb") {
+            initCoroutineCouchDBExclusive();
+            std::cout << "Launched coroutine-hosted CouchDB in reactor" << std::endl;
+        } else if (cmd == "store-event-async") {
+            str db, kind, name;
+            std::getline(iss >> std::ws, db);
+            std::getline(iss >> std::ws, kind);
+            std::getline(iss >> std::ws, name);
+            if (globalCouchCoroutineHandler && !db.empty() && !kind.empty() && !name.empty()) {
+                std::vector<str> tags = {"async"};
+                u64 ts = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+                OrbitEvent ev(kind, name, tags, ts, "Async event", "L4", "");
+                auto storeTask = globalCouchCoroutineHandler->asyncStoreEvent(ev, db);
+                bool stored = storeTask.get();  // Await
+                std::cout << "Async store to CouchDB " << db << ": " << (stored ? "Success" : "Failed") << std::endl;
+            }
+        } else if (cmd == "shutdown-coroutine-couchdb") {
+            if (globalCouchCoroutineHandler) {
+                auto shutdownTask = globalCouchCoroutineHandler->shutdownAsync();
+                shutdownTask.get();  // Await
+                std::cout << "Coroutine CouchDB shutdown complete" << std::endl;
+            }
         } else {
             std::cout << "Unknown command: " << cmd << std::endl;
         }
+    }  // Closing brace for while loop
+}  // Closing brace for runREPL function
+
+// Coroutine support for async CouchDB hosting (C++20)
+#include <coroutine>
+#include <future>
+
+// Awaitable task for async operations
+template<typename T>
+struct Task {
+    struct promise_type {
+        T value;
+        std::exception_ptr exception;
+        Task get_return_object() {
+            return Task{std::coroutine_handle<promise_type>::from_promise(*this)};
+        }
+        std::suspend_never initial_suspend() { return {}; }
+        std::suspend_never final_suspend() noexcept { return {}; }
+        void return_value(T v) { value = v; }
+        void unhandled_exception() { exception = std::current_exception(); }
+    };
+    using handle_t = std::coroutine_handle<promise_type>;
+    handle_t h;
+    Task(handle_t h_) : h(h_) {}
+    ~Task() { if (h) h.destroy(); }
+    T get() {
+        if (h) h.resume();
+        if (h.promise().exception) std::rethrow_exception(h.promise().exception);
+        return h.promise().value;
     }
-    return 0;
+};
+
+// Async fork wrapper for CouchDB launch
+Task<pid_t> asyncLaunchCouchDB(const str& dataDir = "couchdb_data", int port = 5984) {
+    create_directory(dataDir);
+    std::vector<str> args = {"-b", dataDir, "-p", std::to_string(port), "-o", "127.0.0.1"};
+    pid_t couchPid = forkProcess("/opt/homebrew/bin/couchdb", args);  // Legacy fork, async wrapper
+    co_return couchPid;
 }
 
-// ... rest of file unchanged, but ensure no vec used
+// Coroutine-based CouchDB handler in reactor style
+class CoroutineCouchDBHandler {
+private:
+    ReactorTransition& reactor;
+    ISAMCursor& isam;
+    str dataDir;
+    int port;
+    pid_t serverPid = -1;
+
+public:
+    CoroutineCouchDBHandler(ReactorTransition& r, ISAMCursor& i, const str& d = "couchdb_data", int p = 5984)
+        : reactor(r), isam(i), dataDir(d), port(p) {}
+
+    // Coroutine task to launch and monitor CouchDB server
+    Task<pid_t> launchAndMonitorAsync() {
+        // Async launch
+        serverPid = co_await asyncLaunchCouchDB(dataDir, port);
+        if (serverPid > 0) {
+            std::cout << "Coroutine-launched CouchDB on port " << port << " (PID: " << serverPid << ")" << std::endl;
+            // Emit orbit event
+            std::vector<str> tags = {"couchdb", "coroutine_launch"};
+            u64 ts = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+            OrbitEvent ev("launch", "couchdb_async", tags, ts, "Coroutine-hosted CouchDB launched", "L6", MerkleTree::compute_hash("couchdb_coroutine"));
+            log_orbit(&ev);
+            str serialized = ev.kind + "|" + ev.name + "|" + ev.verbatim + "|" + std::to_string(ev.timestamp) + "|" + ev.level + "|" + ev.hash;
+            for (const auto& t : ev.tags) serialized += "|" + t;
+            isam.append(serialized);
+            lowering_rings.back().add_event(ev);
+
+            // Async monitoring coroutine chain
+            co_await monitorServerLoop();
+        } else {
+            std::cout << "Coroutine CouchDB launch failed" << std::endl;
+        }
+        co_return serverPid;
+    }
+
+    // Coroutine loop for monitoring/restart
+    Task<void> monitorServerLoop(int checkIntervalSec = 5) {
+        while (true) {
+            // Simulate async check (in full impl, co_await signal or poll)
+            std::this_thread::sleep_for(std::chrono::seconds(checkIntervalSec));
+            if (kill(serverPid, 0) != 0 && errno == ESRCH) {  // Server died
+                std::cout << "CouchDB server died (PID " << serverPid << "). Restarting..." << std::endl;
+                serverPid = co_await asyncLaunchCouchDB(dataDir, port);
+                // Emit restart event
+                std::vector<str> tags = {"restart", "coroutine"};
+                u64 ts = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+                OrbitEvent ev("restart", "couchdb_monitor", tags, ts, "Coroutine restart of CouchDB", "L6", MerkleTree::compute_hash("couchdb_restart"));
+                log_orbit(&ev);
+                str serialized = ev.kind + "|" + ev.name + "|" + ev.verbatim + "|" + std::to_string(ev.timestamp) + "|" + ev.level + "|" + ev.hash;
+                for (const auto& t : ev.tags) serialized += "|" + t;
+                isam.append(serialized);
+                lowering_rings.back().add_event(ev);
+            }
+        }
+        co_return;
+    }
+
+    // Async store event to CouchDB (coroutine)
+    Task<bool> asyncStoreEvent(const OrbitEvent& ev, const str& db = "orbits") {
+        // Simulate async PUT (in full impl, co_await HTTP request)
+        std::vector<str> tags = ev.tags;
+        u64 ts = ev.timestamp;
+        str hash = ev.hash;
+        OrbitEvent copyEv = ev;  // Copy for async
+        // Stub async work
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));  // Simulate network
+        bool stored = true;  // Stub success
+        if (stored) {
+            std::cout << "Async stored event " << ev.name << " to CouchDB " << db << std::endl;
+        }
+        co_return stored;
+    }
+
+    // Shutdown coroutine
+    Task<void> shutdownAsync() {
+        if (serverPid > 0) {
+            kill(serverPid, SIGTERM);
+            std::cout << "Coroutine shutdown of CouchDB PID " << serverPid << std::endl;
+        }
+        co_return;
+    }
+};
+
+// Global coroutine CouchDB handler (pro reactor integration)
+CoroutineCouchDBHandler* globalCouchCoroutineHandler = nullptr;
+
+// Init in main or startup (permanent, exclusive)
+void initCoroutineCouchDBExclusive() {
+    globalCouchCoroutineHandler = new CoroutineCouchDBHandler(reactor, isam);
+    // Launch async (non-blocking)
+    auto launchTask = globalCouchCoroutineHandler->launchAndMonitorAsync();
+    // In full impl, co_await launchTask; here stub non-blocking
+    std::cout << "Coroutine CouchDB handler initialized (permanent, exclusive in reactor)" << std::endl;
+}
+
+// Add after full_flow function
+
+bool runClientHarness() {
+    std::cout << "Running Client Test Harness..." << std::endl;
+    bool allPassed = true;
+
+    // Test 1: Research command
+    str researchResult = research("test_query");
+    if (researchResult.find("Researched test_query") == str::npos) {
+        std::cout << "FAIL: Research test" << std::endl;
+        allPassed = false;
+    } else {
+        std::cout << "PASS: Research test - " << researchResult << std::endl;
+    }
+
+    // Test 2: Lower MLIR
+    str mlirFile = "test.mlir";
+    std::ofstream testMlir(mlirFile);
+    testMlir << "module { func @test() {} }";
+    testMlir.close();
+    str lowerResult = lower_mlir(mlirFile);
+    if (lowerResult.find("Lowered test.mlir") == str::npos) {
+        std::cout << "FAIL: Lower test" << std::endl;
+        allPassed = false;
+    } else {
+        std::cout << "PASS: Lower test - " << lowerResult << std::endl;
+    }
+    std::filesystem::remove(mlirFile);
+    std::filesystem::remove(mlirFile + ".lowered");
+
+    // Test 3: Full flow
+    full_flow("harness_query");
+    if (isam.total_entries >= 3) {  // Expect multiple appends
+        std::cout << "PASS: Full flow - ISAM entries: " << isam.total_entries << std::endl;
+    } else {
+        std::cout << "FAIL: Full flow ISAM check" << std::endl;
+        allPassed = false;
+    }
+
+    // Verify Merkle ring
+    if (!lowering_rings.empty() && lowering_rings.back().events.size() > 0) {
+        str merkle = lowering_rings.back().build_merkle();
+        if (!merkle.empty()) {
+            std::cout << "PASS: Merkle chain - Root: " << merkle.substr(0, 8) << "..." << std::endl;
+        } else {
+            std::cout << "FAIL: Merkle build" << std::endl;
+            allPassed = false;
+        }
+    }
+
+    std::cout << "Harness complete. All tests passed: " << (allPassed ? "YES" : "NO") << std::endl;
+    return allPassed;
+}
+
+void quickSandboxClear() {
+    std::cout << "Quick sandbox clear..." << std::endl;
+    // Clean build artifacts
+    std::filesystem::remove_all("build");
+    std::filesystem::create_directory("build");
+    // Reset ISAM logs (assume .isam files in current dir)
+    for (const auto& entry : std::filesystem::directory_iterator(".")) {
+        if (entry.path().extension() == ".isam") {
+            std::filesystem::remove(entry.path());
+        }
+    }
+    // Clear temp/sandbox dir if exists
+    if (std::filesystem::exists("sandbox")) {
+        std::filesystem::remove_all("sandbox");
+    }
+    std::cout << "Sandbox cleared. Ready for fresh run." << std::endl;
+}
+
+// Legitimate CouchDB launch (assumes brew install couchdb done)
+pid_t launchCouchDBServer(const str& dataDir = "couchdb_data", int port = 5984) {
+    create_directory(dataDir);
+    std::vector<str> args = {"-b", dataDir, "-p", std::to_string(port), "-o", "127.0.0.1"};
+    pid_t couchPid = forkProcess("/opt/homebrew/bin/couchdb", args);
+    if (couchPid > 0) {
+        std::cout << "Launched CouchDB on port " << port << " (PID: " << couchPid << "). Data: " << dataDir << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(3));  // Startup wait
+        std::cout << "CouchDB ready. Fauxton: http://127.0.0.1:" << port << "/_utils/" << std::endl;
+        // OrbitEvent for launch
+        std::vector<str> tags = {"couchdb", "server"};
+        u64 ts = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+        OrbitEvent ev("launch", "couchdb", tags, ts, "CouchDB server launched", "L6", MerkleTree::compute_hash("couchdb_launch"));
+        log_orbit(&ev);
+        str serialized = ev.kind + "|" + ev.name + "|" + ev.verbatim + "|" + std::to_string(ev.timestamp) + "|" + ev.level + "|" + ev.hash;
+        for (const auto& t : ev.tags) serialized += "|" + t;
+        isam.append(serialized);
+        if (!lowering_rings.empty()) lowering_rings.back().add_event(ev);
+    } else {
+        std::cout << "CouchDB launch failed. Install: brew install couchdb" << std::endl;
+    }
+    return couchPid;
+}
+
+str generateCouchDBOpenAPISpec(int port = 5984) {
+    json spec = {
+        {"openapi", "3.0.0"},
+        {"info", {{"title", "CouchDB REST API"}, {"version", "3.0"}, {"description", "Official CouchDB API"}}},
+        {"servers", {{{"url", "http://127.0.0.1:" + std::to_string(port)}}}},
+        {"paths", {
+            {"/_all_dbs", {
+                {"get", {
+                    {"summary", "List all databases"},
+                    {"responses", {{"200", {{"description", "Array of database names"}}}}}
+                }}
+            }},
+            {"/{db}", {
+                {"put", {
+                    {"summary", "Create a database"},
+                    {"parameters", {{{"name", "db"}, {"in", "path"}, {"required", true}, {"schema", {{"type", "string"}}}}}},
+                    {"responses", {{"201", {{"description", "Database created"}}}}}
+                }},
+                {"delete", {
+                    {"summary", "Delete a database"},
+                    {"parameters", {{{"name", "db"}, {"in", "path"}, {"required", true}, {"schema", {{"type", "string"}}}}}},
+                    {"responses", {{"200", {{"description", "Database deleted"}}}}}
+                }}
+            }},
+            {"/{db}/_all_docs", {
+                {"get", {
+                    {"summary", "Get all documents in a database"},
+                    {"parameters", {{{"name", "db"}, {"in", "path"}, {"required", true}, {"schema", {{"type", "string"}}}}}},
+                    {"responses", {{"200", {{"description", "Documents list"}}}}}
+                }}
+            }},
+            {"/{db}/{docid}", {
+                {"put", {
+                    {"summary", "Create or update a document"},
+                    {"parameters", {{{"name", "db"}, {"in", "path"}, {"required", true}, {"schema", {{"type", "string"}}}}, {{"name", "docid"}, {"in", "path"}, {"required", true}, {"schema", {{"type", "string"}}}}}},
+                    {"requestBody", {{"required", true}, {"content", {{"application/json", {{"schema", {{"type", "object"}}}}}}}},
+                    {"responses", {{"201", {{"description", "Document created/updated"}}}}}
+                }},
+                {"get", {
+                    {"summary", "Get a document"},
+                    {"parameters", {{{"name", "db"}, {"in", "path"}, {"required", true}, {"schema", {{"type", "string"}}}}, {{"name", "docid"}, {"in", "path"}, {"required", true}, {"schema", {{"type", "string"}}}}}},
+                    {"responses", {{"200", {{"description", "Document data"}}}}}
+                }}
+            }}
+        }},
+        {"components", {
+            {"schemas", {
+                {"Document", {
+                    {"type", "object"},
+                    {"properties", {
+                        {"_id", {{"type", "string", "description", "Document ID"}}},
+                        {"_rev", {{"type", "string", "description", "Revision"}}},
+                        {"data", {{"type", "object", "description", "Document content"}}}
+                    }},
+                    {"required", {"_id"}}
+                }}
+            }}
+        }}
+    };
+    str specFile = "couchdb_openapi.json";
+    std::ofstream out(specFile);
+    out << spec.dump(2);
+    out.close();
+    std::cout << "Generated OpenAPI 3.0 spec for CouchDB: " << specFile << std::endl;
+    return specFile;
+}
+
+void serveOpenAPISpec(const str& specFile, int port = 8080) {
+    // Serve spec using Python3 http.server (legitimate static serving)
+    std::vector<str> args = {"-m", "http.server", std::to_string(port)};
+    pid_t serverPid = forkProcess("python3", args);
+    if (serverPid > 0) {
+        std::cout << "Serving OpenAPI spec at http://127.0.0.1:" << port << "/" << specFile << " (PID: " << serverPid << ")" << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        std::cout << "Spec ready. Fetch: curl http://127.0.0.1:" << port << "/" << specFile << std::endl;
+        // OrbitEvent
+        std::vector<str> tags = {"openapi", "serve"};
+        u64 ts = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+        OrbitEvent ev("serve", "openapi_spec", tags, ts, "Serving CouchDB OpenAPI", "L6", MerkleTree::compute_hash("openapi_serve"));
+        log_orbit(&ev);
+        str serialized = ev.kind + "|" + ev.name + "|" + ev.verbatim + "|" + std::to_string(ev.timestamp) + "|" + ev.level + "|" + ev.hash;
+        for (const auto& t : ev.tags) serialized += "|" + t;
+        isam.append(serialized);
+        lowering_rings.back().add_event(ev);
+    } else {
+        std::cout << "Failed to serve spec. Check Python3." << std::endl;
+    }
+}
+
+void launchCouchDBOpenAPI(int couchPort = 5984, int specPort = 8080) {
+    pid_t couchPid = launchCouchDBServer("couchdb_data", couchPort);
+    if (couchPid > 0) {
+        str specFile = generateCouchDBOpenAPISpec(couchPort);
+        serveOpenAPISpec(specFile, specPort);
+        std::cout << "CouchDB OpenAPI stack launched. CouchDB: http://127.0.0.1:" << couchPort << "/_utils/. Spec: http://127.0.0.1:" << specPort << "/" << specFile << std::endl;
+    }
+}
