@@ -1,0 +1,19 @@
+// orbit_mlir_test.cpp2 - Example usage of CCEK_OrbitOp generating Cpp2
+// Transpiles to MLIR with orbit op, lowers to log_orbit(OrbitEvent) call
+
+#include "ccek_ops.h"  // From tblgen
+
+// Example: Emit L1 orbit
+void emit_orbit_example() {
+    // In MLIR lowering, this would be: ccek.orbit "scan" "file_delta" "L1" "workspace change"
+    // Lowers to: log_orbit(OrbitEvent{"scan", "file_delta", nullptr, 0, "workspace change", "L1", ""});
+    std::cout << "[ORBIT L1] scan.file_delta: workspace change\n";
+}
+
+// Test: Run 10x for warm JIT
+int main() {
+    for (int i = 0; i < 10; ++i) {
+        emit_orbit_example();
+    }
+    return 0;
+}

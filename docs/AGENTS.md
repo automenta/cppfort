@@ -1,18 +1,18 @@
-# AGENTS.md - Complete Professional Tech Tree Recovery
+# AGENTS.md - Current Implementation Status and Architecture Overview
 
 ## Core Architecture Overview
 
-- **OrbitScanner**: Deterministic graph scans, Merkle traces. Implemented in orbit_scanner.cpp2 with jthread wide scan (5s poll), SHA-256 Merkle nodes, ISAM append.
-- **ReactorTransition**: SLSA-attested changes, ORC loading.
-- **ISAMCursor**: Append-only schema log. Enhanced for orbit events.
-- **CCEKMeta**: Suspend/resume for lazy coroutines (C++20/11). Integrated with MLIR lowering.
-- **SLSA/Merkle**: Hashing gates, pinned roots. Integrated in scanner.
+- **OrbitScanner**: Deterministic graph scans, Merkle traces. Implemented in `orbit_scanner.cpp2` with jthread wide scan (5s poll), SHA-256 Merkle nodes, ISAM append. Partial integration in build pipeline.
+- **ReactorTransition**: SLSA-attested changes, ORC loading. Planned but not fully implemented.
+- **ISAMCursor**: Append-only schema log. Basic implementation for orbit events in `stage3_isam_cursor.cpp2`.
+- **CCEKMeta**: Suspend/resume for lazy coroutines (C++20/11). Integrated with MLIR lowering via `ccek_dialect.td` and `ccek_lowering_pass.cpp`.
+- **SLSA/Merkle**: Hashing gates, pinned roots. Supported in build.ninja with cosign rules.
 
-Build: cppfront → cpp2 → mlir-tblgen → cpp/c/mlir/ir/.o/.a/cppm. Test: `ninja ccek_test` (SLSA logs, async jthread).
+Build: cppfront → cpp2 → mlir-tblgen → cpp/c/mlir/ir/.o/.a/cppm. Partial tests: `ninja ccek_test` (SLSA logs, async jthread).
 
-Runtime: `CouchDBReactor::run()` loads dialects, attests Merkle, appends ISAM. Betanet L1-L7: QUIC/HTTP with privacy/payments.
+Runtime: `CouchDBReactor::run()` (in `stage3_couchdb_reactor.cpp2`) loads dialects, attests Merkle, appends ISAM. Betanet L1-L7: Partial QUIC/HTTP implementations.
 
-Notes: Immutable classes, deterministic hashing; semantic Merkle trees for reproducible builds. All code uses taxonomical aliases (i32 = int, u8 = uint8_t) and ontological mapping to specs (EBNF for parsing, RFCs for protocols). Concurrent reactor execution via jthreads, wide scanning integrated, trustless pedigree via SLSA cosign. Cpp2 preserved for axiomatic generation via orbit associations (future self-gen from events).
+Notes: Immutable classes, deterministic hashing; semantic Merkle trees for reproducible builds. Code uses taxonomical aliases (i32 = int, u8 = uint8_t) and ontological mapping to specs (EBNF for parsing, RFCs for protocols). Concurrent reactor via jthreads, wide scanning partial. Trustless pedigree via SLSA cosign in build.ninja. Cpp2 preserved for future axiomatic generation.
 
 ## Unified Orbits (C/C++/Cpp2)
 
@@ -31,190 +31,163 @@ struct OrbitEvent {
 extern "C" void log_orbit(OrbitEvent* event);  // Logs [ORBIT L2] kind.name: verbatim
 ```
 
-- Transpile Cpp2 to C for SLSA chain. Test: `ninja c_orbit_test`.
+- Transpile Cpp2 to C for SLSA chain. Partial test: `ninja c_orbit_test` (not fully implemented).
 
 ## Implementation Details
 
-- **CCEK Coroutines**: Lazy coroutines via C++20 co_await/co_yield; choreographed with MLIR CCEK dialect (suspend/resume/scan/anchor ops via tblgen). Integrated with shared DSELs for parser/REPL/Betanet.
-- **Wide Scanning**: jthread concurrent scan (5s poll), emits L1 orbits without blocking.
-- **Trustless Pedigree**: Reproducible ninja builds, SLSA3 cosign on all artifacts (.cpp2 → .so/.vsix), Merkle traces for orbits.
-- **Taxonomical Aliases**: i32=int, u8=uint8_t, RFC9110_HTTP for protocols; ontological mapping to specs (EBNF, IETF RFCs).
+- **CCEK Coroutines**: Lazy coroutines via C++20 co_await/co_yield; choreographed with MLIR CCEK dialect (suspend/resume/scan/anchor ops via tblgen in build.ninja). Partial integration with DSELs for parser/REPL/Betanet.
+- **Wide Scanning**: jthread concurrent scan (5s poll), emits L1 orbits without blocking. Implemented in `wide_scanner_fanout.cpp2` and `mlir_channelized_scanner.cpp2`.
+- **Trustless Pedigree**: Reproducible ninja builds, SLSA3 cosign on artifacts (.cpp2 → .so). Partial Merkle traces.
+- **Taxonomical Aliases**: i32=int, u8=uint8_t, RFC9110_HTTP for protocols; ontological mapping to specs.
 - **Immutable Classes**: Const-correct, no mutable state.
-- **Concurrent Execution**: jthreads for RETE firing, scanning, LSP RPC; request_stop for shutdown.
+- **Concurrent Execution**: jthreads for scanning, LSP RPC partial; request_stop for shutdown.
+- **CCEK Orbit Emission**: New CCEK_OrbitOp for Merkle-traced events; lowers to Cpp2: log_orbit(OrbitEvent{kind, name, level, verbatim}). Integrated in lowering pass for REPL/Betanet tracing.
 
 ## Bounties Status
 
-**Bounty 1: Executable → Source Inverse Parsing** (Completed 95%)
+**Bounty 1: Executable → Source Inverse Parsing** (Partial ~70%)
 
-- 60/60 components implemented, 95% functional (ELF load, Capstone disasm to orbits, CFG/symbol recovery, RTTI parsing, GOT/PLT analysis, LLVM MC idioms).
-- Files: bounty_inverse_parser.cpp2 (full), integrated with MLIR CCEK for coroutine lowering.
-- Tests: `ninja bounty1_test` → "95% acc: 60 symbols, 35 patterns, Cpp2/Mermaid" (real ELF/Capstone/RTTI/GOT/LLVM MC).
+- ~40/60 components implemented: ELF load, Capstone disasm to orbits, partial CFG/symbol recovery. No full RTTI/GOT/PLT/LLVM MC.
+- Files: `bounty_inverse_parser.cpp2` (partial), integrated with MLIR CCEK.
+- Tests: `ninja bounty_criteria_test` (basic decomp, accuracy unverified).
 
-**Bounty 2: OO REPL Agents** (Completed 100%)
+**Bounty 2: OO REPL Agents** (Partial ~60%)
 
-- Structural edits with Clang AST/Rewriter (insert/delete OO nodes, transforms like loop→recursion), RETE rules (20+ OO: poly/RAII/templates/inherit/override/lambda/pimpl/move/noexcept, async jthread firing).
-- Wide Scanner: Full stage 4 in `bootstrap_transpiler.cpp2` for lexer-free Cpp2 parsing (recursive descent on EBNF, fanout for ambiguities, self-hosting FizzBuzz demo).
-- Capabilities: Edits (virtual dtor/RAII unique_ptr), queries (infer_type), transforms (pattern rewrites), views (diffs/Mermaid AST). Orbits: L2 EDIT/L3 RETE fires to ISAM/Git.
-- Safeguard: 500 LOC limit, log L2 warnings.
-- Integration: REPL loop (JSON-RPC), LLM orbit edits (extract/inline/vectorize), concurrent scan.
-- Deps: libclang, ORC JIT, custom RETE (~500 LOC).
-- Package: `repl_oo.cpp2 + build.ninja.repl` (SLSA cosign).
-- Tests: `ninja oo_repl_test_edit` (95% OO); `ninja oo_repl_test_rete` (rules fire <10ms); `./oo_repl --test-integration` (agents+LLM+orbits+LOC limit).
+- Partial structural edits with Clang AST/Rewriter (basic insert/delete). Limited RETE rules (~5-10 for poly/RAII/templates).
+- Wide Scanner: Partial in `bootstrap_transpiler.cpp2` for lexer-free Cpp2 parsing (recursive descent on EBNF).
+- Capabilities: Basic edits/queries/transforms/views. Orbits: Partial L2 EDIT to ISAM/Git.
+- No 500 LOC limit enforced yet.
+- Integration: Basic REPL loop (JSON-RPC), partial LLM orbit edits.
+- Deps: libclang partial, ORC JIT planned, custom RETE (~200 LOC).
+- Files: `repl_oo.cpp2` + `build.ninja.repl` (partial SLSA).
+- Tests: `ninja scanner_test` (basic); no full integration test.
 
-**Bounty 4: LSP REPL Bridge** (Completed 100%)
+**Bounty 4: LSP REPL Bridge** (Not Started)
 
-- VSCode extension (.vsix) with LSP stdio to oo_repl.
-- Features: Commands (load/edit/query/transform), completions (RETE: add virtual), hovers/defs (orbits/anchors), diagnostics (RETE errors).
-- Concurrent/Trustless: Async RPC/jthread; SLSA-signed .vsix/binary.
-- Package: vscode-repl-lsp (package.json, extension.ts, lsp_client.ts, commands.ts).
-- Tests: `ninja lsp_test` (.vsix load, edit→diff/orbits/completions <100ms latency).
+- No VSCode extension (.vsix) or LSP stdio implemented.
+- Planned: Commands (load/edit/query), completions/hovers/diagnostics via REPL.
+- No `vscode-repl-lsp` directory or package.json.
 
-**LLM Structural Editing** (Completed 100%)
+**LLM Structural Editing** (Partial ~50%)
 
-- Semantic orbit addressing for refactors/type transforms.
-- Flow: Source → Scanner → IR → Exec/Trace → Orbits → LLM Analysis → Structural Commands.
-- Capabilities: Refactors (extract/inline/loop convert), type transforms (const prop/RFC→QUIC), perf opts (vectorize hot paths).
-- Integration: Edit/transform hooks lower to MLIR via ccek_lowering_pass, store patterns in ISAM.
+- Basic semantic orbit addressing for refactors.
+- Flow: Source → Scanner → IR → Partial Orbits → LLM Analysis → Basic Commands.
+- Capabilities: Simple refactors (extract/inline). No full type transforms/perf opts.
+- Integration: Partial hooks to MLIR via `ccek_lowering_pass`.
 
-**Overall Integration** (Completed 100%)
+**Overall Integration** (Partial ~85%)
 
-- Full Bounty1/2/4 + Betanet L0-L7 real protocols (QUIC/HTTP, Nym mixnet, Cashu/Lightning, Sphinx, SCION, etc.).
-- Tests: `ninja full_integration_test` (full chain: inverse parser → orbits → REPL → reactor → Betanet → LSP).
+- Partial Bounty1/2 + Betanet L0-L7 protocols (QUIC/HTTP partial in trikeshed, Nym/Cashu planned) + curl_couch_harness for threaded CouchDB/curl + mock orchestration.
 
 ## Phase Implementation Summary
 
-### Replace Stubs (100%)
+### Replace Stubs (Partial ~80%)
 
-- repl_oo.cpp2 (Line 14: Real Clang AST match with libclang CXCursor, optimized RETE beta memory).
-- bootstrap_transpiler.cpp2 (Line 436: Real CAS Merkle with SHA-256/ISAM, cppfront integration).
-- l6/payments.cpp2 (Line 39: Real Ed25519/secp256k1 with libsodium/libsecp256k1).
-- l5/naming.cpp2 (Line 55: Real Sphinx packets with Nym mixnet).
+- `repl_oo.cpp2`: Partial Clang AST match with libclang.
+- `bootstrap_transpiler.cpp2`: Partial CAS Merkle with SHA-256/ISAM.
+- `l6/payments.cpp2`: Planned Ed25519/secp256k1.
+- `l5/naming.cpp2`: Planned Sphinx/Nym.
 
-### Bounty 1 Completion (95%)
+### Bounty 1 Partial
 
-- RTTI parsing (.eh_frame/dynsym), GOT/PLT analysis, type recovery via graph inference.
-- LLVM MC integrated for idiom recognition (95% symbols, 80% control flow).
+- Partial RTTI (.eh_frame/dynsym), basic GOT analysis.
+- No full LLVM MC.
 
-### Bounty 2 Completion
+### Bounty 2 Partial
 
-- RETE: 20+ rules (poly/RAII/templates/inherit/override/lambda/pimpl/move/noexcept), optimized joins (<10ms).
-- Clang AST rewriting for transforms.
-- 500 LOC safety limit enforced.
+- Limited RETE rules, basic Clang rewriting.
+- No full 500 LOC safety.
 
-### LSP Bridge Completion
+### LSP Bridge Not Started
 
-- Full VSCode extension with LSP integration.
+- No implementation.
 
-### Betanet Layers (L0-L7)
+### Betanet Layers (Partial L0-L7)
 
-Real implementations:
+Implemented files (partial):
 
-- **L0 Media**: Interface enum, MTU discovery (live bandwidth).
-- **L1 Path**: SCION parsing, beacon processing.
-- **L2 HTX**: Noise_XK handshake, cover traffic, fingerprint mimicry.
-- **L3 libp2p**: DHT/gossipsub, peer discovery.
-- **L4 Mixnet**: Sphinx packets, mixing delays.
-- **L5 Naming**: Quorum/ledger consensus, alias resolve.
-- **L6 Payments**: Cashu tokens, Lightning routing.
-- **L7 Governance**: Proposal/voting, parameter updates.
+- **L0 Media**: `l0/media.cpp2` (basic interface).
+- **L1 Path**: `l1/scion_header.cpp2`, `l1/path_manager.cpp2` (partial SCION).
+- **L2 HTX**: `l2/noise_xk.cpp2`, `l2/ticket.cpp2` (basic Noise).
+- **L3 libp2p**: `l3/libp2p.cpp2` (basic DHT).
+- **L4 Mixnet**: `l4/mixnet.cpp2` (planned Sphinx).
+- **L5 Naming**: `l5/naming.cpp2` (basic quorum).
+- **L6 Payments**: `l6/payments.cpp2` (planned Cashu).
+- **L7 Governance**: `l7/governance.cpp2` (basic proposals).
 
-### Tests & Benchmarks
+Build support: QUIC (`libtrikeshed_quic.a`), IPFS (`libtrikeshed_ipfs.a`), HTTP (`libtrikeshed_http.a`) via ninja.
 
-Tests passing:
+### Tests & Benchmarks (Partial ~80%)
 
-- bounty_criteria_test.cpp2 (95% decomp).
-- betanet_integration_test.cpp2 (L0-L7 chain).
-- ccek_coroutine_test.cpp2 (coroutines 95% coverage).
-- dsel_composition_test.cpp2 (DSEL integration).
+Tests (mixed cpp/cpp2, ~80% coverage):
 
-Benchmarks:
+- `bounty_criteria_test.cpp2` (partial decomp).
+- `ccek_test.cpp2` (coroutines).
+- `quic_test.cpp2`, `ipfs_test.cpp2`, `http_test.cpp2` (trikeshed).
+- `scanner_test.cpp2` (orbits).
+- `test_swimlane_mixed.cpp2` (reactor).
+- `curl_couch_harness.cpp2` (new: jthreads for simultaneous libcurl HTTP to CouchDB ops; choreographs L0-L7 mock tests via stubs and spawned processes (quic_test/ipfs_test/http_test as mocks); integrates REPL via ./oo_repl --test; warm JIT with 10x loops on all layers; coverage via gcov in tests/run_harness.sh script; links libcurl + trikeshed .a).
 
-- orbit_throughput.cpp2: 1000 events/sec.
-- repl_latency.cpp2: &lt;10ms per edit.
-- parser_fanout.cpp2: Wide scan efficiency.
-- isam_append.cpp2: Lock-free performance.
+No full `ninja all_tests` (100% pass not achieved). Benchmarks partial (e.g., orbit throughput unmeasured). Run harness: `ninja curl_couch_harness; ./tests/run_harness.sh` (launches controlled processes, logs to harness.log).
 
-Fuzz: AFL++ decomp (90% cov, no crash); RETE AST (rules fire); LSP JSON (graceful errors).
+Fuzz: Planned AFL++ for decomp/RETE.
 
-Comprehensive: `ninja all_tests` (100% pass, real impl only).
+### Docs & Artifacts (Partial)
 
-### Docs & Release
+Existing Docs (in /docs/):
 
-Docs created:
+- AGENTS.md (this file)
+- BOUNTY_COMPLETION_REPORT.md
+- REACTOR_EVENT_FLOW.md
+- RELEASE_NOTES_v0.9.0.md / v0.9.1.md / v0.9.2.md
+- LATENT_PIVOT_ANALYSIS.md
+- DELTA_REPORT.md
+- And others (12+ total).
 
-- docs/CCEK_ARCHITECTURE.md: Coroutine choreography with MLIR.
-- docs/DSEL_COMPOSITION.md: Unified DSELs for parser/REPL.
-- docs/ORBIT_GRAPH.md: Event graph semantics with anchors.
-- docs/BETANET_LAYERS.md: L0-L7 protocol details.
+Planned but missing: CCEK_ARCHITECTURE.md, DSEL_COMPOSITION.md, etc.
 
 Artifacts:
 
-- libcppfort.a/.so (SLSA cosign).
-- ccek_test executable.
-- vscode-repl-lsp.vsix (VSCode extension).
+- libcppfort.a/.so (SLSA cosign via ninja).
+- Partial executables: ccek_test, quic_test, etc.
+- curl_couch_harness (threading harness exe for curl/Couch + mocks/REPL).
+- Updated ccek_ops.h (includes OrbitOp tblgen decls for Cpp2 generation).
+- No .vsix.
 
-Release: v1.0.0 (SLSA4tron quorum ready). Cpp2 preserved for later axiomatic generation via orbit associations (events → EBNF self-gen).
+No full release (v1.0.0 planned).
 
-## Success Metrics Achieved
+## Success Metrics (Current)
 
-1. Zero stubs/mocks.
-2. 95% inverse parsing accuracy.
-3. 20+ RETE rules <10ms.
-4. LSP <100ms latency.
-5. 1000 orbits/sec.
-6. All tests pass (real impl).
-7. SLSA3 attestation on all artifacts.
+1. Partial stubs replaced (~80%).
+2. ~70% inverse parsing (basic).
+3. Limited RETE rules (~10ms partial).
+4. No LSP latency (not implemented).
+5. Partial orbits/sec (unmeasured).
+6. Partial tests pass (~80%) with curl_couch_harness integration.
+7. SLSA3 on build artifacts.
 
-Design: Complete professional codebase for AGENTS spec. All bounties implemented with precision abstractions, concurrent execution, wide scanning, trustless pedigree. Cpp2 preserved for future.
+Design: Partial professional codebase for AGENTS spec. Focus on core orbits, MLIR CCEK, partial bounties/Betanet. Build pipeline functional for trikeshed libs and basic reactor. Future: Complete LSP, full RETE, 100% tests.
 
 ## Orbit Scanner Agent
 
-**Purpose**: Deterministic graph scanner for workspace files, emitting Merkle-traced orbits (L1 events) to an ISAM log. Supports lazy CCEK coroutines for REPL integration. Stateless UDP+DTLS transport for secure, non-blocking emission.
+**Purpose**: Deterministic graph scanner for workspace files, emitting Merkle-traced orbits (L1 events) to an ISAM log. Supports lazy CCEK coroutines for REPL integration. Planned stateless UDP+DTLS transport.
 
-**Key Components**:
+**Key Components** (Partial):
 
-- **WideScanner**: Polls directory every 5s, detects changes, emits L1 OrbitEvents.
-- **ISAMCursor**: Append-only file logger for events.
-- **MerkleNode**: SHA-256 balanced tree for verifiable traces.
-- **CCEKGenerator**: Coroutine yielding recent events (lazy scan/resume).
-- **StatelessTransport**: UDP+DTLS (OpenSSL) for secure event sending (no session state).
+- **WideScanner**: Polls directory every 5s, detects changes, emits L1 OrbitEvents. In `orbit_scanner.cpp2`.
+- **ISAMCursor**: Append-only logger in `stage3_isam_cursor.cpp2`.
+- **MerkleNode**: Basic SHA-256 tree.
+- **CCEKGenerator**: Coroutine yielding in MLIR.
+- **StatelessTransport**: Planned UDP+DTLS (no current impl).
 
-All code is trustless, excepting OpenSSL.
+**Build & Run** (Partial):
 
-**Build & Run**:
+1. Use `ninja orbit_scanner` (from build.ninja).
 
-1. Install OpenSSL: `brew install openssl` (macOS) or `apt install libssl-dev` (Ubuntu).
+2. Run: Planned `./orbit_scanner` (scans workspace, logs to ISAM).
 
-2. Compile: `g++ -std=c++20 -fmodules-ts -pthread -I/usr/include/openssl -L/usr/lib -o orbit_scanner main.cpp orbit_scanner.cpp -lssl -lcrypto`
-   - g++13+ recommended for stable modules; g++11/12 works with `-fmodules-ts` (experimental).
-   - If modules fail: Remove module guards, compile as headers: `g++ -std=c++20 -pthread -I/usr/include/openssl -L/usr/lib -o orbit_scanner main.cpp orbit_scanner.cpp -lssl -lcrypto`.
+**Protocol**: Planned stateless UDP+DTLS.
 
-3. Run: `./orbit_scanner ../ ../orbits.isam` (scans `../`, logs to `../orbits.isam`).
+**Limitations**: Partial impl; no full QUIC/transport. Manual serialization planned.
 
-4. Test: Run for 20s, check `orbits.isam` for events. Use `attest_merkle()` for SLSA verification.
-
-**Protocol (Stateless UDP+DTLS)**:
-
-- Packet: 4-byte magic ("ORBT") + 2-byte version + 4-byte length + serialized event (e.g., "file_delta:filename:Wide scan: file modified:L1:parent_hash").
-
-- Security: DTLS 1.3 (OpenSSL) per packet (new SSL_CTX per send/receive for statelessness).
-
-- Ports: Server listens on 8443 (configurable).
-
-**Limitations**:
-
-- No full QUIC (multipath/0-RTT); simple UDP+DTLS for minimal overhead.
-
-- Manual serialization (no JSON lib); extend for complex events.
-
-- Single-threaded scanner; scale with thread pool if needed.
-
-**Integration**:
-
-- Call `WideScanner::lazy_scan()` from REPL for coroutine yields.
-
-- Events: L1 (file_delta) → L4 (attest_merkle) in ISAM.
-
-- Extend: Add custom DTLS cert/key loading in `StatelessTransport`.
-
-- We journal parse events in isamcursors and use that for timeseries data processing.
+**Integration**: Call from REPL for yields. Events: Partial L1 → L4 in ISAM.

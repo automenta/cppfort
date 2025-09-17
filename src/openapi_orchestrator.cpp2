@@ -1,0 +1,74 @@
+import std;
+import <thread>;
+import <future>;
+import <chrono>;
+import <iostream>;
+import <vector>;
+import trikeshed/http;  // Assume HttpServer from trikeshed
+import trikeshed/quic;  // For QUIC client
+import orbit_only_openapi_server;  // Existing OpenAPI server
+
+using namespace std::chrono_literals;
+
+void run_openapi_server() {
+    // Start OpenAPI server on port 8080 (HTTP) with QUIC on 4433
+    OpenAPIServer server;
+    server.listen(8080, true);  // Enable QUIC
+    std::cout << "OpenAPI server started on 8080 (HTTP/QUIC on 4433)\n";
+    while (true) {
+        std::this_thread::sleep_for(1s);
+        // Server loop; in real, use event loop
+    }
+}
+
+void run_http_client_tests() {
+    std::this_thread::sleep_for(5s);  // Wait for server start
+    std::cout << "Running REST/QUIC client tests...\n";
+
+    // REST (HTTP) tests using HttpClient
+    HttpClient rest_client("http://localhost:8080");
+    auto health = rest_client.get("/health");
+    if (health.status == 200) std::cout << "REST Health: OK\n";
+    else std::cout << "REST Health failed: " << health.status << "\n";
+
+    auto orbits = rest_client.get("/api/orbits");
+    std::cout << "REST Orbits response: " << orbits.body << "\n";
+
+    // QUIC tests using QuicClient
+    QuicClient quic_client("https://localhost:4433");  // QUIC over TLS
+    auto quic_health = quic_client.get("/health");
+    if (quic_health.status == 200) std::cout << "QUIC Health: OK\n";
+    else std::cout << "QUIC Health failed: " << quic_health.status << "\n";
+
+    // Checklist: Create orbit (POST)
+    Json payload = {{"kind", "L1"}, {"name", "test"}, {"params", Json::array()}};
+    auto create = rest_client.post("/api/orbit", payload);
+    std::cout << "REST Create Orbit: " << create.status << "\n";
+
+    auto quic_create = quic_client.post("/api/orbit", payload);
+    std::cout << "QUIC Create Orbit: " << quic_create.status << "\n";
+
+    // Auth test (assume /auth endpoint)
+    auto auth = rest_client.post("/auth", {{"user", "test"}, {"pass", "pass"}});
+    std::cout << "Auth test: " << auth.status << "\n";
+
+    std::cout << "Client tests completed.\n";
+}
+
+int main() {
+    std::cout << "Starting OpenAPI Orchestrator...\n";
+
+    // Thread for server
+    std::jthread server_thread(run_openapi_server);
+
+    // Thread for client tests
+    std::jthread client_thread(run_http_client_tests);
+
+    // Wait for clients to finish (10s timeout for demo)
+    client_thread.request_stop();
+    std::this_thread::sleep_for(10s);
+
+    server_thread.request_stop();
+    std::cout << "Orchestrator shutdown.\n";
+    return 0;
+}

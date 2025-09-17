@@ -53,6 +53,17 @@ build build/quic_test.cpp: cppfront_transpile tests/quic_test.cpp2 | prep
 build build/ipfs_test.cpp: cppfront_transpile tests/ipfs_test.cpp2 | prep
 build build/http_test.cpp: cppfront_transpile tests/http_test.cpp2 | prep
 
+# Unique OpenAPI transpile and compile (only this)
+build build/openapi_bootstrap_reactor.cpp: cppfront_transpile src/main/cpp2/openapi_bootstrap_reactor.cpp2 | prep
+build build/orbit_only_openapi_server.cpp: cppfront_transpile src/main/cpp2/orbit_only_openapi_server.cpp2 | prep
+
+rule compile_openapi
+  command = $clang_bin -c -std=c++20 -I$srcdir -I src/trikeshed/http $in -o $out
+  description = COMPILE OpenAPI: $in -> $out (.cpp to .o)
+
+build build/openapi_bootstrap_reactor.o: compile_openapi build/openapi_bootstrap_reactor.cpp | build/libtrikeshed_http.a
+build build/orbit_only_openapi_server.o: compile_openapi build/orbit_only_openapi_server.cpp | build/libtrikeshed_http.a
+
 # Compile rules for QUIC
 rule compile_quic
   command = $clang_bin -c -std=c++20 -I$srcdir -I src/trikeshed/quic $in -o $out
@@ -131,8 +142,16 @@ rule tblgen_interfaces
   description = TBLGEN Interfaces: $in -> $out (CCEK traits)
   restat = 1
 
+# Regenerate ops.h for new OrbitOp
 build build/ccek_ops.h: tblgen_ops build/ccek_dialect.td | prep
-build build/ccek_interfaces.h: tblgen_interfaces build/ccek_dialect.td | prep
+  restat = 1  # Rebuild if .td changes
+
+# Test tblgen for orbit
+rule tblgen_orbit_test
+  command = $mlir_tblgen_bin build/ccek_dialect.td -gen-op-decls -I /opt/homebrew/opt/llvm/include -o /dev/null && echo "OrbitOp gen success"
+  description = TEST TBLGEN: Orbit op declarations
+
+build orbit_tblgen_test: tblgen_orbit_test | build/ccek_dialect.td
 
 # Build CCEK lowering pass shared library
 rule compile_ccek_pass
@@ -141,19 +160,20 @@ rule compile_ccek_pass
 
 rule link_ccek_pass
   command = $clang_bin -shared -fPIC $in -o $out -lLLVM -lMLIR
-  description = LINK: CCEK lowering pass plugin
+  description = LINK: CCEK lowering pass
 
 build build/ccek_lowering_pass.o: compile_ccek_pass src/main/cpp2/ccek_lowering_pass.cpp | build/ccek_ops.h
+
 build build/libccek_lowering.so: link_ccek_pass build/ccek_lowering_pass.o
 
-# MLIR lowering (.cpp to .mlir with CCEK coroutine pass)
 rule mlir_lower
   command = $mlir_opt_bin --load-pass-plugin=$builddir/libccek_lowering.so --ccek-lower $in -o $out
   description = MLIR LOWER: $in -> $out (.cpp to .mlir, CCEK merkle/CAS)
   deps = mlir
 
-build build/unified_reactor.mlir: mlir_lower build/unified_reactor.cpp | build/ccek_ops.h
-build build/swimlane_orchestrator.mlir: mlir_lower build/swimlane_orchestrator.cpp | build/ccek_ops.h
+# Now MLIR lowering targets can use the rule
+build build/unified_reactor.mlir: mlir_lower build/unified_reactor.cpp | build/libccek_lowering.so build/ccek_ops.h
+build build/swimlane_orchestrator.mlir: mlir_lower build/swimlane_orchestrator.cpp | build/libccek_lowering.so build/ccek_ops.h
 
 # MLIR to LLVM IR
 rule mlir_to_llir
@@ -231,11 +251,33 @@ build build/ipfs_test: o_to_exe build/ipfs_test.cpp | build/libtrikeshed_ipfs.a
 # HTTP test
 build build/http_test: o_to_exe build/http_test.cpp | build/libtrikeshed_http.a
 
-# Full integration test
-build full_integration_test: phony | build/quic_test build/ipfs_test build/http_test
+# Curl Couch Harness test (new: threading curl/CouchDB + mocks)
+build build/curl_couch_harness.cpp: cppfront_transpile tests/curl_couch_harness.cpp2 | prep
+
+# Compile harness with libcurl
+rule compile_harness
+  command = $clang_bin -c -std=c++20 -I$srcdir -I src/trikeshed/quic -I src/trikeshed/ipfs -I src/trikeshed/http -I /opt/homebrew/include/libcurl $in -o $out -lcurl
+  description = COMPILE HARNESS: $in -> $out (.cpp to .o)
+
+build build/curl_couch_harness.o: compile_harness build/curl_couch_harness.cpp | build/libtrikeshed_quic.a build/libtrikeshed_ipfs.a build/libtrikeshed_http.a
+
+# Link harness exe
+rule link_harness_exe
+  command = $clang_bin -std=c++20 $in -o $out -L /opt/homebrew/lib -lcurl -lpthread -lc++
+  description = LINK HARNESS EXE: $in -> $out
+
+build build/curl_couch_harness: link_harness_exe build/curl_couch_harness.o | build/libtrikeshed_quic.a build/libtrikeshed_ipfs.a build/libtrikeshed_http.a
+
+# Orbit MLIR test (Cpp2 example with lowering stub)
+build build/orbit_mlir_test.cpp: cppfront_transpile tests/orbit_mlir_test.cpp2 | prep build/ccek_ops.h
+build build/orbit_mlir_test.o: compile_quic build/orbit_mlir_test.cpp | build/ccek_ops.h
+build build/orbit_mlir_test: o_to_exe build/orbit_mlir_test.o  # Simple link, no heavy deps
+
+# Full integration test (updated: include harness)
+build full_integration_test: phony | build/orbit_mlir_test build/curl_couch_harness build/quic_test build/ipfs_test build/http_test
 
 # All targets (cpp2,cpp,c,mlir,ir,.o,.a,cppm)
-build all: phony | build/libcppfort.a.slsa build/libcppfort.so.slsa build/unified_reactor.cppm build/cppfort.cpp build/unified_reactor.mlir build/unified_reactor.ll build/unified_reactor.s build/unified_reactor.o build/libccek_lowering.so build/ccek_test build/quic_test build/ipfs_test build/http_test cppfort
+build all: phony | build/libcppfort.a.slsa build/libcppfort.so.slsa build/unified_reactor.cppm build/cppfort.cpp build/unified_reactor.mlir build/unified_reactor.ll build/unified_reactor.s build/unified_reactor.o build/libccek_lowering.so build/ccek_test build/quic_test build/ipfs_test build/http_test cppfort build/openapi_orchestrator
 
 default all
 

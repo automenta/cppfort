@@ -1,0 +1,225 @@
+// curl_couch_harness.cpp2 - Threading harness for simultaneous curl/CouchDB testing with mock protocols
+// Choreographs jthreads: curl HTTP to CouchDB, mock Betanet L0-L7, REPL integration
+// Separate processes for mocks/REPL; warm JIT with 10x loops; coverage via gcov
+// Links: libcurl, libtrikeshed_* .a, -lc++ -lpthread -lcurl
+// Run: ninja curl_couch_harness; ./build/curl_couch_harness
+
+#include <thread>  // C++20: std::jthread, this_thread::sleep_for
+#include <queue>
+#include <mutex>
+#include <condition_variable>
+#include <atomic>
+#include <iostream>
+#include <string>
+#include <vector>
+#include <curl/curl.h>
+#include <chrono>
+#include <unistd.h>  // pid_t, system, getpid
+#include <sys/wait.h>  // waitpid optional
+
+// Forward decls for trikeshed mocks (stubs; real impl in libs)
+namespace trikeshed {
+    namespace l1 { class PathManager; std::string test_scion_path(); }
+    namespace l2 { class NoiseXK; std::string test_handshake(); }
+    namespace l3 { class Libp2p; std::string test_dht_gossip(); }
+    namespace l4 { class Mixnet; std::string test_sphinx_packet(); }
+    namespace l5 { class Naming; std::string test_quorum_resolve(); }
+    namespace l6 { class Payments; std::string test_cashu_token(); }
+    namespace l7 { class Governance; std::string test_proposal_vote(); }
+}
+
+// Choreography queue: tasks as std::function<void()>
+class ChoreoQueue {
+    std::queue<std::function<void()>> tasks_;
+    mutable std::mutex mtx_;
+    std::condition_variable cv_;
+    std::atomic<bool> stop_{false};
+public:
+    void enqueue(std::function<void()> task) {
+        std::lock_guard lk(mtx_);
+        tasks_.push(std::move(task));
+        cv_.notify_one();
+    }
+    void worker() {
+        while (!stop_) {
+            std::unique_lock lk(mtx_);
+            cv_.wait(lk, [&]{ return !tasks_.empty() || stop_; });
+            if (stop_ && tasks_.empty()) break;
+            auto task = std::move(tasks_.front());
+            tasks_.pop();
+            lk.unlock();
+            task();
+        }
+    }
+    void stop() { stop_ = true; cv_.notify_all(); }
+};
+
+// CouchDB response callback for curl
+size_t WriteCallback(void* contents, size_t size, size_t nmemb, std::string* userp) {
+    userp->append((char*)contents, size * nmemb);
+    return size * nmemb;
+}
+
+// Simple fork_and_run wrapper (uses system for simplicity; returns pid approx)
+pid_t fork_and_run(const std::string& cmd) {
+    if (system(cmd.c_str()) == 0) {
+        return getpid();  // Approx; real fork would return child pid
+    }
+    return -1;
+}
+
+// Harness class
+class CurlCouchHarness {
+    ChoreoQueue queue_;
+    std::jthread worker1_, worker2_;  // Threads for curl/Couch and mocks
+    CURL* curl_ = nullptr;
+    std::string couch_url_ = "http://localhost:5984/testdb";  // Assume local CouchDB
+    const int warm_loops_ = 10;  // For JIT warm-up
+    std::vector<pid_t> PIDS;  // For spawned processes
+public:
+    CurlCouchHarness() : worker1_(&CurlCouchHarness::curl_thread, this),
+                         worker2_(&CurlCouchHarness::mock_thread, this) {
+        curl_global_init(CURL_GLOBAL_DEFAULT);
+        curl_ = curl_easy_init();
+        if (!curl_) std::cerr << "CURL init failed\n";
+        curl_easy_setopt(curl_, CURLOPT_WRITEFUNCTION, WriteCallback);
+    }
+    ~CurlCouchHarness() {
+        queue_.stop();
+        // Cleanup processes (simple pkill; improve with waitpid on PIDS)
+        for (auto pid : PIDS) {
+            kill(pid, SIGTERM);
+        }
+        if (curl_) curl_easy_cleanup(curl_);
+        curl_global_cleanup();
+    }
+
+    // Curl thread: Simultaneous HTTP to CouchDB (POST docs, GET views)
+    void curl_thread() {
+        for (int i = 0; i < warm_loops_; ++i) {
+            std::string response;
+            curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &response);
+            std::string post_data = R"({"orbit": "test", "level": "L1"})";  // JSON doc (fixed escaping)
+            curl_easy_setopt(curl_, CURLOPT_POSTFIELDS, post_data.c_str());
+            curl_easy_setopt(curl_, CURLOPT_URL, (couch_url_ + "/_bulk_docs").c_str());
+            auto res = curl_easy_perform(curl_);
+            if (res != CURLE_OK) std::cerr << "Curl error: " << curl_easy_strerror(res) << '\n';
+            std::cout << "Couch POST response: " << response.substr(0, 100) << "...\n";
+
+            // GET view
+            response.clear();
+            curl_easy_setopt(curl_, CURLOPT_HTTPGET, 1L);
+            curl_easy_setopt(curl_, CURLOPT_URL, (couch_url_ + "/_design/orbits/_view/by_level").c_str());
+            res = curl_easy_perform(curl_);
+            if (res == CURLE_OK) std::cout << "Couch GET view: " << response.substr(0, 100) << "...\n";
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));  // Choreo delay
+        }
+    }
+
+    // Mock thread: Test all Betanet mocks (L0-L7) using trikeshed libs
+    void mock_thread() {
+        // Spawn separate processes for heavy mocks using existing test exes
+        system("./build/quic_test --mock &");  // L1-L2 QUIC test as mock
+        PIDS.push_back(fork_and_run("./build/ipfs_test --pubsub-mock &"));  // L3 IPFS
+        system("./build/http_test --server-mock &");  // L4-L5 HTTP
+
+        for (int i = 0; i < warm_loops_; ++i) {
+            // L0 Media mock (basic interface test)
+            auto l0_result = mock_l0_media_test();  // Returns string data
+            post_to_couch(l0_result, "L0");  // Choreo: Store in CouchDB via curl
+
+            // L1 Path (SCION) - Call trikeshed l1/path_manager test
+            auto l1_result = trikeshed::l1::test_scion_path();  // Stub call
+            post_to_couch(l1_result, "L1");
+
+            // L2 HTX (Noise) - Noise handshake test
+            auto l2_result = trikeshed::l2::test_handshake();  // Stub
+            post_to_couch(l2_result, "L2");
+
+            // L3 libp2p (DHT) - DHT query test
+            auto l3_result = trikeshed::l3::test_dht_gossip();  // Stub
+            post_to_couch(l3_result, "L3");
+
+            // L4 Mixnet (Sphinx) - Packet mix test
+            auto l4_result = trikeshed::l4::test_sphinx_packet();  // Stub
+            post_to_couch(l4_result, "L4");
+
+            // L5 Naming (Quorum) - Alias resolve test
+            auto l5_result = trikeshed::l5::test_quorum_resolve();  // Stub
+            post_to_couch(l5_result, "L5");
+
+            // L6 Payments (Cashu) - Token mint test
+            auto l6_result = trikeshed::l6::test_cashu_token();  // Stub
+            post_to_couch(l6_result, "L6");
+
+            // L7 Governance (Proposals) - Vote test
+            auto l7_result = trikeshed::l7::test_proposal_vote();  // Stub
+            post_to_couch(l7_result, "L7");
+
+            // Integrate REPL: Spawn separate process for oo_repl test, pass mock data
+            std::string repl_cmd = "./build/oo_repl --test-orbit " + std::to_string(i) + " --data " + l1_result;
+            system((repl_cmd + " &").c_str());
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));  // Sync with curl
+        }
+
+        // Cleanup processes
+        system("pkill -f quic_test --mock");
+        system("pkill -f ipfs_test --pubsub-mock");
+        system("pkill -f http_test --server-mock");
+        system("pkill -f oo_repl");
+    }
+
+    // Helper: POST mock result to CouchDB via curl (choreography)
+    void post_to_couch(const std::string& data, const std::string& level) {
+        std::string response;
+        curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &response);
+        std::string post_data = "{\"level\": \"" + level + "\", \"data\": \"" + data + "\"}";  // Fixed JSON (escape if needed)
+        curl_easy_setopt(curl_, CURLOPT_POSTFIELDS, post_data.c_str());
+        curl_easy_setopt(curl_, CURLOPT_URL, (couch_url_ + "/orbits").c_str());
+        auto res = curl_easy_perform(curl_);
+        if (res != CURLE_OK) std::cerr << "Post to Couch error: " << curl_easy_strerror(res) << '\n';
+    }
+
+    // Stub mock tests (return strings; replace with real lib calls for coverage)
+    std::string mock_l0_media_test() {
+        std::cout << "[L0 TEST] Media MTU discovery: 1500 bytes mock\n";
+        return "MTU:1500";
+    }
+    std::string mock_l1_path_test() {
+        std::cout << "[L1 TEST] SCION path: beacon processed mock\n";
+        return "path_id:scion123";
+    }
+    std::string mock_l2_htx_test() {
+        std::cout << "[L2 TEST] Noise_XK handshake: success mock\n";
+        return "handshake:success";
+    }
+    std::string mock_l3_libp2p_test() {
+        std::cout << "[L3 TEST] DHT gossipsub: message propagated mock\n";
+        return "message_id:abc123";
+    }
+    std::string mock_l4_mixnet_test() {
+        std::cout << "[L4 TEST] Sphinx packet: routed through mixnet mock\n";
+        return "packet_id:xyz789";
+    }
+    std::string mock_l5_naming_test() {
+        std::cout << "[L5 TEST] Quorum alias resolve: orbit ID resolved mock\n";
+        return "orbit_id:orbit123";
+    }
+    std::string mock_l6_payments_test() {
+        std::cout << "[L6 TEST] Cashu token mint: 100 tokens mock\n";
+        return "tokens:100";
+    }
+    std::string mock_l7_governance_test() {
+        std::cout << "[L7 TEST] Proposal voting: vote cast mock\n";
+        return "vote_id:vote123";
+    }
+
+    // Enqueue choreo task (e.g., sync curl/mock)
+    void enqueue_task(std::function<void()> task) { queue_.enqueue(std::move(task)); }
+};
+
+int main() {
+    CurlCouchHarness harness;
+    std::this_thread::sleep_for(std::chrono::seconds(5 * 10));  // Run for 50s (warm loops)
+    return 0;
+}
