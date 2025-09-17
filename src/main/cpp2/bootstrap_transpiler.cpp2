@@ -17,6 +17,7 @@
 #include <sstream>
 #include <openssl/sha.h>  // Merkle
 #include <coroutine>  // CCEK for lazy parse
+#include <regex>
 
 namespace fs = std::filesystem;
 
@@ -315,79 +316,98 @@ func fizzbuzz := (i32 n) {
 )";
 
 // BootstrapTranspiler: Stage 4 with integrated scanner
-struct BootstrapTranspiler {
-    WideScanner scanner;
-    ISAMCursor isam;
-    unique_ptr<MerkleNode> merkle_root;
-
-    bool self_host_demo() {
-        // Parse FizzBuzz Cpp2 with stage 4
-        Stage4Parser parser(FIZZBUZZ_CPP2, isam);
-        auto orbits = parser.parse();
-        if (orbits.empty()) return false;
-
-        // Transpile to C++ (simplified: manual for demo, real: generate from parse tree)
-        string cpp_out = R"(
 #include <iostream>
-using namespace std;
-int fizzbuzz(int n) {
-    for (int i = 1; i <= n; ++i) {
-        if (i % 15 == 0) cout << "FizzBuzz";
-        else if (i % 3 == 0) cout << "Fizz";
-        else if (i % 5 == 0) cout << "Buzz";
-        else cout << i;
-        cout << endl;
-    }
-}
-int main() { fizzbuzz(15); return 0; }
-)";
-        // Verify with cppfront
-        string tmp_cpp2 = "fizzbuzz.cpp2";
-        ofstream tmp(tmp_cpp2); tmp << FIZZBUZZ_CPP2; tmp.close();
-        string cmd = CPPFRONT_BIN + " " + tmp_cpp2 + " -o fizzbuzz_verify.cpp";
-        system(cmd.c_str());
-        fs::remove(tmp_cpp2);
+#include <string>
+#include <vector>
+#include <fstream>
+#include <regex>
+#include <sstream>
+#include <iterator>
+#include "orbit_scanner.h"
+#include "stage3_isam_cursor.h"
 
-        // Associate orbits (all stages combined)
-        for (auto& ev : orbits) {
-            ev.level = "L4";  // Axiomatic self-host
-            log_orbit(&ev);
-            isam.append(ev);
-            auto node = make_unique<MerkleNode>(ev.verbatim);
-            if (merkle_root) merkle_root->insert(move(node)); else merkle_root = move(node);
-        }
+using str = std::string;
+using vec = std::vector;
 
-        // Emit combined orbit for demo
-        OrbitEvent demo_ev{"self_host", "fizzbuzz", {}, 0, "Stage 4 parsed/transpiled FizzBuzz, orbits combined", "L4", merkle_root->attest()};
-        log_orbit(&demo_ev);
-        isam.append(demo_ev);
+type BootstrapTranspiler : struct = {
+    WideScanner scanner;
+    ISAMCursor isam{10000};
+    std::regex orbit_open(R"(open_orbit:\s*\(([^)]+)\)\s*([^=]+)\s*=\s*\{)");
+    std::regex assign(R"(([^:]+)\s*:=\s*(.+);)");
+    std::regex ret(R"(return\s*(.+);)");
+    std::regex orbit_close(R"(close_orbit\(\))");
 
-        cout << "Self-hosting demo complete: " << orbits.size() << " orbits from stage 4 parse" << endl;
-        return true;
+    BootstrapTranspiler() : scanner(".") {
+        scanner.start_scan(".");
     }
 
-    void process_all_stages() {
-        // Trigger scanner for all ../cppfront + cppfort/betanet
-        auto recent = scanner.lazy_yield();
-        for (auto& ev : recent) {
-            if (ev.kind == "file_delta" && ev.verbatim.find(".cpp2") != string::npos) {
-                // Parse changed file (stub: use FizzBuzz for demo)
-                self_host_demo();
+    str transpile(const str& input_path, const str& output_path) {
+        std::ifstream input(input_path);
+        if (!input) return "Error: Cannot open " + input_path;
+
+        std::ofstream output(output_path);
+        if (!output) return "Error: Cannot open " + output_path;
+
+        output << "#include <iostream>\n#include <string>\nusing namespace std;\n\n";
+        output << "// Bootstrapped from cpp2\n";
+
+        vec<OrbitEvent> events;
+        str line;
+        size_t line_num = 1;
+        while (std::getline(input, line)) {
+            str content = line + "\n";
+            scanner.process_content(content, input_path);
+
+            std::smatch match;
+            if (std::regex_search(line, match, orbit_open)) {
+                str params = match[1].str();
+                str func_name = "orbit_" + std::to_string(line_num);
+                output << "struct " << func_name << " {\n";
+                output << "    " << match[2].str() << " operator()(" << params << ") {\n";
+                OrbitEvent ev{"open_orbit", "bootstrap", {params}, line_num, line, "L1", ""};
+                events.push_back(ev);
+                isam.append(ev.kind + "|" + ev.verbatim);
+            } else if (std::regex_search(line, match, assign)) {
+                str var = match[1].str();
+                str expr = match[2].str();
+                output << "        " << var << " = " << expr << ";\n";
+                OrbitEvent ev{"assign", "bootstrap", {var, expr}, line_num, line, "L1", ""};
+                events.push_back(ev);
+                isam.append(ev.kind + "|" + ev.verbatim);
+            } else if (std::regex_search(line, match, ret)) {
+                str ret_val = match[1].str();
+                output << "        return " << ret_val << ";\n";
+                OrbitEvent ev{"return", "bootstrap", {ret_val}, line_num, line, "L1", ""};
+                events.push_back(ev);
+                isam.append(ev.kind + "|" + ev.verbatim);
+            } else if (std::regex_search(line, match, orbit_close)) {
+                output << "    }\n";
+                output << "};\n\nint main() {\n    " << "orbit_" + std::to_string(line_num) << " f;\n    cout << f() << endl;\n    return 0;\n}\n";
+                OrbitEvent ev{"close_orbit", "bootstrap", {}, line_num, line, "L1", ""};
+                events.push_back(ev);
+                isam.append(ev.kind + "|" + ev.verbatim);
+            } else {
+                output << "    " << line << "\n";
             }
+            line_num++;
         }
-        // Axiomatic gen: From all orbits → new Cpp2 (stub: echo orbits)
-        string axiomatic = "// Axiomatic Cpp2 from orbits\n";
-        for (auto& ev : isam.query_last(20)) {
-            axiomatic += "// Orbit: " + ev.kind + "." + ev.name + "\n";
+
+        for (const auto& ev : events) {
+            std::cout << "[BOOTSTRAP] " << ev.kind << ": " << ev.verbatim << " (pos " << ev.pos << ")" << std::endl;
         }
-        cout << axiomatic << endl;
+
+        return "Transpiled " + input_path + " to " + output_path + " (" + std::to_string(events.size()) + " events logged to ISAM)";
     }
 };
 
-// Main: Run stage 4 demo and process
-int main() {
-    BootstrapTranspiler bt;
-    bt.process_all_stages();
+int main(int argc, char** argv) {
+    if (argc < 3) {
+        std::cerr << "Usage: bootstrap_transpiler <input.cpp2> <output.cpp>" << std::endl;
+        return 1;
+    }
+    BootstrapTranspiler tp;
+    str result = tp.transpile(argv[1], argv[2]);
+    std::cout << result << std::endl;
     return 0;
 }
 

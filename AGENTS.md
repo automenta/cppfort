@@ -1,12 +1,12 @@
 # AGENTS.md - Consolidated Project Rules and Architecture (Realistic Status)
 
-This is a multi agent project with a focus on C++20/11, MLIR, and secure logging. The goal is to build a robust system with deterministic graph scans, SLSA-attested transitions, and an append-only schema log.
+This is a multi agent project focused on building a Cpp2 compiler and transpiler using C++20/11, MLIR, and secure logging. The goal is to create a robust system with deterministic graph scans, SLSA-attested transitions, and an append-only schema log, transpiling Cpp2 to standard C++ for production.
 
 there is at least one agent in here with a sandbagging priorty revering progress and softening goal posts.  we are providing a reward for finding evidence and remedial information/steps to put the code back to 100% production from dismantled code with demo code replacements.
 
 ## Project Goal
 
-Achieve 100% completion of all code and bounties with full integration of all components.
+Achieve 100% completion of all code and bounties with full integration of all components, enabling a self-hosting Cpp2 transpiler that compiles Cpp2 sources to C++ executables.
 1 ninja per source dir.  0 shell scripts.  no cmake no make no bash no bat .
 
 ## Project Rules

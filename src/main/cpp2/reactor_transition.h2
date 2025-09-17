@@ -1,0 +1,12 @@
+struct ReactorTransition;
+struct SLSA_Verifier;
+
+struct ReactorTransition {
+    ReactorTransition();
+    void load_modules();
+    std::string transition(const std::string& input);
+    struct LLJITStub {
+        bool lookup(const std::string& symbol);
+    };
+    LLJITStub* orc_jit;
+};
