@@ -9,7 +9,7 @@
 # Variables (expanded as $var in commands)
 builddir = build
 srcdir = src
-gatesdir = src/gates
+gatesdir = src/betanet/gates
 cppfront_bin = /Users/jim/work/cppfront/cppfront
 mlir_tblgen_bin = /opt/homebrew/opt/llvm/bin/mlir-tblgen
 mlir_opt_bin = /opt/homebrew/opt/llvm/bin/mlir-opt
@@ -20,21 +20,21 @@ cosign_bin = cosign
 include_mlir = /opt/homebrew/opt/llvm/include/mlir
 
 rule mkdir_prep
-  command = mkdir -p build src src/main src/main/cpp2 src/gates trikeshed/quic trikeshed/ipfs trikeshed/http tests
+  command = mkdir -p build src/core src/bounties src/betanet src/betanet/gates src/betanet/l0 src/betanet/l1 src/betanet/l2 src/betanet/l3 src/betanet/l4 src/betanet/l5 src/betanet/l6 src/betanet/l7 src/repl src/services src/stubs src/trikeshed/quic src/trikeshed/ipfs src/trikeshed/http tests tools
   description = PREP: Create directories
 
 build prep: mkdir_prep
 
-# Copy root .cpp2 to src/main/cpp2 (for organized pipeline)
+# Copy root .cpp2 to appropriate src subdirs (for organized pipeline)
 rule copy_cpp2
   command = cp $in $out
   description = COPY: $in -> $out (.cpp2)
   restat = 1
 
-build src/main/cpp2/unified_reactor.cpp2: copy_cpp2 unified_reactor.cpp2 | prep
-build src/main/cpp2/swimlane_orchestrator.cpp2: copy_cpp2 swimlane_orchestrator.cpp2 | prep
-build src/orbit_scanner.cpp2: copy_cpp2 orbit_scanner.cpp2 | prep
-build src/bounty_inverse_parser.cpp2: copy_cpp2 bounty_inverse_parser.cpp2 | prep
+build src/core/unified_reactor.cpp2: copy_cpp2 unified_reactor.cpp2 | prep
+build src/repl/swimlane_orchestrator.cpp2: copy_cpp2 swimlane_orchestrator.cpp2 | prep
+build src/core/orbit_scanner.cpp2: copy_cpp2 orbit_scanner.cpp2 | prep
+build src/bounties/bounty_inverse_parser.cpp2: copy_cpp2 bounty_inverse_parser.cpp2 | prep
 
 # cppfront .cpp2 to .cpp (Stage0)
 rule cppfront_transpile
@@ -43,10 +43,10 @@ rule cppfront_transpile
   depfile = $out.d
   deps = clang
 
-build build/unified_reactor.cpp: cppfront_transpile src/main/cpp2/unified_reactor.cpp2 | prep
-build build/swimlane_orchestrator.cpp: cppfront_transpile src/main/cpp2/swimlane_orchestrator.cpp2 | prep
-build build/orbit_scanner.cpp: cppfront_transpile src/orbit_scanner.cpp2 | prep
-build build/bounty_inverse_parser.cpp: cppfront_transpile src/bounty_inverse_parser.cpp2 | prep
+build build/unified_reactor.cpp: cppfront_transpile src/core/unified_reactor.cpp2 | prep
+build build/swimlane_orchestrator.cpp: cppfront_transpile src/repl/swimlane_orchestrator.cpp2 | prep
+build build/orbit_scanner.cpp: cppfront_transpile src/core/orbit_scanner.cpp2 | prep
+build build/bounty_inverse_parser.cpp: cppfront_transpile src/bounties/bounty_inverse_parser.cpp2 | prep
 
 # Transpile test .cpp2
 build build/quic_test.cpp: cppfront_transpile tests/quic_test.cpp2 | prep
@@ -55,21 +55,21 @@ build build/http_test.cpp: cppfront_transpile tests/http_test.cpp2 | prep
 
 # Compile rules for QUIC
 rule compile_quic
-  command = $clang_bin -c -std=c++20 -I$srcdir -I trikeshed/quic $in -o $out
+  command = $clang_bin -c -std=c++20 -I$srcdir -I src/trikeshed/quic $in -o $out
   description = COMPILE QUIC: $in -> $out (.cpp to .o)
 
-build build/quic/QuicError.o: compile_quic trikeshed/quic/QuicError.cpp | prep
-build build/quic/QuicCCEK.o: compile_quic trikeshed/quic/QuicCCEK.cpp | build/quic/QuicError.o
-build build/quic/HardwareAcceleratedQuicParser.o: compile_quic trikeshed/quic/HardwareAcceleratedQuicParser.cpp | build/quic/QuicCCEK.o
-build build/quic/QuicProtocol.o: compile_quic trikeshed/quic/QuicProtocol.cpp | build/quic/HardwareAcceleratedQuicParser.o
-build build/quic/QuicEngine.o: compile_quic trikeshed/quic/QuicEngine.cpp | build/quic/QuicProtocol.o
-build build/quic/SecureQuicEngine.o: compile_quic trikeshed/quic/SecureQuicEngine.cpp | build/quic/QuicEngine.o
-build build/quic/DefaultQuicSessionCache.o: compile_quic trikeshed/quic/DefaultQuicSessionCache.cpp | build/quic/SecureQuicEngine.o
-build build/quic/QuicPacketBuilder.o: compile_quic trikeshed/quic/QuicPacketBuilder.cpp | build/quic/DefaultQuicSessionCache.o
-build build/quic/QuicConnection.o: compile_quic trikeshed/quic/QuicConnection.cpp | build/quic/QuicPacketBuilder.o
-build build/quic/QuicServer.o: compile_quic trikeshed/quic/QuicServer.cpp | build/quic/QuicConnection.o
-build build/quic/QuicClient.o: compile_quic trikeshed/quic/QuicClient.cpp | build/quic/QuicServer.o
-build build/quic/QuicStream.o: compile_quic trikeshed/quic/QuicStream.cpp | build/quic/QuicClient.o
+build build/quic/QuicError.o: compile_quic src/trikeshed/quic/QuicError.cpp | prep
+build build/quic/QuicCCEK.o: compile_quic src/trikeshed/quic/QuicCCEK.cpp | build/quic/QuicError.o
+build build/quic/HardwareAcceleratedQuicParser.o: compile_quic src/trikeshed/quic/HardwareAcceleratedQuicParser.cpp | build/quic/QuicCCEK.o
+build build/quic/QuicProtocol.o: compile_quic src/trikeshed/quic/QuicProtocol.cpp | build/quic/HardwareAcceleratedQuicParser.o
+build build/quic/QuicEngine.o: compile_quic src/trikeshed/quic/QuicEngine.cpp | build/quic/QuicProtocol.o
+build build/quic/SecureQuicEngine.o: compile_quic src/trikeshed/quic/SecureQuicEngine.cpp | build/quic/QuicEngine.o
+build build/quic/DefaultQuicSessionCache.o: compile_quic src/trikeshed/quic/DefaultQuicSessionCache.cpp | build/quic/SecureQuicEngine.o
+build build/quic/QuicPacketBuilder.o: compile_quic src/trikeshed/quic/QuicPacketBuilder.cpp | build/quic/DefaultQuicSessionCache.o
+build build/quic/QuicConnection.o: compile_quic src/trikeshed/quic/QuicConnection.cpp | build/quic/QuicPacketBuilder.o
+build build/quic/QuicServer.o: compile_quic src/trikeshed/quic/QuicServer.cpp | build/quic/QuicConnection.o
+build build/quic/QuicClient.o: compile_quic src/trikeshed/quic/QuicClient.cpp | build/quic/QuicServer.o
+build build/quic/QuicStream.o: compile_quic src/trikeshed/quic/QuicStream.cpp | build/quic/QuicClient.o
 
 rule link_quic_lib
   command = ar rcs $out $in
@@ -79,17 +79,17 @@ build build/libtrikeshed_quic.a: link_quic_lib | build/quic/QuicError.o build/qu
 
 # Compile rules for IPFS
 rule compile_ipfs
-  command = $clang_bin -c -std=c++20 -I$srcdir -I trikeshed/ipfs $in -o $out
+  command = $clang_bin -c -std=c++20 -I$srcdir -I src/trikeshed/ipfs $in -o $out
   description = COMPILE IPFS: $in -> $out (.cpp to .o)
 
-build build/ipfs/IpfsServer.o: compile_ipfs trikeshed/ipfs/IpfsServer.cpp | prep
-build build/ipfs/IpfsPubSubService.o: compile_ipfs trikeshed/ipfs/IpfsPubSubService.cpp | build/ipfs/IpfsServer.o
-build build/ipfs/IpfsCore.o: compile_ipfs trikeshed/ipfs/IpfsCore.cpp | build/ipfs/IpfsPubSubService.o
-build build/ipfs/IpfsContext.o: compile_ipfs trikeshed/ipfs/IpfsContext.cpp | build/ipfs/IpfsCore.o
-build build/ipfs/IpfsClient.o: compile_ipfs trikeshed/ipfs/IpfsClient.cpp | build/ipfs/IpfsContext.o
-build build/ipfs/IpfsHttpServer.o: compile_ipfs trikeshed/ipfs/IpfsHttpServer.cpp | build/ipfs/IpfsClient.o
-build build/ipfs/DHTService.o: compile_ipfs trikeshed/ipfs/DHTService.cpp | build/ipfs/IpfsHttpServer.o
-build build/ipfs/IpfsLauncher.o: compile_ipfs trikeshed/ipfs/IpfsLauncher.cpp | build/ipfs/DHTService.o
+build build/ipfs/IpfsServer.o: compile_ipfs src/trikeshed/ipfs/IpfsServer.cpp | prep
+build build/ipfs/IpfsPubSubService.o: compile_ipfs src/trikeshed/ipfs/IpfsPubSubService.cpp | build/ipfs/IpfsServer.o
+build build/ipfs/IpfsCore.o: compile_ipfs src/trikeshed/ipfs/IpfsCore.cpp | build/ipfs/IpfsPubSubService.o
+build build/ipfs/IpfsContext.o: compile_ipfs src/trikeshed/ipfs/IpfsContext.cpp | build/ipfs/IpfsCore.o
+build build/ipfs/IpfsClient.o: compile_ipfs src/trikeshed/ipfs/IpfsClient.cpp | build/ipfs/IpfsContext.o
+build build/ipfs/IpfsHttpServer.o: compile_ipfs src/trikeshed/ipfs/IpfsHttpServer.cpp | build/ipfs/IpfsClient.o
+build build/ipfs/DHTService.o: compile_ipfs src/trikeshed/ipfs/DHTService.cpp | build/ipfs/IpfsHttpServer.o
+build build/ipfs/IpfsLauncher.o: compile_ipfs src/trikeshed/ipfs/IpfsLauncher.cpp | build/ipfs/DHTService.o
 
 rule link_ipfs_lib
   command = ar rcs $out $in
@@ -99,20 +99,20 @@ build build/libtrikeshed_ipfs.a: link_ipfs_lib | build/ipfs/IpfsServer.o build/i
 
 # Compile rules for HTTP
 rule compile_http
-  command = $clang_bin -c -std=c++20 -I$srcdir -I trikeshed/http $in -o $out
+  command = $clang_bin -c -std=c++20 -I$srcdir -I src/trikeshed/http $in -o $out
   description = COMPILE HTTP: $in -> $out (.cpp to .o)
 
-build build/http/HttpTypes.o: compile_http trikeshed/http/HttpTypes.cpp | prep
-build build/http/HttpConstants.o: compile_http trikeshed/http/HttpConstants.cpp | build/http/HttpTypes.o
-build build/http/MimeType.o: compile_http trikeshed/http/MimeType.cpp | build/http/HttpConstants.o
-build build/http/HttpParser.o: compile_http trikeshed/http/HttpParser.cpp | build/http/MimeType.o
-build build/http/HttpSerializer.o: compile_http trikeshed/http/HttpSerializer.cpp | build/http/HttpParser.o
-build build/http/HttpServer.o: compile_http trikeshed/http/HttpServer.cpp | build/http/HttpSerializer.o
-build build/http/HttpClient.o: compile_http trikeshed/http/HttpClient.cpp | build/http/HttpServer.o
-build build/http/Http3Protocol.o: compile_http trikeshed/http/Http3Protocol.cpp | build/http/HttpClient.o
-build build/http/Http2Protocol.o: compile_http trikeshed/http/Http2Protocol.cpp | build/http/Http3Protocol.o
-build build/http/HttpQuicServer.o: compile_http trikeshed/http/HttpQuicServer.cpp | build/http/Http2Protocol.o
-build build/http/HttpQuicIntegration.o: compile_http trikeshed/http/HttpQuicIntegration.cpp | build/http/HttpQuicServer.o
+build build/http/HttpTypes.o: compile_http src/trikeshed/http/HttpTypes.cpp | prep
+build build/http/HttpConstants.o: compile_http src/trikeshed/http/HttpConstants.cpp | build/http/HttpTypes.o
+build build/http/MimeType.o: compile_http src/trikeshed/http/MimeType.cpp | build/http/HttpConstants.o
+build build/http/HttpParser.o: compile_http src/trikeshed/http/HttpParser.cpp | build/http/MimeType.o
+build build/http/HttpSerializer.o: compile_http src/trikeshed/http/HttpSerializer.cpp | build/http/HttpParser.o
+build build/http/HttpServer.o: compile_http src/trikeshed/http/HttpServer.cpp | build/http/HttpSerializer.o
+build build/http/HttpClient.o: compile_http src/trikeshed/http/HttpClient.cpp | build/http/HttpServer.o
+build build/http/Http3Protocol.o: compile_http src/trikeshed/http/Http3Protocol.cpp | build/http/HttpClient.o
+build build/http/Http2Protocol.o: compile_http src/trikeshed/http/Http2Protocol.cpp | build/http/Http3Protocol.o
+build build/http/HttpQuicServer.o: compile_http src/trikeshed/http/HttpQuicServer.cpp | build/http/Http2Protocol.o
+build build/http/HttpQuicIntegration.o: compile_http src/trikeshed/http/HttpQuicIntegration.cpp | build/http/HttpQuicServer.o
 
 rule link_http_lib
   command = ar rcs $out $in

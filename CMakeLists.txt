@@ -32,21 +32,21 @@ add_library(core SHARED
 
 target_include_directories(core PUBLIC src/core src/network)
 
-# Transpile main
+# Transpile main (assume src/main.cpp2 if exists, or adjust)
 transpile_cpp2(src/main.cpp2 src/main.cpp)
 
 # Main executable
 add_executable(cppfort src/main.cpp)
 target_link_libraries(cppfort core)
 
-# Add trikeshed/quic subdirectory
-add_subdirectory(trikeshed/quic)
+# Add src/trikeshed/quic subdirectory
+add_subdirectory(src/trikeshed/quic)
 
-# Add trikeshed/ipfs subdirectory
-add_subdirectory(trikeshed/ipfs)
+# Add src/trikeshed/ipfs subdirectory
+add_subdirectory(src/trikeshed/ipfs)
 
-# Add trikeshed/http subdirectory
-add_subdirectory(trikeshed/http)
+# Add src/trikeshed/http subdirectory
+add_subdirectory(src/trikeshed/http)
 
 # Link new libraries to main executable
 target_link_libraries(cppfort trikeshed_quic trikeshed_ipfs trikeshed_http)
