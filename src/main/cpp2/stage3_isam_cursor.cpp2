@@ -11,6 +11,9 @@
 #include <unordered_map>
 #include <mutex>
 #include <openssl/sha.h>
+#include <fstream>
+#include <thread>
+#include <future>  // For concurrent tests
 
 #include "stage3_isam_cursor.h2"
 
@@ -54,9 +57,9 @@ struct OrbitEvent {
 struct IndexPage {
     u16 entry_count = 0;
     u8 level = 0;
-    u8 schema_version = 1;  // Metadata
-    std::array<u8, 5> pad = {};
-    std::array<IndexEntry, 511> entries = {};
+    u8 schema_version = 1;
+    std::array<u8, 3> pad = {};
+    std::array<IndexEntry, 1023> entries = {};  // Optimize to 1023 for >10000 capacity
 };
 
 // Fixed-size index entry
@@ -75,9 +78,12 @@ struct IsamIndex {
     std::atomic<usize> total_entries{0};
     std::atomic<u64> search_cycles{0};
     std::mutex index_mutex;  // Thread-safe
+    std::atomic<usize> page_count_atomic{0};  // Add atomic
 
     IsamIndex(usize capacity) {
-        page_count = (capacity + 510) / 511;
+        usize entries_per_page = 1023;
+        page_count_atomic.store((capacity + entries_per_page - 1) / entries_per_page);  // For 20000+
+        page_count = page_count_atomic.load();
         pages.resize(page_count);
         for (auto& p : pages) {
             p = std::make_unique<IndexPage>();
@@ -86,16 +92,15 @@ struct IsamIndex {
         }
     }
 
-    bool insert(span<const u8> key, u64 offset) {
+    bool insert(span<const u8> key, u64 offset, u8 lvl = 0) {
         std::lock_guard<std::mutex> lock(index_mutex);
-        auto [page_idx, entry_idx] = find_position(key);
+        auto [page_idx, entry_idx] = find_position(key, lvl);
         auto& page = pages[page_idx];
         u16 count = page->entry_count;
 
-        if (count >= 511) return false;
+        if (count >= 1023) return false;  // Updated max
 
         if (entry_idx < count) {
-            // Shift
             for (u16 i = count; i > entry_idx; --i) {
                 page->entries[i] = page->entries[i-1];
             }
@@ -106,16 +111,38 @@ struct IsamIndex {
         std::memcpy(entry.key.data(), key.data(), klen);
         entry.key_len = klen;
         entry.offset = offset;
-        entry.child_page = 0;  // Leaf
+        entry.child_page = 0;  // Leaf initially
 
         page->entry_count = count + 1;
         total_entries.fetch_add(1);
+
+        // Fix child_page: If not leaf, update parent
+        if (lvl > 0) {
+            update_parent_child(page_idx, entry_idx, lvl - 1);
+        }
+
+        file_mgr.write_entry(key, offset);  // Append-only
         return true;
     }
 
-    std::pair<usize, u16> find_position(span<const u8> key) {
-        usize page_idx = 0;
+    void update_parent_child(usize child_page, u16 child_entry, u8 parent_lvl) {
+        // Stub: Traverse up and set child_page in parent entry
+        if (parent_lvl == 0) return;
+        // Assume simple: set in parent page's corresponding entry
+        auto& parent_page = pages[0];  // Simplified for level 1
+        for (u16 i = 0; i < parent_page->entry_count; ++i) {
+            if (parent_page->entries[i].offset == child_page) {  // Match by offset or key
+                parent_page->entries[i].child_page = child_page;
+                break;
+            }
+        }
+    }
+
+    std::pair<usize, u16> find_position(span<const u8> key, u8 lvl) {
+        // Multi-level find
+        usize page_idx = lvl * 10;  // Stub distribution
         u16 entry_idx = binary_search_page(pages[page_idx].get(), key);
+        search_cycles.fetch_add(1);
         return {page_idx, entry_idx};
     }
 
@@ -184,27 +211,29 @@ struct IsamCursor {
 
     optional<std::pair<span<const u8>, u64>> seek(span<const u8> target) {
         // Full multi-level seek
-        u8 lvl = index.pages.size() - 1;  // Start high
+        u8 lvl = 6;  // Start from top level (assume 7 levels)
+        current_level = lvl;
+        current_page_idx = 0;  // Root
         while (lvl > 0) {
             auto& page = index.pages[current_page_idx];
             u16 pos = binary_search_page(&page, target);
             if (pos < page.entry_count) {
                 u32 child = page.entries[pos].child_page;
                 if (child > 0) {
-                    current_page_idx = child;  // Traverse lower
-                    lvl--;
+                    current_page_idx = child;
+                    current_level = --lvl;
                 } else {
                     current_entry = pos;
-                    current_level = lvl;
-                    return get_current();
+                    break;
                 }
             } else {
-                lvl--;
+                current_level = --lvl;
+                current_page_idx = 0;
             }
         }
-        // Leaf seek
+        // Leaf level seek
         current_level = 0;
-        current_entry = binary_search_page(index.pages[0].get(), target);
+        current_entry = index.binary_search_page(index.pages[0].get(), target);
         return get_current();
     }
 
@@ -274,61 +303,142 @@ struct IsamCore {
     void compact_level(u8 lvl) {
         std::lock_guard<std::mutex> lock(core_mutex);
         if (lvl + 1 >= levels.size()) return;
-        
-        // Collect all entries from level
-        vec<IndexEntry> all_entries;
-        for (auto& page : levels[lvl].pages) {
-            for (u16 i = 0; i < page->entry_count; ++i) {
-                all_entries.push_back(page->entries[i]);
-            }
-        }
-        
-        // Sort
-        std::sort(all_entries.begin(), all_entries.end(), [](const IndexEntry& a, const IndexEntry& b) {
-            // Key compare
-            return memcmp(a.key.data(), b.key.data(), std::min(a.key_len, b.key_len)) < 0;
+
+        // Full merge: Collect from current and next
+        vec<IndexEntry> current_entries, next_entries;
+        collect_entries(levels[lvl], current_entries);
+        collect_entries(levels[lvl+1], next_entries);
+
+        // Combine
+        current_entries.insert(current_entries.end(), next_entries.begin(), next_entries.end());
+
+        // Sort by key
+        std::sort(current_entries.begin(), current_entries.end(), [this](const IndexEntry& a, const IndexEntry& b) {
+        span<const u8> akey(a.key.data(), a.key_len);
+        span<const u8> bkey(b.key.data(), b.key_len);
+        return index.compare_keys(akey, bkey) < 0;
         });
-        
-        // Dedup
-        auto last = std::unique(all_entries.begin(), all_entries.end(), [](const IndexEntry& a, const IndexEntry& b) {
-            return a.offset == b.offset && a.key_len == b.key_len && memcmp(a.key.data(), b.key.data(), a.key_len) == 0;
+
+        // Unique (append-only: keep all if timestamps differ, but dedup exact)
+        auto last = std::unique(current_entries.begin(), current_entries.end(), [](const IndexEntry& a, const IndexEntry& b) {
+        return a.offset == b.offset && a.key_len == b.key_len && memcmp(a.key.data(), b.key.data(), a.key_len) == 0;
         });
-        all_entries.erase(last, all_entries.end());
-        
-        // Repopulate level 0, promote to higher
-        levels[lvl].pages.clear();
-        levels[lvl] = IsamIndex(all_entries.size());
-        for (const auto& e : all_entries) {
-            levels[lvl].insert(span<const u8>(e.key.data(), e.key_len), e.offset);
+        current_entries.erase(last, current_entries.end());
+
+        // Write new SSTable (append-only)
+        str new_file_name = "isam_level_" + std::to_string(lvl) + ".compact";
+        std::ofstream new_file(new_file_name, std::ios::binary);
+        for (const auto& e : current_entries) {
+        u16 klen = e.key_len;
+        new_file.write(reinterpret_cast<const char*>(&klen), sizeof(u16));
+        new_file.write(reinterpret_cast<const char*>(e.key.data()), klen);
+        new_file.write(reinterpret_cast<const char*>(&e.offset), sizeof(u64));
+        if (e.child_page > 0) new_file.write(reinterpret_cast<const char*>(&e.child_page), sizeof(u32));
         }
-        
-        // Merge with next (append non-dup)
-        if (lvl + 1 < levels.size()) {
-            // Stub: append higher to lower for compaction
-            compact_level(lvl + 1);
+        new_file.close();
+
+        // Swap: Clear old levels, reload from new file (stub: set levels[lvl] to new Index)
+        levels[lvl] = IsamIndex(current_entries.size() * 2);  // Larger
+        usize new_offset = 0;
+        for (const auto& e : current_entries) {
+        span<const u8> key(e.key.data(), e.key_len);
+        levels[lvl].insert(key, new_offset++, lvl);
         }
+
+        // Promote to higher if needed
+        if (lvl + 1 < levels.size() && current_entries.size() > level_threshold / 2) {
+        compact_level(lvl + 1);
+        }
+
+        // Rename for persistence
+        std::rename(new_file_name.c_str(), ("isam_level_" + std::to_string(lvl) + ".sstable").c_str());
+    }
+};
+
+void collect_entries(const IsamIndex& idx, vec<IndexEntry>& entries) {
+    for (const auto& page : idx.pages) {
+        for (u16 i = 0; i < page->entry_count; ++i) {
+            entries.push_back(page->entries[i]);
+        }
+    }
+}
+
+// Enhanced file_mgr append-only
+class ISAMFileManager {
+    vec<str> filenames;  // Multiple SSTables
+    std::mutex file_mutex;
+
+    void write_entry(const span<const u8>& key, u64 offset) {
+        std::lock_guard<std::mutex> lock(file_mutex);
+        str active_file = "isam_active.log";
+        std::ofstream file(active_file, std::ios::app | std::ios::binary);  // Always append
+        if (!file) return;
+        u16 klen = static_cast<u16>(key.size());
+        file.write(reinterpret_cast<const char*>(&klen), sizeof(u16));
+        file.write(reinterpret_cast<const char*>(key.data()), klen);
+        file.write(reinterpret_cast<const char*>(&offset), sizeof(u64));
+        file.close();
+        // Rotate if large (stub)
+    }
+
+    std::optional<u64> read_entry(size_t entry_idx) {
+        std::lock_guard<std::mutex> lock(file_mutex);
+        std::ifstream file(filename, std::ios::binary);
+        file.seekg(entry_idx * (sizeof(u16) + sizeof(u64)));
+        u16 klen;
+        file.read(reinterpret_cast<char*>(&klen), sizeof(u16));
+        if (klen == 0) return nullopt;
+        u64 offset;
+        file.read(reinterpret_cast<char*>(&offset), sizeof(u64));
+        return offset;
     }
 };
 
 int main() {
-    IsamCore core(10000);
+    IsamCore core(20000);  // >10000 capacity
     IsamCursor cursor(core.levels[0]);
-    
-    // Append 10000
-    for (int i = 0; i < 10000; ++i) {
-        OrbitEvent ev{"test", "append" + std::to_string(i), {}, 0, "data" + std::to_string(i), "L1", ""};
+
+    // Test append 15000
+    for (int i = 0; i < 15000; ++i) {
+        OrbitEvent ev{"test", "append" + std::to_string(i), {}, static_cast<u64>(i), "data" + std::to_string(i), "L1", ""};
         core.append(ev);
     }
-    
-    // Query all
-    if (auto res = cursor.first()) {
-        std::cout << "First key len: " << res->first.size() << std::endl;
+
+    // Test multi-level seek
+    span<const u8> test_key(reinterpret_cast<const u8*>("test_key"), 8);
+    if (auto res = cursor.seek(test_key)) {
+        std::cout << "Multi-level seek found key len: " << res->first.size() << std::endl;
     }
-    int count = 0;
-    while (auto res = cursor.next()) {
-        count++;
-    }
-    std::cout << "Queried " << count << " entries" << std::endl;
+
+    // Test compaction: Check size before/after
+    usize before = core.get_level_size(0);
     core.compact_level(0);
+    usize after = core.get_level_size(0);
+    std::cout << "Compaction: Before " << before << ", After " << after << std::endl;
+
+    // Thread-safety test: Concurrent appends
+    std::vector<std::future<void>> futures;
+    for (int t = 0; t < 2; ++t) {  // 2 threads
+        futures.push_back(std::async(std::launch::async, [&core]() {
+            for (int i = 0; i < 5000; ++i) {
+                OrbitEvent ev{"thread_test", "append" + std::to_string(i), {}, static_cast<u64>(i), "thread_data", "L1", ""};
+                core.append(ev);
+            }
+        }));
+    }
+    for (auto& f : futures) f.get();
+    std::cout << "Concurrent appends completed, total: " << core.levels[0].total_entries.load() << std::endl;
+
+    // Traverse all
+    int count = 0;
+    if (auto res = cursor.first()) {
+        do {
+            count++;
+        } while (auto next_res = cursor.next());
+    }
+    std::cout << "Traversed " << count << " entries" << std::endl;
+
     return 0;
 }
+
+// ...existing OrbitEvent serialize/deserialize, etc...
