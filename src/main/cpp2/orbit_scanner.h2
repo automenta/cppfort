@@ -1,0 +1,15 @@
+using str = std::string;
+using vec = std::vector<str>;
+
+struct TypeEvidence;
+struct OrbitAnchor;
+struct OrbitEvent;
+struct WideScanner;
+struct OrbitRing;
+struct MerkleTree;
+struct ScannerCombinator;
+struct ScanChannel;
+
+void log_orbit(const OrbitEvent* ev);
+
+extern std::vector<OrbitRing> lowering_rings;

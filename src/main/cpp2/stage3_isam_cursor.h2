@@ -1,0 +1,18 @@
+using u8 = uint8_t;
+using u64 = uint64_t;
+using i32 = int;
+using str = std::string;
+using usize = std::size_t;
+using u16 = uint16_t;
+using u32 = uint32_t;
+
+struct IndexEntry;
+struct IndexPage;
+struct FileManager;
+struct ISAMCursor;
+
+struct OrbitEvent {
+    str kind, name, verbatim, level, parentHash;
+    std::vector<str> params;
+    u64 pos;
+};

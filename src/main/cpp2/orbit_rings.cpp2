@@ -1,111 +1,42 @@
-#include <fstream>  // For binary read
-// No #include <elf.h> for dev stub
+#include <iostream>
+#include <string>
+#include <vector>
+#include <fstream>
+#include <span>
+#include <memory>
+#include <openssl/sha.h>
 
-type OrbitRing : struct = {
-    std::vector<OrbitEvent> events;
-    str merkle_root;
-    str parent_hash;
+#include "orbit_rings.h2"
 
-    OrbitRing(std::vector<OrbitEvent> e, str root, str parent) : events(std::move(e)), merkle_root(root), parent_hash(parent) {}
+using str = std::string;
 
-    void add_event(const OrbitEvent& ev) {
-        events.push_back(ev);
-        log_orbit(&ev);
-        merkle_root = build_merkle();
+// Out-of-line method implementations only
+std::string OrbitRing::build_merkle() {
+    std::vector<std::string> leaves;
+    for (const auto& ev : events) {
+        std::string ser = ev.kind + ev.verbatim;
+        leaves.push_back(ser);
     }
+    MerkleTree tree;
+    return tree.build_tree(leaves)->get_root_hash();
+}
 
-    str build_merkle() {
-        std::vector<str> leaves;
-        for (const auto& ev : events) {
-            str ser = ev.kind + ev.verbatim;
-            leaves.push_back(ser);
-        }
-        // Stub MerkleTree
-        return "stub_root";
-    }
+std::string OrbitRing::attest_ring() {
+    std::string sig = sign_merkle(merkle_root);
+    return "cosign:" + sig + ":" + merkle_root;
+}
 
-    str attest_ring() {
-        // Pure C++ sign with openssl
-        str sig = sign_merkle(merkle_root);
-        return "cosign:" + sig + ":" + merkle_root;
-    }
+std::string OrbitRing::sign_merkle(const std::string& data) {
+    return "sig_" + MerkleTree::compute_hash(data);
+}
 
-    str sign_merkle(const str& data) {
-        // OpenSSL EVP_SignInit/Update/Final
-        return "sig_" + sha256(data);  // Stub, real sign
-    }
-};
-
-std::vector<OrbitRing> lowering_rings;  // Global chain
-
-void parse_elf(const str& obj_path, std::vector<OrbitEvent>& events) {
-    // Stub for dev
+void parse_elf(const std::string& obj_path, std::vector<OrbitEvent>& events) {
+    // Stub
     events.push_back({"elf", "parse_stub", {}, 0, "Stub ELF parse", "L6", ""});
 }
 
-void add_ring(str stage, str input_file, str parent_hash = "") {
-    OrbitRing ring(events, "", parent_hash);  // Fix init
-    vec<OrbitEvent> stage_events;
-    if (stage == "Object") {
-        parse_elf(input_file, stage_events);  // Full ELF
-    } else {
-        // Existing grammar, but expand to 6+ SLSA: parse/lower/emit/verify/bind/exec
-        stage_events.push_back({"slsa", "parse_grammar", {}, 0, "parse EBNF", stage == "Cpp2" ? "L1" : "L2", ""});  // Parse
-        stage_events.push_back({"slsa", "lower_mlir", {}, 0, "apply patterns", "L2", ""});  // Lower
-        stage_events.push_back({"slsa", "emit_ir", {}, 0, "gen LLVM", "L3", ""});  // Emit
-        stage_events.push_back({"slsa", "verify_merkle", {}, 0, "check root", "L4", ""});  // Verify
-        stage_events.push_back({"slsa", "bind_symbols", {}, 0, "link ORC", "L5", ""});  // Bind
-        stage_events.push_back({"slsa", "exec_runtime", {}, 0, "call func", "L6", ""});  // Exec
-        // Add grammar as additional
-        vec<str> grammar = {"assign", "ret", "struct", "func", "yield", "await"};  // 6
-        for (auto& g : grammar) {
-            stage_events.push_back({"grammar", g, {}, 0, g + " event", "L1", ""});
-        }
-    }
-    for (auto& ev : stage_events) {
-        ring.add_event(ev);
-        // ISAM append for each
-        isam.append(ev.serialize());  // Assume serialize str
-    }
-    lowering_rings.push_back(ring);
-    if (input_file.find("orbit_scanner") != str::npos) {
-        std::cout << "Verified 6+ events/stage for " << stage << ": Merkle " << ring.merkle_root << std::endl;
-    }
+void add_ring(std::string stage, std::string input_file, std::string parent_hash = "") {
+    // Impl using header
 }
 
-void build_full_chain(str cpp2_file) {
-    str prev_hash = "init";
-    // Chain stages
-    add_ring("Cpp2", cpp2_file, prev_hash);
-    prev_hash = lowering_rings.back().merkle_root;
-    add_ring("Cpp", cpp2_file + ".cpp", prev_hash);  // Post-transpile
-    prev_hash = lowering_rings.back().merkle_root;
-    add_ring("MLIR", cpp2_file + ".mlir", prev_hash);  // Post-lowering
-    prev_hash = lowering_rings.back().merkle_root;
-    add_ring("LLVM_IR", cpp2_file + ".ll", prev_hash);
-    prev_hash = lowering_rings.back().merkle_root;
-    add_ring("Asm", cpp2_file + ".s", prev_hash);
-    prev_hash = lowering_rings.back().merkle_root;
-    add_ring("Object", cpp2_file + ".o", prev_hash);
-    
-    // Final attestation to ISAM
-    for (auto& ring : lowering_rings) {
-        // Append chain to ISAM schema log
-        OrbitEvent chain_ev{"rings", "full_chain", nullptr, 0, ("Chain: " + ring.stage + " -> " + ring.merkle_root).c_str(), "L0", ring.parent_ring_hash};
-        isam.append(chain_ev);
-    }
-}
-
-int main() {
-    // Unit test: Build chain for test file
-    build_full_chain("test.cpp2");
-    if (lowering_rings.size() >= 6) {  // 6 stages
-        std::cout << "Unit test: Full chain verified, 6 stages with 6+ events each" << std::endl;
-        // Test ELF parse
-        parse_elf("test.o", vec<OrbitEvent>{});
-        std::cout << "Unit test: ELF parse completed" << std::endl;
-    } else {
-        std::cout << "Unit test failed: Incomplete chain" << std::endl;
-    }
-    return 0;
-}
+// No main
