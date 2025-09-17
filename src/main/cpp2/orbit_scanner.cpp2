@@ -174,6 +174,20 @@ type WideScanner : struct = {
     // Global rings
     static vec<OrbitRing>& get_lowering_rings() { return lowering_rings; }
 
+    // Public channel API for external access
+    void pushToL1(const std::string& event) {
+        channels[1].push(event);
+    }
+
+    bool popFromL5(std::string& event) {
+        return channels[5].pop(event);
+    }
+
+    void startChannelProcessor() {
+        auto processor = channel_processor();
+        // Processor coroutine started
+    }
+
     WideScanner() : isam(10000), channels(8) {
         channels[1].name = "L1_ast";
         channels[3].name = "L3_orbit";

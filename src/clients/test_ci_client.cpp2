@@ -37,23 +37,31 @@ pid_t forkProcess(const str& exe, const std::vector<str>& args) {
 }
 
 str research(const str& query) {
-    // Scanner -> events
+    // Scanner -> events via channels
     str content = query;  // Simulate file
     scanner.process_content(content, "query.cpp2");
-    // Events from scanner (stub: last event)
+
+    // Create event and serialize
     std::vector<std::string> params = {query};
     OrbitEvent ev("research", "query_match", params, 0ULL, "Researched: " + query, "L1", "");
     log_orbit(&ev);
-    // Serialize for ISAM
+
+    // Push to L1 channel instead of direct ISAM
     str serialized = ev.kind + "|" + ev.name + "|" + ev.verbatim + "|" + std::to_string(ev.pos) + "|" + ev.level + "|" + ev.parentHash;
     for (const auto& p : ev.params) serialized += "|" + p;
-    isam.append(serialized);  // ISAM append
+    scanner.pushToL1(serialized);  // Channel-mediated append
 
     // Ring: add event
     if (lowering_rings.empty()) lowering_rings.emplace_back(std::vector<OrbitEvent>{}, "init_root", "genesis");
     lowering_rings.back().add_event(ev);  // Build Merkle
 
-    return "Researched " + query + " (ISAM: " + std::to_string(isam.total_entries) + ", Rings: " + std::to_string(lowering_rings.back().events.size()) + ")";
+    // Check for reactor events from L5
+    str reactor_event;
+    if (scanner.popFromL5(reactor_event)) {
+        std::cout << "Received from reactor channel: " << reactor_event << std::endl;
+    }
+
+    return "Researched " + query + " (Channelized via L1→L3→L5)";
 }
 
 str lower_mlir(const str& mlir_file) {
@@ -115,7 +123,10 @@ void iterate(const str& target) {
 
 // REPL loop
 int main() {
-    std::cout << "CppFort Test CI Client REPL (dev mode)" << std::endl;
+    // Start channel processor coroutine for async mediation
+    scanner.startChannelProcessor();
+
+    std::cout << "CppFort Test CI Client REPL (Channelized mode)" << std::endl;
     std::cout << "Commands: research <query>, lower <file>, exec <symbol>, full <query>, iterate <target>, quit" << std::endl;
 
     str line;
