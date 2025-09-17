@@ -65,7 +65,6 @@ build build/orbit_scanner.o: cxx build/orbit_scanner.cpp
 build build/orbit_scanner.o.hash: gen_hash build/orbit_scanner.o
 
 build build/reactor_transition.o: cxx build/reactor_transition.cpp
-  cxxflags += -DLLVM_BUILD_GLOBAL_IJT -lLLVMOrcJIT -lMLIRIR -lMLIRParser -lcrypto -lssl
 build build/reactor_transition.o.hash: gen_hash build/reactor_transition.o
 
 build build/stage3_isam_cursor.o: cxx build/stage3_isam_cursor.cpp
@@ -74,8 +73,6 @@ build build/stage3_isam_cursor.o.hash: gen_hash build/stage3_isam_cursor.o
 # Transpile orbit_rings
 build build/orbit_rings.cpp: transpile_cpp2 src/main/cpp2/orbit_rings.cpp2
 build build/orbit_rings.cpp.hash: gen_hash build/orbit_rings.cpp
-build build/orbit_rings.orbits.json: gen_orbit build/orbit_rings.cpp  # Or py gen
-
 # Py gen rule
 rule gen_orbit_py
   command = python HRM/tools/orbit_ring_gen.py $in $stage

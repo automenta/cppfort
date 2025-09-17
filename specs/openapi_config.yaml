@@ -1,0 +1,128 @@
+openapi: 3.1.0
+info:
+  title: Orbit Reactor API
+  version: 1.0.0
+  description: Channelized reactor with orbit events and QUIC continuations
+
+servers:
+  - url: http://localhost:8080
+    description: Local orbit reactor
+
+paths:
+  /orbit/channel:
+    post:
+      summary: Create orbit channel
+      operationId: createOrbitChannel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel_id:
+                  type: string
+                orbit_type:
+                  type: string
+                  enum: [scan, process, emit]
+                merkle_root:
+                  type: string
+      responses:
+        '200':
+          description: Channel created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrbitChannel'
+
+  /orbit/event:
+    post:
+      summary: Submit orbit event
+      operationId: submitOrbitEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrbitEvent'
+      responses:
+        '200':
+          description: Event channelized
+          headers:
+            X-Merkle-Root:
+              schema:
+                type: string
+
+  /quic/channel/{channelId}/continue:
+    post:
+      summary: QUIC coroutine continuation
+      operationId: quicContinuation
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Continuation processed
+
+  /rest/continue/{sessionId}:
+    post:
+      summary: REST continuation point
+      operationId: restContinuation
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Continuation resumed
+
+components:
+  schemas:
+    OrbitEvent:
+      type: object
+      required:
+        - kind
+        - name
+        - params
+      properties:
+        kind:
+          type: string
+        name:
+          type: string
+        params:
+          type: array
+          items:
+            type: string
+        verbatim:
+          type: string
+        merkle_hash:
+          type: string
+
+    OrbitChannel:
+      type: object
+      properties:
+        channel_id:
+          type: string
+        orbit_queue:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrbitEvent'
+        state:
+          type: string
+          enum: [init, active, suspended, completed]
+        merkle_chain:
+          type: array
+          items:
+            type: string
