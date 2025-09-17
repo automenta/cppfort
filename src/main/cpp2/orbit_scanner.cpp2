@@ -12,17 +12,21 @@
 #include <tuple>
 #include <algorithm>  // for sorting
 #include <openssl/sha.h>
-#include "stage3_isam_cursor.h2"  // Assume full ISAM
+#include "stage3_isam_cursor.h"  // Changed from .h2
 #include <mutex>  // Add for thread-safety
+#include <coroutine>
+// Stub MLIR includes (assume available)
+#include "mlir/IR/MLIRContext.h"
+#include "mlir/Dialect/Async/IR/Async.h"
+#include "mlir/IR/Builders.h"
 
 using u8 = uint8_t;
 using u64 = uint64_t;
 using i32 = int;
 using str = std::string;
-using vec = std::vector;
-using span = std::span;
-using map = std::unordered_map;
 using usize = std::size_t;
+using u16 = uint16_t;
+using u32 = uint32_t;
 
 struct TypeEvidence {
     std::string type_name;
@@ -138,16 +142,42 @@ struct ScannerCombinator {
     }
 };
 
+struct ScanChannel {
+    std::string name;
+    std::queue<std::string> events;
+    std::mutex mtx;
+
+    void push(const std::string& event) {
+        std::lock_guard<std::mutex> lock(mtx);
+        events.push(event);
+    }
+
+    bool pop(std::string& event) {
+        std::lock_guard<std::mutex> lock(mtx);
+        if (events.empty()) return false;
+        event = events.front();
+        events.pop();
+        return true;
+    }
+};
+
 type WideScanner : struct = {
     vec<ScannerCombinator> combinators;
     jthread scan_thread;
     atomic<bool> running = true;
     ISAMCursor isam;
+    std::mutex scan_mutex;  // For thread-safety
+
+    // Channels for async mediation
+    std::vector<ScanChannel> channels;
 
     // Global rings
     static vec<OrbitRing>& get_lowering_rings() { return lowering_rings; }
 
-    WideScanner() : isam(10000) {
+    WideScanner() : isam(10000), channels(8) {
+        channels[1].name = "L1_ast";
+        channels[3].name = "L3_orbit";
+        channels[5].name = "L5_couch";  // Reactor channel
         // Full combinators for grammars
         combinators.push_back({[](str s, u64& p) -> str {
             if (p + 11 <= s.size() && s.substr(p, 11) == "open_orbit(") { p += 11; return "open_orbit"; }
@@ -229,11 +259,10 @@ type WideScanner : struct = {
                     OrbitEvent ev{match_type, "grammar_match", {match_type}, pos, content.substr(pos - match_type.size(), match_type.size()), "L1", file_path};
                     events.push_back(ev);
                     log_orbit(&ev);
-                    // Full serialize for ISAM
+                    // Serialize and push to L1_ast channel instead of direct ISAM
                     str serialized = ev.kind + "|" + ev.name + "|" + ev.verbatim + "|" + std::to_string(ev.pos) + "|" + ev.level + "|" + ev.parentHash;
-                    isam.append(serialized);  // Assume ISAM append takes str
-                    str event_str = serialized;
-                    leaves.push_back(event_str);
+                    channels[1].push(serialized);
+                    leaves.push_back(serialized);
                     current_anchor.addTokenizationEvidence(match_type);
                     matched = true;
                     break;
@@ -247,27 +276,19 @@ type WideScanner : struct = {
         str expected_root = "";  // Fetch from ISAM for pinning
         // Assume isam.get_last_root(file_path) or similar
         if (verify_evidence(counts, current_anchor)) {
-            // MLIR emission stub: generate simple module
-            str mlir_module = "module {\n";
-            for (const auto& ev : events) {
-                mlir_module += "  func.func @" + ev.kind + "_event() {\n    return\n  }\n";
-            }
-            mlir_module += "}\n";
-            str mlir_path = file_path + ".mlir";
-            std::ofstream mlir_file(mlir_path);
-            mlir_file << mlir_module;
-            mlir_file.close();
-
-            OrbitEvent ver_ev{"verified", "mlir_emitted", {}, 0, mlir_path, "L2", file_path};
+            // Queue events to channels for coroutine-driven MLIR lowering
+            // No sync emission; coroutine builds dynamically from L1 events
+            OrbitEvent ver_ev{"verified", "mlir_queued", {}, 0, file_path, "L2", file_path};
             log_orbit(&ver_ev);
-            isam.append(ver_ev.kind + "|" + ver_ev.name + "|" + ver_ev.verbatim);  // Serialized
-            leaves.push_back("MLIR:" + mlir_path);
-            // Pin root after MLIR
+            str ver_serialized = ver_ev.kind + "|" + ver_ev.name + "|" + ver_ev.verbatim;
+            channels[1].push(ver_serialized);
+            leaves.push_back("QUEUED_MLIR:" + file_path);
+
+            // Existing Merkle pinning...
             if (!leaves.empty()) {
                 auto tree = MerkleTree::build_tree(leaves);
                 str merkle_root = tree ? tree->get_root_hash() : "";
-                // Pin: append to ISAM with file_path as key
-                isam.append("PINNED_ROOT:" + file_path + ":" + merkle_root);
+                // isam.append("PINNED_ROOT:" + file_path + ":" + merkle_root);  // ISAM after channel
                 // Verify: compare with expected
                 if (merkle_root == expected_root) {
                     std::cout << "Deterministic scan verified for " << file_path << std::endl;
@@ -277,21 +298,91 @@ type WideScanner : struct = {
                 expected_root = merkle_root;  // Update for next
                 OrbitEvent trace_ev{"merkle_trace", "file_complete", {}, 0, merkle_root, "L3", file_path};
                 log_orbit(&trace_ev);
-                isam.append(trace_ev.kind + "|" + trace_ev.name + "|" + merkle_root);
+                // isam.append(trace_ev.kind + "|" + trace_ev.name + "|" + merkle_root);
                 leaves.push_back("Merkle:" + merkle_root);
                 // Integrate rings
-                OrbitRing ring{events, merkle_root, mlir_path};  // Include MLIR
+                OrbitRing ring{events, merkle_root, file_path};  // Include MLIR
                 get_lowering_rings().push_back(ring);
+                // Push to L3_orbit
+                channels[3].push("ORBIT:" + merkle_root + ":" + file_path);  // Queue for L3
             }
+            // Coroutine will emit MLIR from channel events
+            std::cout << "MLIR lowering queued via channels for " << file_path << std::endl;
         }
-        // After leaves/Merkle
-        integrate_ring("Cpp2_" + file_path);
-        // For MLIR stage
-        // if (mlir_path) integrate_ring("MLIR_" + mlir_path);
+        // After channel mediation, append to ISAM from channels if needed (stub: direct for now)
+        // integrate_ring("Cpp2_" + file_path);
     }
 
     bool verify_evidence(vec<i32> counts, const OrbitAnchor& anchor) {
         return counts[0] > 10 && anchor.hierarchies.size() > 2 && anchor.evidence.size() > 1;
+    }
+
+    // Coroutine promise type for channel processing
+    struct promise_type {
+        ChannelProcessor get_return_object() { return ChannelProcessor{std::coroutine_handle<promise_type>::from_promise(*this)}; }
+        std::suspend_always initial_suspend() { return {}; }
+        std::suspend_always final_suspend() noexcept { return {}; }
+        void return_void() {}
+        void unhandled_exception() {}
+    };
+
+    struct ChannelProcessor {
+        std::coroutine_handle<promise_type> coro;
+    };
+
+    ChannelProcessor channel_processor() {
+        // Stub CCEK suspend
+        struct suspend_always {
+            bool await_ready() const noexcept { return false; }
+            void await_suspend(std::coroutine_handle<>) noexcept {}
+            void await_resume() noexcept {}
+        };
+        co_await suspend_always{};
+
+        while (running) {
+            std::string event;
+            // Pop from L1_ast
+            if (channels[1].pop(event)) {
+                // Stub: Impute params from serialized event
+                std::vector<std::string> params = parse_params(event);  // Assume parse function
+                // Trigger MLIR lowering
+                lower_mlir_event(event, params);
+                // Append to ISAM after mediation
+                isam.append(event);
+                co_await suspend_always{};  // Yield for async
+            }
+            // Similarly for L3_orbit
+            if (channels[3].pop(event)) {
+                // Process orbit root/MLIR path
+                std::cout << "Processing L3 orbit: " << event << std::endl;
+                // Forward to reactor channel
+                channels[5].push("REACTOR:" + event);
+                std::cout << "Forwarded to reactor L5: " << event << std::endl;
+                isam.append(event);  // L3 to ISAM
+                co_await suspend_always{};
+            }
+            std::this_thread::sleep_for(10ms);
+        }
+        co_return;
+    }
+
+    // Stub helper
+    std::vector<std::string> parse_params(const std::string& serialized) {
+        // Simple split by |
+        std::vector<std::string> parts;
+        std::stringstream ss(serialized);
+        std::string part;
+        while (std::getline(ss, part, '|')) {
+            parts.push_back(part);
+        }
+        return parts;
+    }
+
+    void lower_mlir_event(const std::string& event, const std::vector<std::string>& params) {
+        // Stub MLIR lowering with async dialect
+        mlir::MLIRContext ctx;
+        // ... build module from event/params ...
+        std::cout << "Lowered MLIR for event: " << event << std::endl;
     }
 
     ~WideScanner() { running = false; }

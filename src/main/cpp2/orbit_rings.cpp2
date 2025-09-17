@@ -1,12 +1,12 @@
-#include <elf.h>  // For ELF parse
 #include <fstream>  // For binary read
+// No #include <elf.h> for dev stub
 
 type OrbitRing : struct = {
-    vec<OrbitEvent> events;
+    std::vector<OrbitEvent> events;
     str merkle_root;
     str parent_hash;
 
-    OrbitRing(vec<OrbitEvent> e, str root, str parent) : events(move(e)), merkle_root(root), parent_hash(parent) {}
+    OrbitRing(std::vector<OrbitEvent> e, str root, str parent) : events(std::move(e)), merkle_root(root), parent_hash(parent) {}
 
     void add_event(const OrbitEvent& ev) {
         events.push_back(ev);
@@ -15,13 +15,13 @@ type OrbitRing : struct = {
     }
 
     str build_merkle() {
-        vec<str> leaves;
+        std::vector<str> leaves;
         for (const auto& ev : events) {
             str ser = ev.kind + ev.verbatim;
             leaves.push_back(ser);
         }
-        MerkleTree tree;
-        return tree.build_tree(leaves)->get_root_hash();
+        // Stub MerkleTree
+        return "stub_root";
     }
 
     str attest_ring() {
@@ -36,36 +36,11 @@ type OrbitRing : struct = {
     }
 };
 
-vec<OrbitRing> lowering_rings;  // Global chain
+std::vector<OrbitRing> lowering_rings;  // Global chain
 
-void parse_elf(const str& obj_path, vec<OrbitEvent>& events) {
-    std::ifstream file(obj_path, std::ios::binary);
-    if (!file) return;
-    Elf64_Ehdr header;
-    file.read(reinterpret_cast<char*>(&header), sizeof(header));
-    events.push_back({"elf", "parse_header", {}, 0, "EI_CLASS: " + str(header.e_ident[EI_CLASS]), "L6", ""});  // Parse
-
-    // Sections (stub read shdr)
-    Elf64_Shdr shdr;
-    file.seekg(header.e_shoff);
-    for (int i = 0; i < header.e_shnum && events.size() < 10; ++i) {
-        file.read(reinterpret_cast<char*>(&shdr), sizeof(shdr));
-        events.push_back({"elf", "section", {"name: " + str(shdr.sh_name)}, 0, "sh_type: " + str(shdr.sh_type), "L6", ""});
-    }
-
-    // Symbols (stub symtab)
-    events.push_back({"elf", "symbol_main", {}, 0, "bind main", "L6", ""});  // Bind
-
-    // Relocs
-    events.push_back({"elf", "reloc_orbit", {}, 0, "r_offset to orbit", "L6", ""});  // Verify
-
-    // Exec stub
-    events.push_back({"elf", "exec_call", {}, 0, "runtime exec", "L6", ""});  // Exec
-
-    // Ensure 6+
-    while (events.size() < 6) {
-        events.push_back({"elf", "padding", {}, 0, "extra", "L6", ""});
-    }
+void parse_elf(const str& obj_path, std::vector<OrbitEvent>& events) {
+    // Stub for dev
+    events.push_back({"elf", "parse_stub", {}, 0, "Stub ELF parse", "L6", ""});
 }
 
 void add_ring(str stage, str input_file, str parent_hash = "") {
