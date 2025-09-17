@@ -19,10 +19,12 @@ Achieve 100% completion of all code and bounties with full integration of all co
 5. **SLSA/Merkle**: Hashing gates with pinned roots. 0% - cosign rules commented out in build.ninja.
 
 ### Build Pipeline
+
 Build: cppfront → cpp2 → mlir-tblgen → cpp/c/mlir/ir/.o/.a/cppm
 Tests: `ninja ccek_test` (SLSA logs, async jthread)
 
 ### Runtime Execution
+
 `CouchDBReactor::run()` (in `stage3_couchdb_reactor.cpp2`) loads dialects, attests Merkle, appends ISAM.
 Betanet L1-L7: Full QUIC/HTTP implementations.
 
@@ -112,27 +114,28 @@ The bootstrap transpiler in `build/bootstrap_transpiler.cpp` provides full Cpp2 
 5. **Event Chaining**: Links OrbitEvent sequences across components (HTTP → replication → ISAM)
 
 Key features implemented:
+
 - Full semantic analysis for Cpp2 constructs
 - Workspace-wide processing with dependency lattice
 - CAS storage with Merkle root verification
 - Chained event persistence and verification
 - Global IR processing with cycle detection
 
+
+
 ## IPFS Integration
 
 `stage3_ipfs_integration.cpp` implements SLSA metadata handling with:
-```cpp
-/*
-SLSA Metadata:
-origin: cppfort/main
-timestamp: 2025-09-17T00:00:00Z
-sig: SHA256:abc123... (cosign signature placeholder)
-*/
+
+CAS/IPFS markdown blocks comments- includes a metadata struct like reflecxtion below:
+``` 
+  any unique text
 ```
 
 ## VS Code LSP Integration
 
 Full LSP implementation in `vscode-repl-lsp/` with:
+
 - Cpp2 language support
 - Syntax highlighting
 - REPL commands: load, edit, query
@@ -141,18 +144,23 @@ Full LSP implementation in `vscode-repl-lsp/` with:
 ## Bounties Status
 
 **Bounty 1: Executable → Source Inverse Parsing** (0% Complete)
+
 - Stub implementation only, disasm base addr hardcoded.
 
 **Bounty 2: OO REPL Agents** (0% Complete)
+
 - Stub match patterns, no real Clang AST.
 
 **Bounty 4: LSP REPL Bridge** (0% Complete)
+
 - VSCode extension exists but LSP server stubbed.
 
 **LLM Structural Editing** (0% Complete)
+
 - MLIR hooks stubbed, no real refactoring.
 
 **Overall Integration** (0% Complete)
+
 - Features stubbed: LSP server stub, evidence arrays missing, parsing incomplete, XACML placeholder, SLSA comments only, HRM not implemented, no ML integration.
 - Verification: ninja targets missing, tests use stubs, .vsix non-functional.
 
@@ -163,10 +171,15 @@ Major blockers remain unaddressed, strategies theoretical only.
 ### Phase Implementation Summary
 
 ### Replace Stubs (0%)
+
 ### Bounty 1 Completed (0%)
+
 ### Bounty 2 Completed (0%)
+
 ### LSP Bridge Completed (0%)
+
 ### Betanet Layers (0% - L0-L7 stubbed)
+
 ### Tests & Benchmarks (0% - using stubs)
 
 ## Final Verification
@@ -174,6 +187,7 @@ Major blockers remain unaddressed, strategies theoretical only.
 **Overall Project Status: 0% Complete**
 
 All components stubbed or incomplete:
+
 - [ ] Bootstrap transpiler - partial semantics only
 - [ ] Orbit scanning - stubbed Merkle traces
 - [ ] CCEK coroutine - stub integration with MLIR

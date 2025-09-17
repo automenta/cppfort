@@ -25,6 +25,12 @@ rule mkdir_prep
 
 build prep: mkdir_prep
 
+rule mkdir_build
+  command = mkdir -p $builddir
+  description = CREATE BUILD DIR
+
+build build_dir: mkdir_build
+
 # Copy root .cpp2 to appropriate src subdirs (for organized pipeline)
 rule copy_cpp2
   command = cp $in $out
@@ -157,7 +163,7 @@ build orbit_tblgen_test: tblgen_orbit_test | build/ccek_dialect.td
 
 # Build CCEK lowering pass shared library
 rule compile_ccek_pass
-  command = $clang_bin -c -fPIC -std=c++17 -I$include_mlir -I$builddir $in -o $out
+  command = $clang_bin -c -fPIC -std=c++17 -I$include_mlir -I$builddir $in -o $out -DMLIR_C_RUNNING_LIT
   description = COMPILE: CCEK lowering pass
 
 rule link_ccek_pass
@@ -174,8 +180,9 @@ rule mlir_lower
   deps = mlir
 
 # Now MLIR lowering targets can use the rule
-# build build/unified_reactor.mlir: mlir_lower build/unified_reactor.cpp | build/libccek_lowering.so build/ccek_ops.h
-# build build/swimlane_orchestrator.mlir: mlir_lower build/swimlane_orchestrator.cpp | build/libccek_lowering.so build/ccek_ops.h
+build build/unified_reactor.mlir: mlir_lower build/unified_reactor.cpp | build/libccek_lowering.so build/ccek_ops.h
+build build/swimlane_orchestrator.mlir: mlir_lower build/swimlane_orchestrator.cpp | build/libccek_lowering.so build/ccek_ops.h
+build build/orbit_scanner.mlir: mlir_lower build/orbit_scanner.cpp | build/libccek_lowering.so build/ccek_ops.h
 
 # MLIR to LLVM IR
 rule mlir_to_llir
@@ -185,6 +192,7 @@ rule mlir_to_llir
 
 build build/unified_reactor.ll: mlir_to_llir build/unified_reactor.mlir
 build build/swimlane_orchestrator.ll: mlir_to_llir build/swimlane_orchestrator.mlir
+build build/orbit_scanner.ll: mlir_to_llir build/orbit_scanner.mlir
 
 # LLVM IR to asm
 rule llir_to_asm
@@ -193,6 +201,7 @@ rule llir_to_asm
 
 build build/unified_reactor.s: llir_to_asm build/unified_reactor.ll
 build build/swimlane_orchestrator.s: llir_to_asm build/swimlane_orchestrator.ll
+build build/orbit_scanner.s: llir_to_asm build/orbit_scanner.ll
 
 # Comment out MLIR asm rules to avoid conflicts
 # rule asm_to_o
@@ -201,6 +210,9 @@ build build/swimlane_orchestrator.s: llir_to_asm build/swimlane_orchestrator.ll
 
 # build build/unified_reactor.o: asm_to_o build/unified_reactor.s
 # build build/swimlane_orchestrator.o: asm_to_o build/swimlane_orchestrator.s
+build build/unified_reactor.o: asm_to_o build/unified_reactor.s
+build build/swimlane_orchestrator.o: asm_to_o build/swimlane_orchestrator.s
+build build/orbit_scanner.o: asm_to_o build/orbit_scanner.s
 
 # Simple compile for core files (active baseline)
 rule compile_core
@@ -350,5 +362,3 @@ build build/hrm/organ_buffer.o: compile_simple build/hrm/organ_buffer.cpp
 build full_tests: phony | build/ccek_test build/rete_test build/bounty_criteria_test build/client6 build/lsp_test
 
 default all full_tests
-
-# ...rest of existing rules...

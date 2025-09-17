@@ -7,7 +7,7 @@ import <thread>
 
 using namespace std
 
-namespace cppfort::network {
+namespace cppfort : namespace network :
 
     class NetworkService : public virtual object {
 
@@ -51,6 +51,16 @@ namespace cppfort::network {
 
             }
 
-    }  // class NetworkService [0,2]  // evidence: 0 fields, 2 methods
+            
 
-}  // namespace cppfort::network
+            /// Shutdown the service.
+
+            void shutdown() {
+
+                // Stub - clean up resources
+
+                cout << "Network service shutdown" << endl
+
+            }
+
+    }
