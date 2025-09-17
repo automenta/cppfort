@@ -1,0 +1,134 @@
+#include <iostream>
+#include <string>
+#include <vector>
+#include <map>
+#include <thread>  // jthreads C++20
+#include <httplib.h>  // RESTY
+#include "trikeshed/quic/QuicClient.h"  // QUIC
+#include "trikeshed/ipfs/IpfsClient.h"  // IPFS
+#include "stage3_couchdb_reactor.h2"  // For OrbitEvent/log_orbit, CCEK Key
+
+using namespace httplib;
+using namespace trikeshed::net::quic;
+using namespace trikeshed::ipfs;
+
+// Globals for reactor integration
+CouchDBReactor reactor;  // Init for Key validation/Orbits
+std::map<std::string, std::string> headers;
+std::string method = "GET";
+std::string data, outFile, url;
+std::vector<std::string> uris;  // Multi-URI for threaded
+bool useQuic = false, useIPFS = false;
+
+// Parse curl-like args
+void parseArgs(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "-X" && i+1 < argc) { method = argv[++i]; continue; }
+        if (arg == "-d" && i+1 < argc) { data = argv[++i]; continue; }
+        if (arg == "-H" && i+1 < argc) { std::string h = argv[++i]; size_t pos = h.find(':'); if (pos != std::string::npos) headers[h.substr(0,pos)] = h.substr(pos+1); continue; }
+        if (arg == "-o" && i+1 < argc) { outFile = argv[++i]; continue; }
+        if (arg == "--quic") { useQuic = true; continue; }
+        if (arg == "--ipfs") { useIPFS = true; continue; }
+        uris.push_back(arg);  // URLs
+    }
+    if (!uris.empty()) url = uris[0];  // Primary
+}
+
+// Emit Orbit for request
+void emitOrbit(const std::string& reqType, const std::string& endpoint) {
+    std::vector<std::string> params = {method, endpoint, std::to_string(data.size())};
+    OrbitEvent ev{"client_request", reqType, params, method + " " + endpoint};
+    log_orbit(&ev);  // Reactor emit
+}
+
+// Validate CCEK Key before send (block if mismatch)
+bool validateRequestKey(const std::string& endpoint) {
+    std::string slsaHash = reactor.attestEvent("client_slsa");
+    std::string ccekKey = "ccek_key:" + sha256(slsaHash + endpoint);
+    return reactor.validateCCEKKey("curl_send_" + endpoint, ccekKey);
+}
+
+// RESTY/HTTP send
+std::string sendREST(const std::string& endpoint) {
+    if (!validateRequestKey(endpoint)) {
+        std::cerr << "CCEK Key invalid: Blocked\n";
+        return "";
+    }
+    Client cli(endpoint);
+    emitOrbit("rest_send", endpoint);
+    if (method == "GET") {
+        auto res = cli.Get("/");
+        return res ? res->body : "Error";
+    } else if (method == "POST") {
+        auto res = cli.Post("/", data, "application/json", headers);
+        return res ? res->body : "Error";
+    }
+    // Add PUT/DELETE...
+    return "Unsupported";
+}
+
+// QUIC send (trikeshed)
+std::string sendQUIC(const std::string& host, int port, const std::string& path) {
+    if (!validateRequestKey(host + path)) return "Blocked";
+    QuicClient qclient(QuicConfig());
+    auto conn = qclient.connect(host, port);
+    if (!conn) return "QUIC connect fail";
+    auto stream = conn->createStream();
+    emitOrbit("quic_send", host + path);
+    stream->send(data);
+    auto recv = stream->receive();
+    return std::string(recv.begin(), recv.end());
+}
+
+// IPFS send (trikeshed)
+std::string sendIPFS(const std::string& cidPath) {
+    if (!validateRequestKey(cidPath)) return "Blocked";
+    IpfsClient ipfs(PeerId(), nullptr, IpfsStorage());
+    emitOrbit("ipfs_send", cidPath);
+    auto dataOpt = ipfs.get(CID(cidPath));
+    return dataOpt ? std::string(dataOpt->begin(), dataOpt->end()) : "Not found";
+}
+
+// Threaded multi-URI (jthreads)
+void processURI(const std::string& uri) {
+    if (useQuic) {
+        size_t pos = uri.find(":4433");  // Assume QUIC port
+        if (pos != std::string::npos) {
+            // Parse host/path
+            std::string host = uri.substr(0, pos);
+            std::string path = uri.substr(pos + 6);
+            sendQUIC(host, 4433, path);
+        }
+    } else if (useIPFS) {
+        sendIPFS(uri);  // CID path
+    } else {
+        sendREST(uri);
+    }
+    if (!outFile.empty()) {
+        // Write to outFile (append for multi)
+        std::ofstream out(outFile, std::ios::app);
+        out << "Response for " << uri << ": ...\n";
+    }
+}
+
+int main(int argc, char** argv) {
+    parseArgs(argc, argv);
+    if (url.empty()) {
+        std::cerr << "Usage: " << argv[0] << " [options] URL\nOptions: -X METHOD, -d DATA, -H HEADER, -o OUT, --quic, --ipfs\n";
+        return 1;
+    }
+
+    // Validate overall Key
+    if (!validateRequestKey(url)) return 1;
+
+    // Threaded for multi-uris (aria2c-like)
+    std::vector<std::jthread> threads;
+    for (const auto& u : uris) {
+        threads.emplace_back(processURI, u);
+    }
+    // Wait all
+    for (auto& t : threads) t.join();
+
+    return 0;
+}

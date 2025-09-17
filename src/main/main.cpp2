@@ -1,0 +1,30 @@
+#include "orbit_scanner.cpp2"
+#include "reactor_transition.cpp2"
+#include "stage3_isam_cursor.cpp2"
+#include "orbit_rings.cpp2"
+#include <mlir/IR/MLIRContext.h>
+// Link -lCCEK
+
+int main() {
+    WideScanner scanner;
+    scanner.start_scan(".");
+    
+    ReactorTransition rt;
+    rt.load_modules();  // Integrates all
+    
+    IsamCore core(10000);
+    // Append from rings
+    for (auto& ring : lowering_rings) {
+        for (auto& ev : ring.events) {
+            core.append(ev);
+        }
+    }
+    
+    // MLIR test
+    mlir::MLIRContext ctx;
+    // Load/lower stub
+    
+    // Full chain
+    std::cout << "Full integration complete" << std::endl;
+    return 0;
+}

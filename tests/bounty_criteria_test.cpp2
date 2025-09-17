@@ -145,6 +145,55 @@ bool test_l6_frost() {
     return true;
 }
 
+bool test_reactor_orbit_slsa_flow() {
+    // 1. Mock ReactorTransition
+    ReactorTransition mockTrans;  // Init loads MLIR lowering
+
+    // 2. Emit OrbitEvent
+    OrbitEvent orbitEv("stmt_print", "print", {"\"Hello\""}, "print(\"Hello\");");
+    log_orbit(&orbitEv);
+
+    // 3. ISAM Append (mock cursor)
+    ISAMCursor mockISAM(100);
+    mockISAM.append(orbitEv);
+    EXPECT_EQ(1, mockISAM.getLogSize());
+
+    // 4. MLIR Lowering
+    string mlirContent = R"(module { func.func @test_print() { ccek.suspend %0 : !ccek.coroutine } })";
+    // Write temp MLIR
+    string tempMLIR = "temp_test.mlir";
+    std::ofstream file(tempMLIR, std::ios::out | std::ios::binary);
+    file << mlirContent;
+    file.close();
+    auto lowered = mockTrans.lowerMLIR(tempMLIR);
+    ASSERT_TRUE(lowered);
+    string loweredIR;
+    llvm::raw_string_ostream os(loweredIR);
+    lowered.get()->print(os);
+    EXPECT_NE(loweredIR.find("llvm.coro.suspend"), std::string::npos);  // Lowered
+    std::remove(tempMLIR.c_str());
+
+    // 5. CCEK Key + SLSA3 Validation
+    CouchDBReactor mockReactor;
+    string slsaHash = mockReactor.attestEvent("slsa3_flow");
+    string ccekKey = "ccek_key:" + sha256(slsaHash + "1");
+    EXPECT_TRUE(mockReactor.validateCCEKKey("flow_entry", ccekKey));  // Pass
+    // Block test
+    EXPECT_FALSE(mockReactor.validateCCEKKey("flow_entry", "mismatch"));  // Fail
+
+    // 6. Full Graph: No block on valid
+    CCEKGraph flowGraph;
+    flowGraph.addOldElement(orbitEv);
+    flowGraph.setContext({{"slsa_hash", slsaHash}});
+    flowGraph.addNode("print_node", []() {});  // Mock
+    flowGraph.nodes.back()->state = CCEKNode::YIELD;
+    EXPECT_TRUE(flowGraph.verifyGraph());  // Valid → no block
+
+    // Cleanup: Verify ISAM/Merkle
+    EXPECT_FALSE(mockISAM.getSchemaLog().empty());
+    return true;
+}
+
 // Update main: Add new tests
 main : () -> i32 = {
     if (!test_layers_handoff()) {
@@ -182,6 +231,12 @@ main : () -> i32 = {
         return 1;
     }
     cout << "L6 FROST OK" << endl;
+
+    if (!test_reactor_orbit_slsa_flow()) {
+        cout << "Reactor/Orbit/MLIR/CCEK Flow FAILED" << endl;
+        return 1;
+    }
+    cout << "Reactor Flow OK" << endl;
 
     cout << "Phase 2 complete: L4/L6 immaculate (sphinx/FROST verified)." << endl;
     return 0;

@@ -1,42 +1,32 @@
-# Standalone MLIR build (no subninja build.ninja)
+# MLIR Standard Build: No Shell
 
-# MLIR tblgen rule (absolute path)
-rule mlir_tblgen_decls
-  command = /opt/homebrew/bin/mlir-tblgen -gen-op-decls --I /Users/jim/work/cppfort/mlir/include $in -o $out
-  description = Generate op decls from $in
+# Vars
+tblgen = mlir-tblgen
+clang = clang++
 
-rule mlir_tblgen_defs
-  command = /opt/homebrew/bin/mlir-tblgen -gen-op-defs --I /Users/jim/work/cppfort/mlir/include $in -o $out
-  description = Generate op defs from $in
+# Tblgen ops
+build include/ccek/Dialect/CCEKOps.h: tblgen include/ccek/Dialect/CCEKOps.td
+  command = $$tblgen --gen-op-decls -d mlir/include/ccek/Dialect -I mlir/include $in -o $out
 
-rule mlir_cc
-  command = clang++ -std=c++17 -fPIC $in -I /Users/jim/work/cppfort/mlir/include -I /opt/homebrew/include -c -o $out -DMLIR_PLUGIN_API_VERSION=1 -fno-exceptions
-  description = Compile MLIR $in
+build lib/Dialect/CCEKOps.cpp.inc: tblgen include/ccek/Dialect/CCEKOps.td
+  command = $$tblgen --gen-op-defs -d mlir/lib/Dialect -I mlir/include $in -o $out
 
-rule mlir_link
-  command = ar rcs $out $in
-  description = Link MLIR $out
+build lib/Dialect/CCEKTypes.cpp.inc: tblgen include/ccek/Dialect/CCEKTypes.td  # Assume TD
+  command = $$tblgen --gen-type-defs -d mlir/lib/Dialect -I mlir/include $in -o $out
 
-# Generate ops from TD
-build include/ccek/Dialect/CCEKOps.h.inc: mlir_tblgen_decls include/ccek/Dialect/CCEKOps.td
-build lib/Dialect/CCEKOps.cpp.inc: mlir_tblgen_defs include/ccek/Dialect/CCEKOps.td
+# Dialect
+build lib/libCCEK.so: cxx lib/Dialect/CCEKDialect.cpp lib/Transforms/Lowering.cpp include/ccek/Dialect/CCEKOps.h.inc
+  cxxflags = -I mlir/include -I mlir/lib -shared -fPIC
+  linkflags = -lMLIRCore -lMLIRIR -lMLIRPass -lMLIRTransforms -lMLIRAsync -lMLIRLLVM -lMLIRArith -lMLIRCF -lMLIRFunc
 
-# Compile Dialect (depend on generated)
-build lib/Dialect/CCEKDialect.o: mlir_cc lib/Dialect/CCEKDialect.cpp | include/ccek/Dialect/CCEKOps.h.inc lib/Dialect/CCEKOps.cpp.inc
-build libCCEK.a: mlir_link lib/Dialect/CCEKDialect.o
+# Tool
+build tools/ccek-opt: cxx tools/ccek-opt/main.cpp
+  cxxflags = -I mlir/include -I mlir/lib
+  linkflags = -lCCEK -lMLIRCore -lMLIRSupport
 
-# Compile Transforms
-build lib/Transforms/Lowering.o: mlir_cc lib/Transforms/Lowering.cpp
-build libCCEKTransforms.a: mlir_link lib/Transforms/Lowering.o
+# Test lit
+build test_mlir: phony
+  command = lit test/Cpp2ToMLIR
+  description = Run MLIR lit tests
 
-# Final lib
-build libCCEK.so: phony | libCCEK.a libCCEKTransforms.a  # Plugin stub
-
-# LIT tests
-rule run_lit
-  command = python3 $in -v
-  description = Run lit tests $in
-
-build mlir_tests: run_lit test/lit.cfg.py
-
-default libCCEK.a mlir_tests
+default lib/libCCEK.so tools/ccek-opt test_mlir

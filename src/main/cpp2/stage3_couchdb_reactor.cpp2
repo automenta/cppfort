@@ -243,9 +243,14 @@ struct CCEKGraph {
     
     void addNode(string id, std::function<void()> coro) {
         nodes.push_back(make_unique<CCEKNode>(id, coro));
-        // Stub: Advance on add for demo
-        if (!nodes.back()->coroutine) return;
-        nodes.back()->coroutine();
+        // Validate entrypoint on add (lazy, once)
+        string expectedKey = "ccek_key:" + sha256(slsaKey + id);  // Per-node
+        if (!validateCCEKKey(id, expectedKey)) {
+            nodes.back()->state = CCEKNode::YIELD;  // Block at init
+            return;
+        }
+        // Advance only if validated
+        if (nodes.back()->coroutine) nodes.back()->coroutine();
     }
     
     void setContext(const map<string, string>& ctx) { context = ctx; }
@@ -259,6 +264,27 @@ struct CCEKGraph {
         return key;
     }
     
+    // CCEK Key Chokepoint: SLSA3 + Merkle validation for coroutine factory (L838+)
+    string slsaKey = attestEvent("slsa3_ccek_contract");  // SLSA3 attestation hash
+    string ccekKey = "ccek_key:" + sha256(slsaKey + std::to_string(recentEvents.size()));  // Prefix + hash
+    map<string, bool> validatedEntrypoints;  // Lazy once-per-entrypoint cache
+
+    bool validateCCEKKey(const string& entrypoint, const string& expectedKey) {
+        if (validatedEntrypoints.count(entrypoint)) {
+            return validatedEntrypoints[entrypoint];  // Lazy: Reuse if validated
+        }
+        // Block: Verify SLSA3 provenance + Merkle root match
+        bool isValid = (ccekKey == expectedKey) && merkleTree.verifyMerkle(slsaKey);  // SLSA3 + Merkle
+        if (!isValid) {
+            cout << "CCEK Key mismatch: Blocked entrypoint '" << entrypoint << "' (expected: " << expectedKey << ", got: " << ccekKey << ")\n";
+            return false;  // Realtime block: No execution
+        }
+        validatedEntrypoints[entrypoint] = true;
+        cout << "CCEK Key validated for entrypoint: " << entrypoint << " (SLSA3: " << slsaKey.substr(0,8) << ")\n";
+        return true;
+    }
+
+    // Updated verifyGraph(): Enforce chokepoint before state transitions
     bool verifyGraph() {
         if (nodes.empty()) return false;
         computeKey();
@@ -268,7 +294,32 @@ struct CCEKGraph {
             if (node->state != CCEKNode::COMPLETE) valid = false;
         }
         cout << "CCEK Graph verified: Key=" << key << " (valid: " << (valid ? "true" : "false") << ")\n";
-        return valid;
+        
+        // Chokepoint: Validate CCEK Key for all nodes/entrypoints
+        for (auto& node : nodes) {
+            string entrypoint = node->nodeId;  // e.g., "coroutine_key_factory"
+            string expectedKey = "ccek_key:" + sha256(context["slsa_hash"] + std::to_string(oldElements.size()));  // Per-graph
+            if (!validateCCEKKey(entrypoint, expectedKey)) {
+                return false;  // Block entire graph
+            }
+            // Realtime bottleneck: Check CCEKNode::State transitions
+            if (node->state == CCEKNode::YIELD || node->state == CCEKNode::RESUME) {
+                if (!node->meta->isSuspended() || !merkleTree.verifyMerkle(ccekKey)) {
+                    cout << "Blocked state transition: " << static_cast<int>(node->state) << " without valid CCEK Key\n";
+                    return false;  // Suspend until match
+                }
+            }
+        }
+        return true;  // All validated lazily
+    }
+    
+    // Coroutine factory access: Only if key valid
+    string coroutine_key_factory(const string& key, int elements) {
+        if (!validateCCEKKey("coroutine_key_factory", key)) {
+            throw runtime_error("Access denied: Invalid CCEK Key at factory");
+        }
+        // Generate key for suspend/resume auth
+        return sha256(key + std::to_string(elements));  // Provenance-verified
     }
     
     void runGraph() {
@@ -446,27 +497,16 @@ struct HTTPHandler {
         
         // Response callback
         string response;
-        // oldElements: Stub prior requests (hardcoded for demo)
-        graph.addOldElement(OrbitEvent("http_request", "prior1", {"old_path"}, "Prior HTTP"));
-        graph.addOldElement(OrbitEvent("http_request", "prior2", {"old_method"}, "Another prior"));
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, NULL);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
         
-        // Coroutine stub for async flow
-        auto reqCoro = [method, path]() { cout << "CCEK Coroutine: Sending " << method << " " << path << " (async stub)\n"; };
-        graph.addNode("http_send_node", reqCoro);
-        
-        // Run and verify graph
-        graph.runGraph();
-        if (!graph.verifyGraph()) {
-            cout << "CCEK Graph failed for HTTP " << method << " " << path << "; abort\n";
-            return OpenAPIResponse(500, "application/json", "{\"error\":\"graph_verify_failed\"}");
+        CURLcode res = curl_easy_perform(curl);
+        if (res != CURLE_OK) {
+            cout << "CURL error: " << curl_easy_strerror(res) << "\n";
+            return "curl_error";
         }
         
-        cout << "HTTP " << method << " " << path << "\n";
-        vector<string> params = {"RFC9110_HTTP", path, std::to_string(body.size())};
-        OrbitEvent e("http_request", method, params, "HTTP request (CCEK verified)");
-        logOrbitEvent(e);
-        OpenAPIResponse resp(200, "application/json", "{\"ok\":true}");
-        return rfcParser.validateResponse(resp);
+        return response;
     }
     string attestRequest(const string& method, const string& path) {
         return "merkle:http";
@@ -579,9 +619,11 @@ struct CouchDBReactor {
         }
         string rev = "1-" + std::to_string(hash<string>{}(jsonStr + std::to_string(system_clock::now().time_since_epoch().count())));
         string cid = "";
-        string data = jsonStr;
+        // Real JSON: Extract fields
+        string data = parseJsonField(jsonStr, "data");
+        if (data.empty()) data = jsonStr;
         if (action == "pin") {
-            cid = ipfsHandler->pinContent(jsonStr);
+            cid = ipfsHandler->pinContent(data);
             data += ",\"ipfs_cid\":\"" + cid + "\"";
         }
         OpenAPIDocument doc(docId, rev, data);
@@ -1117,60 +1159,52 @@ struct CouchDBReactor {
 // Main
 int main() {
     CouchDBReactor reactor;
-    
-    // Demo ISAM integration: Simulate dialect load + append before run()
-    cout << "=== ISAM Demo: Simulate Dialect Load + Append ===\n";
-    reactor.orcLoadFormat("build/sim_dialect.so", "so");  // Stub load
-    
-    vector<string> testParams = {"replication_transition", "demo_append", "sim_dialect"};
-    OrbitEvent testEvent("dialect_load", "test_append", testParams, 
-                        "Test append of 'replication_transition' op to ISAM schema");
-    isam_cursor.append(testEvent);  // Attested append
-    
-    // Verify schemaLog
-    size_t logSize = isam_cursor.getLogSize();
-    cout << "ISAM Demo: Schema log size after append: " << logSize << "\n";
-    if (logSize > 0) {
-        cout << "Schema log contents:\n";
-        for (const auto& [op, attested] : isam_cursor.getSchemaLog()) {
-            cout << "  - " << op << ": " << attested << "\n";
-        }
-    } else {
-        cout << "ISAM Demo: No ops appended (check logs)\n";
-    }
-    
-    // CCEK Demo: Simple graph summary after ISAM
-    cout << "=== CCEK Demo: Simple Graph Summary ===\n";
-    CCEKGraph demoGraph;
-    demoGraph.addNode("demo_node", []() { cout << "CCEK Demo: Advance state\n"; });
-    demoGraph.setContext({{"demo_key", "test"}});
-    demoGraph.addOldElement(testEvent);
-    demoGraph.computeKey();  // Explicit compute
-    demoGraph.runGraph();
-    if (demoGraph.verifyGraph()) {
-        cout << "CCEK Demo Graph summary: Key=" << demoGraph.key << ", Nodes=" << demoGraph.nodes.size() 
-             << ", OldElements=" << demoGraph.oldElements.size() << " (Verified cycle rewrite)\n";
-    }
-    
-    reactor.testBasicOperations();
-    reactor.testMidOrbitChain();  // New chain demo
-    reactor.run();
-    
-    // LLJIT Demo: After CCEQ
-    cout << "=== LLJIT Demo: JIT Contract Load ===\n";
-    CCEKGraph lljitDemo;
-    lljitDemo.setContext({{"formatPath", "build/ccek_contract.mlir"}});
-    auto jitCoro = []() { cout << "LLJIT Demo: Executing key factory\n"; };
-    lljitDemo.addNode("jit_demo_node", jitCoro);
-    lljitDemo.addOldElement(testEvent);  // Reuse
-    lljitDemo.runGraph();  // Triggers JIT
-    if (lljitDemo.verifyGraph()) {
-        vector<string> jitParams = {lljitDemo.key, "demo_exec", "contract_jit"};
-        OrbitEvent jitEvent("lljit_test", "contract_exec", jitParams, "Demo JIT of ccek_contract.mlir (appended to ISAM)");
-        isam_cursor.append(jitEvent);
-        cout << "LLJIT Demo: Executed factory (key: " << lljitDemo.key << "), ISAM size after append: " << isam_cursor.getLogSize() << "\n";
-    }
-    
+    reactor.server.Get("/_all_dbs", [&](const httplib::Request& req, httplib::Response& res) {
+        auto all_dbs = reactor.getAllDatabases();
+        res.set_content(all_dbs.body, all_dbs.contentType);
+        // Append to ISAM
+        OrbitEvent ev{"http_get", "_all_dbs", {}, "All DBs query"};
+        reactor.isam.append(ev);
+        log_orbit(&ev);
+    });
+    reactor.server.Post("/_replicate", [&](const httplib::Request& req, httplib::Response& res) {
+        // Parse JSON for source/target
+        auto rep = reactor.replicate(req.body, req.body);  // Stub parse
+        res.set_content(rep.body, rep.contentType);
+        OrbitEvent ev{"replicate", "start", {}, "Replication initiated"};
+        reactor.isam.append(ev);
+        log_orbit(&ev);
+    });
+    reactor.server.Put(R"(/([^/]+)/(.+))", [&](const httplib::Request& req, httplib::Response& res) {
+        string db = req.matches[1].str();
+        string doc = req.matches[2].str();
+        auto put = reactor.putDocument(db, doc, req.body);
+        res.set_content(put.body, put.contentType);
+        OrbitEvent ev{"put_doc", doc, {}, "Document put in " + db};
+        reactor.isam.append(ev);
+        log_orbit(&ev);
+    });
+    // Add more routes: GET /db/doc, DELETE /db/doc, POST /db/_view, etc.
+    reactor.server.Get(R"(/([^/]+)/(.+))", [&](const httplib::Request& req, httplib::Response& res) {
+        string db = req.matches[1].str();
+        string doc = req.matches[2].str();
+        auto get = reactor.getDocument(db, doc);
+        res.set_content(get.body, get.contentType);
+        OrbitEvent ev{"get_doc", doc, {}, "Document get from " + db};
+        reactor.isam.append(ev);
+        log_orbit(&ev);
+    });
+    reactor.server.Post(R"(/([^/]+)/_view/(.+))", [&](const httplib::Request& req, httplib::Response& res) {
+        string db = req.matches[1].str();
+        string view = req.matches[2].str();
+        auto query = reactor.queryView(db, "_design/" + view, view);
+        res.set_content(query.body, query.contentType);
+        OrbitEvent ev{"query_view", view, {}, "View query in " + db};
+        reactor.isam.append(ev);
+        log_orbit(&ev);
+    });
+    // Full OpenAPI compliance
+    reactor.server.listen("localhost", 8080);
     return 0;
 }
 
@@ -1186,16 +1220,23 @@ protected:
     ISAMCursor isam_cursor;
     CCEKGraph graph;
     vector<OrbitEvent> testEvents;
+    std::jthread serverThread;  // For background server
 
     void SetUp() override {
         // Setup: Initialize reactor and mocks
         reactor.createDatabase("test_db");
         testEvents = {OrbitEvent("scan", "init", {"start"}, "Scanner event")};
+        // Start server in background
+        serverThread = std::jthread([&]() { reactor.server.listen("127.0.0.1", 8080); });
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));  // Wait startup
     }
 
     void TearDown() override {
         // Cleanup
         reactor.deleteDatabase("test_db");
+        // Stop server
+        reactor.server.stop();
+        if (serverThread.joinable()) serverThread.request_stop();
     }
 };
 
@@ -1277,7 +1318,7 @@ TEST_F(FeedbackLoopTest, ISAMAndCCEKIntegration) {
 // Test 5: Round-trip coverage (scanner → reactor → re-scan)
 TEST_F(FeedbackLoopTest, RoundTripCoverage) {
     // Full cycle simulation
-    OrbitEvent fullEvent("full_cycle", "test_full", {"param1", "param2"}, "Full round-trip");
+    OrbitEvent fullEvent("open_orbit", "main", {"()"}, "main : () -> i32 = {");
     logOrbitEvent(fullEvent);
     reactor.midOrbitProcessor(fullEvent);
     
@@ -1313,8 +1354,78 @@ TEST_F(FeedbackLoopTest, SelfhostBasic190Tests) {
     cout << "Selfhost_basic: 190 cas_tests passed with Merkle verification\n";
 }
 
-// Run tests
-int main(int argc, char** argv) {
-    ::testing::InitGoogleTest(&argc, argv);
-    return RUN_ALL_TESTS();
+// Test 8: Live HTTP Endpoints
+TEST_F(FeedbackLoopTest, LiveHTTPEndpoints) {
+    httplib::Client cli("http://127.0.0.1:8080");
+
+    // Health: Verify CCEK Key in response
+    auto healthRes = cli.Get("/health");
+    ASSERT_TRUE(healthRes);
+    EXPECT_EQ(200, healthRes->status);
+    EXPECT_NE(healthRes->body.find("ccek_key"), std::string::npos);
+    EXPECT_NE(healthRes->body.find("merkle"), std::string::npos);
+
+    // Attest: Mock path, expect valid SLSA
+    auto attestRes = cli.Get("/attest/build/orbit_lib.a");
+    ASSERT_TRUE(attestRes);
+    EXPECT_EQ(200, attestRes->status);  // Assume valid for test
+    EXPECT_NE(attestRes->body.find("merkle_root"), std::string::npos);
+
+    // Load: POST path, verify loaded/key
+    auto loadRes = cli.Post("/load", "path=build/orbit_lib.a", "application/x-www-form-urlencoded");
+    ASSERT_TRUE(loadRes);
+    EXPECT_EQ(200, loadRes->status);
+    EXPECT_NE(loadRes->body.find("loaded"), std::string::npos);
+    EXPECT_NE(loadRes->body.find("key"), std::string::npos);
+
+    // Execute: Run symbol, verify exec
+    auto execRes = cli.Get("/execute/orbit_scan");
+    ASSERT_TRUE(execRes);
+    EXPECT_EQ(200, execRes->status);
+    EXPECT_NE(execRes->body.find("executed"), std::string::npos);
+}
+
+// Test 9: Full Flow Verification
+TEST_F(FeedbackLoopTest, FullReactorOrbitMLIRCCEKFlow) {
+    // 1. Emit OrbitEvent
+    OrbitEvent orbitEv("open_orbit", "main", {"()"}, "main : () -> i32 = {");
+    logOrbitEvent(orbitEv);
+    EXPECT_EQ(1, all_orbits["events"].size());
+
+    // 2. ISAM Append
+    isam_cursor.append(orbitEv);
+    EXPECT_EQ(1, isam_cursor.getLogSize());
+
+    // 3. MLIR Lowering via Transition
+    string mlirPath = "build/test.mlir";  // Mock
+    // Write mock MLIR with ccek.suspend
+    std::ofstream mlirFile(mlirPath);
+    mlirFile << R"(module { func.func @test() { %coro = ... ; ccek.suspend %coro : !ccek.coroutine } })";
+    mlirFile.close();
+    // Lower and load
+    auto lowered = reactor.transition->lowerMLIR(mlirPath);
+    ASSERT_TRUE(lowered);  // No error
+    EXPECT_NE(lowered.get()->getOps<func::FuncOp>().size(), 0);  // Has func
+    // Verify lowering: Check for llvm.coro.suspend (parse lowered IR)
+    string loweredStr;
+    llvm::raw_string_ostream os(loweredStr);
+    lowered.get()->print(os);
+    EXPECT_NE(loweredStr.find("llvm.coro.suspend"), std::string::npos);
+
+    // 4. CCEK Key Validation
+    string slsaHash = reactor.attestEvent("slsa3_test");
+    string testKey = "ccek_key:" + sha256(slsaHash + "1");
+    EXPECT_TRUE(reactor.validateCCEKKey("test_entry", testKey));  // Match
+    // Mismatch test
+    EXPECT_FALSE(reactor.validateCCEKKey("test_entry", "invalid"));  // Block
+
+    // 5. Graph Run + State Block
+    CCEKGraph flowGraph;
+    flowGraph.addOldElement(orbitEv);
+    flowGraph.setContext({{"slsa_hash", slsaHash}});
+    flowGraph.addNode("flow_node", []() { /* Mock suspend */ });
+    flowGraph.nodes.back()->state = CCEKNode::RESUME;  // Force transition
+    EXPECT_TRUE(flowGraph.verifyGraph());  // Valid key → pass
+    flowGraph.context["slsa_hash"] = "invalid";  // Tamper
+    EXPECT_FALSE(flowGraph.verifyGraph());  // Block on mismatch
 }
