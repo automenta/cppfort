@@ -1,596 +1,298 @@
-#include <iostream>
+#include <fstream>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
-#include <memory>
 #include <atomic>
-#include <array>
-#include <span>
-#include <optional>
-#include <utility>
-#include <cstdint>
-#include <cstring>
-#include <algorithm>
-#include <unordered_map>
-#include <mutex>
+#include <cstdio>
 #include <openssl/sha.h>
-#include <fstream>
 #include <thread>
-#include <future>  // For concurrent tests
 
-using u8 = std::uint8_t;
-using u64 = std::uint64_t;
-using i32 = std::int32_t;
+#include "stage3_isam_cursor.h2"
+
 using str = std::string;
+using u64 = std::uint64_t;
 using usize = std::size_t;
-using u16 = std::uint16_t;
-using u32 = std::uint32_t;
 
-// LSM-tree level structure
-struct SSTable {
-    std::string filename;
-    size_t size;
-    uint64_t min_key;
-    uint64_t max_key;
-    std::unordered_set<uint64_t> keys;  // Simplified - real: bloom filter + SSTable index
-    std::vector<std::pair<uint64_t, std::string>> data;  // Key-value pairs
-    uint64_t generation;
-};
+// ISAMCursor implementation (flat, append-only, Stage0k-inspired)
 
-class LSMTree {
-private:
-    struct Level {
-        std::vector<std::unique_ptr<SSTable>> tables;
-        size_t max_size;
-        double fanout;  // 10x size growth per level
-        
-        Level(size_t max_tables = 10) : max_size(max_tables), fanout(10.0) {}
-        
-        bool is_full() const { return tables.size() >= max_size; }
-        
-        void add_table(std::unique_ptr<SSTable> table) {
-            tables.push_back(std::move(table));
-            // Sort by min_key for efficient merging
-            std::sort(tables.begin(), tables.end(), [](const auto& a, const auto& b) {
-                return a->min_key < b->min_key;
-            });
+// Append: Inspired by columnar immutable cursors; append to L0 (recent cache), flush to immutable L1+ levels.
+// Compact: Merge overlapping ranges, keep latest (columnar join idiom: compose cursors, drop duplicates).
+// Queries: Bottom-up traversal (L0 recent → Ln immutable) for consistent reads.
+
+ISAMCursor::ISAMCursor(int capacity) : capacity_(capacity) {
+    levels_.reserve(3);
+    if (levels_.empty()) {
+        levels_.emplace_back();
+        levels_[0].max_size = capacity / 2;  // L0 smaller for recent cache
+    }
+    load_from_file();
+    // Mirror public counter for compatibility
+    this->total_entries = total_entries_.load();
+
+    // Optional async: In constructor, after load_from_file():
+    // std::jthread compactThread([this] { while (true) { std::this_thread::sleep_for(10s); compact(); } }); but comment out for now
+}
+
+str ISAMCursor::hex_sha256(const str& input) const {
+    unsigned char hash[SHA256_DIGEST_LENGTH];
+    SHA256(reinterpret_cast<const unsigned char*>(input.data()), input.size(), hash);
+    char buf[3];
+    str hex;
+    for (int i = 0; i < SHA256_DIGEST_LENGTH; ++i) {
+        std::snprintf(buf, sizeof(buf), "%02x", hash[i]);
+        hex += buf;
+    }
+    return hex;
+}
+
+void ISAMCursor::append_to_file(const str& level_prefix, const str& line) {
+    str fname = level_prefix + ".log";
+    std::ofstream out(fname, std::ios::app);
+    if (out.is_open()) { out << line << '\n'; }
+}
+
+void ISAMCursor::load_from_file() {
+    std::lock_guard<std::mutex> lock(mtx_);
+
+    // Load existing levels
+    for (u64 lvl = 0; lvl < levels_.size(); ++lvl) {
+        str fname = "level" + std::to_string(lvl) + ".log";
+        std::ifstream in(fname);
+        if (!in.is_open()) continue;
+        auto& level = levels_[lvl];
+        str line;
+        while (std::getline(in, line)) {
+            if (line.empty()) continue;
+            // Parse: id|merkle|module|type|data
+            size_t p1 = line.find('|');
+            if (p1 == str::npos) continue;
+            u64 id = std::stoull(line.substr(0, p1));
+            size_t p2 = line.find('|', p1 + 1);
+            if (p2 == str::npos) continue;
+            str merkle = line.substr(p1 + 1, p2 - p1 - 1);
+            size_t p3 = line.find('|', p2 + 1);
+            if (p3 == str::npos) continue;
+            str module = line.substr(p2 + 1, p3 - p2 - 1);
+            size_t p4 = line.find('|', p3 + 1);
+            if (p4 == str::npos) continue;
+            str type = line.substr(p3 + 1, p4 - p3 - 1);
+            str data = line.substr(p4 + 1);
+            level.records.push_back(EventRecord{id, module, type, data, merkle});
+            if (id >= next_id_) next_id_ = id + 1;
+            total_entries_++;
+            // Chain merkle for level
+            level.merkle_root = hex_sha256(level.merkle_root + merkle);
         }
-        
-        std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
-            // Binary search over tables
-            for (const auto& table : tables) {
-                if (key >= table->min_key && key <= table->max_key) {
-                    auto it = std::lower_bound(table->data.begin(), table->data.end(), std::make_pair(key, ""),
-                        [](const auto& a, const auto& b) { return a.first < b.first; });
-                    if (it != table->data.end() && it->first == key) {
-                        return *it;
-                    }
-                }
-            }
-            return std::nullopt;
-        }
-    };
-    
-    std::vector<Level> levels;
-    std::mutex level_mutex_;
-    std::vector<std::unique_ptr<SSTable>> memtable;
-    size_t memtable_size_limit = 64 * 1024;  // 64KB
-    uint64_t next_generation = 0;
-    std::string data_dir = "./lsm_data";
-    
-    void flush_memtable() {
-        if (memtable.size() < memtable_size_limit) return;
-        
-        auto table = std::make_unique<SSTable>();
-        table->generation = next_generation++;
-        table->filename = data_dir + "/sstable_" + std::to_string(table->generation);
-        
-        // Sort memtable entries by key
-        std::sort(memtable.begin(), memtable.end(), [](const auto& a, const auto& b) {
-            return a.first < b.first;
+        // Sort levels by id descending for recent-first (L0 highest ids)
+        std::sort(level.records.begin(), level.records.end(), [](const EventRecord& a, const EventRecord& b) {
+            return a.id > b.id;
         });
-        
-        // Write to SSTable file (binary format)
-        std::ofstream out(table->filename, std::ios::binary);
-        if (out.is_open()) {
-            for (const auto& kv : memtable) {
-                uint64_t key_size = kv.first.to_string().size();
-                uint64_t value_size = kv.second.size();
-                out.write(reinterpret_cast<const char*>(&key_size), sizeof(key_size));
-                out.write(kv.first.to_string().c_str(), key_size);
-                out.write(reinterpret_cast<const char*>(&value_size), sizeof(value_size));
-                out.write(kv.second.c_str(), value_size);
-                table->keys.insert(kv.first);
-                table->data.push_back(kv);
-                table->min_key = std::min(table->min_key, kv.first);
-                table->max_key = std::max(table->max_key, kv.first);
-            }
-            out.close();
-            table->size = table->data.size();
-        }
-        
-        // Add to L0 level
-        std::lock_guard<std::mutex> lock(level_mutex_);
-        levels[0].add_table(std::move(table));
-        
-        if (levels[0].is_full()) {
-            compact_level(0);
-        }
-        
-        memtable.clear();
     }
-    
-    void compact_level(size_t level_idx) {
-        std::lock_guard<std::mutex> lock(level_mutex_);
-        auto& level = levels[level_idx];
-        
-        if (level.tables.size() < level.max_size) return;
-        
-        // Merge all tables in current level
-        std::vector<std::pair<uint64_t, std::string>> merged_data;
-        std::unordered_set<uint64_t> merged_keys;
-        uint64_t min_key = std::numeric_limits<uint64_t>::max();
-        uint64_t max_key = 0;
-        
-        for (const auto& table : level.tables) {
-            for (const auto& kv : table->data) {
-                if (kv.first < min_key) min_key = kv.first;
-                if (kv.first > max_key) max_key = kv.first;
-                // Handle duplicates - keep latest (simplified)
-                merged_keys.insert(kv.first);
-                merged_data.emplace_back(kv);
-            }
-        }
-        
-        // Create merged table for next level
-        auto new_table = std::make_unique<SSTable>();
-        new_table->generation = next_generation++;
-        new_table->filename = data_dir + "/sstable_" + std::to_string(new_table->generation);
-        new_table->min_key = min_key;
-        new_table->max_key = max_key;
-        new_table->keys = std::move(merged_keys);
-        new_table->data = std::move(merged_data);
-        
-        // Write merged SSTable
-        std::ofstream out(new_table->filename, std::ios::binary);
-        if (out.is_open()) {
-            for (const auto& kv : new_table->data) {
-                uint64_t key_size = kv.first.to_string().size();
-                uint64_t value_size = kv.second.size();
-                out.write(reinterpret_cast<const char*>(&key_size), sizeof(key_size));
-                out.write(kv.first.to_string().c_str(), key_size);
-                out.write(reinterpret_cast<const char*>(&value_size), sizeof(value_size));
-                out.write(kv.second.c_str(), value_size);
-            }
-            out.close();
-            new_table->size = new_table->data.size();
-        }
-        
-        // Clear current level tables
-        level.tables.clear();
-        
-        // Add to next level if exists
-        if (level_idx + 1 < levels.size()) {
-            levels[level_idx + 1].add_table(std::move(new_table));
-            if (levels[level_idx + 1].is_full()) {
-                compact_level(level_idx + 1);
-            }
-        } else {
-            // Create next level if needed
-            levels.emplace_back(level.max_size * 10);  // 10x growth
-            levels.back().add_table(std::move(new_table));
-        }
-    }
-    
-    std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
-        std::lock_guard<std::mutex> lock(level_mutex_);
-        
-        // Multi-level traversal: search from L0 to higher levels
-        for (size_t i = 0; i < levels.size(); ++i) {
-            for (const auto& table : levels[i].tables) {
-                if (key >= table->min_key && key <= table->max_key) {
-                    // Binary search in table data
-                    auto it = std::lower_bound(table->data.begin(), table->data.end(), std::make_pair(key, ""),
-                        [](const auto& a, const auto& b) { return a.first < b.first; });
-                    if (it != table->data.end() && it->first == key) {
-                        return *it;
-                    }
-                }
-            }
-        }
-        
-        return std::nullopt;
-    }
-    
-    void put(uint64_t key, std::string value) {
-        std::lock_guard<std::mutex> lock(level_mutex_);
-        memtable.emplace_back(key, std::move(value));
-        
-        if (memtable.size() >= memtable_size_limit) {
-            flush_memtable();
-        }
-    }
-    
-    // Background compaction thread for thread-safety
-    void start_background_compaction() {
-        std::thread([this]() {
-            while (true) {
-                {
-                    std::lock_guard<std::mutex> lock(level_mutex_);
-                    for (size_t i = 0; i < levels.size(); ++i) {
-                        if (levels[i].is_full()) {
-                            compact_level(i);
-                        }
-                    }
-                }
-                std::this_thread::sleep_for(std::chrono::seconds(30));  // Compaction every 30s
-            }
-        }).detach();
-    }
-    
-    // MVCC snapshot for consistent reads
-    class Snapshot {
-    public:
-        const std::vector<Level>* levels;
-        uint64_t snapshot_time;
-        
-        Snapshot(const std::vector<Level>* l, uint64_t time) : levels(l), snapshot_time(time) {}
-        
-        std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
-            for (const auto& level : *levels) {
-                for (const auto& table : level.tables) {
-                    if (key >= table->min_key && key <= table->max_key) {
-                        auto it = std::lower_bound(table->data.begin(), table->data.end(), std::make_pair(key, ""),
-                            [](const auto& a, const auto& b) { return a.first < b.first; });
-                        if (it != table->data.end() && it->first == key) {
-                            return *it;
-                        }
-                    }
-                }
-            }
-            return std::nullopt;
-        }
-    };
-    
-    Snapshot create_snapshot() const {
-        return Snapshot(&levels, std::chrono::steady_clock::now().time_since_epoch().count());
-    }
-    
-    // Constructor initializes 7 levels with exponential sizing
-    LSMTree(size_t num_levels = 7) {
-        levels.resize(num_levels);
-        for (size_t i = 0; i < num_levels; ++i) {
-            size_t max_tables = 10 * std::pow(10, i);  // L0: 10, L1: 100, L2: 1000, etc.
-            levels[i].max_size = max_tables;
-            levels[i].fanout = 10.0;
-        }
-        std::filesystem::create_directory(data_dir);
-        start_background_compaction();
-    }
-    
-    // Thread-safe append with write amplification control
-    void append(const std::string& data) {
-        // Parse data for key (first part before '|')
-        size_t pipe_pos = data.find('|');
-        if (pipe_pos == std::string::npos) return;
-        
-        uint64_t key = std::stoull(data.substr(0, pipe_pos));
-        std::string value = data.substr(pipe_pos + 1);
-        
-        std::lock_guard<std::mutex> lock(level_mutex_);
-        memtable.emplace_back(key, std::move(value));
-        
-        if (memtable.size() >= memtable_size_limit) {
-            flush_memtable();
-        }
-    }
-    
-    // Thread-safe get with MVCC
-    std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
-        std::lock_guard<std::mutex> lock(level_mutex_);
-        return get(key);
-    }
-    
-    // Simplified serialization parsing for append
-    uint64_t parse_key(const std::string& data) const {
-        size_t pipe_pos = data.find('|');
-        if (pipe_pos == std::string::npos) return 0;
-        return std::stoull(data.substr(0, pipe_pos));
-    }
-    
-    std::string parse_value(const std::string& data) const {
-        size_t pipe_pos = data.find('|');
-        if (pipe_pos == std::string::npos) return data;
-        return data.substr(pipe_pos + 1);
-    }
-    
-    size_t total_entries = 0;
-};
 
-type ISAMCursor : struct = {
-public:
-    std::vector<Level> levels;
-    std::mutex level_mutex;
-    std::vector<std::pair<uint64_t, std::string>> memtable;
-    size_t memtable_size_limit = 64 * 1024;  // 64KB
-    uint64_t next_generation = 0;
-    std::string data_dir = "./lsm_data";
-    
-    // Public constructor with capacity parameter
-    ISAMCursor(int capacity) : capacity_(capacity) {
-        levels.resize(7);  // 7 levels
-        for (size_t i = 0; i < 7; ++i) {
-            size_t max_tables = 10 * std::pow(10, i);  // L0: 10, L1: 100, etc.
-            levels[i].max_size = max_tables;
-            levels[i].fanout = 10.0;
-        }
-        std::filesystem::create_directory(data_dir);
-        start_background_compaction();
+    // If no levels loaded, create L0
+    if (levels_.empty()) {
+        levels_.emplace_back();
+        levels_[0].max_size = capacity_ / 2;
     }
-    
-    // Thread-safe append
-    void append(const std::string& data) {
-        std::lock_guard<std::mutex> lock(level_mutex);
-        // Parse data for key (first part before '|')
-        size_t pipe_pos = data.find('|');
-        if (pipe_pos == std::string::npos) return;
-        
-        uint64_t key = std::stoull(data.substr(0, pipe_pos));
-        std::string value = data.substr(pipe_pos + 1);
-        
-        memtable.emplace_back(key, std::move(value));
-        total_entries++;
-        
-        if (memtable.size() >= memtable_size_limit) {
-            flush_memtable();
-        }
+
+    // Rebuild overall root from highest level
+    if (!levels_.empty() && !levels_.back().records.empty()) {
+        merkle_root_ = levels_.back().merkle_root;
     }
-    
-    // Thread-safe get with MVCC
-    std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
-        std::lock_guard<std::mutex> lock(level_mutex);
-        return get(key);
-    }
-    
-    // Public accessor for total entries
-    size_t total_entries() const {
-        return total_entries_;
-    }
-    
-    // Flush memtable to L0
-    void flush_memtable() {
-        if (memtable.size() < memtable_size_limit) return;
-        
-        auto table = std::make_unique<SSTable>();
-        table->generation = next_generation++;
-        table->filename = data_dir + "/sstable_" + std::to_string(table->generation);
-        
-        // Sort memtable entries by key
-        std::sort(memtable.begin(), memtable.end(), [](const auto& a, const auto& b) {
-            return a.first < b.first;
-        });
-        
-        // Write to SSTable file (binary format)
-        std::ofstream out(table->filename, std::ios::binary);
-        if (out.is_open()) {
-            for (const auto& kv : memtable) {
-                uint64_t key_size = kv.first.to_string().size();
-                uint64_t value_size = kv.second.size();
-                out.write(reinterpret_cast<const char*>(&key_size), sizeof(key_size));
-                out.write(kv.first.to_string().c_str(), key_size);
-                out.write(reinterpret_cast<const char*>(&value_size), sizeof(value_size));
-                out.write(kv.second.c_str(), value_size);
-                table->keys.insert(kv.first);
-                table->data.push_back(kv);
-                table->min_key = std::min(table->min_key, kv.first);
-                table->max_key = std::max(table->max_key, kv.first);
-            }
-            out.close();
-            table->size = table->data.size();
-        }
-        
-        // Add to L0 level
-        std::lock_guard<std::mutex> lock(level_mutex);
-        levels[0].add_table(std::move(table));
-        
-        if (levels[0].is_full()) {
-            compact_level(0);
-        }
-        
-        memtable.clear();
-    }
-    
-    // Compact level
-    void compact_level(size_t level_idx) {
-        std::lock_guard<std::mutex> lock(level_mutex);
-        auto& level = levels[level_idx];
-        
-        if (level.tables.size() < level.max_size) return;
-        
-        // Merge tables in level
-        std::vector<std::pair<uint64_t, std::string>> merged_data;
-        std::unordered_set<uint64_t> merged_keys;
-        
-        uint64_t min_key = std::numeric_limits<uint64_t>::max();
-        uint64_t max_key = 0;
-        
-        for (const auto& table : level.tables) {
-            for (const auto& kv : table->data) {
-                if (kv.first < min_key) min_key = kv.first;
-                if (kv.first > max_key) max_key = kv.first;
-                merged_keys.insert(kv.first);
-                merged_data.emplace_back(kv);
-            }
-        }
-        
-        // Create merged table for next level
-        auto new_table = std::make_unique<SSTable>();
-        new_table->generation = next_generation++;
-        new_table->filename = data_dir + "/sstable_" + std::to_string(new_table->generation);
-        new_table->min_key = min_key;
-        new_table->max_key = max_key;
-        new_table->keys = std::move(merged_keys);
-        new_table->data = std::move(merged_data);
-        
-        // Write merged SSTable
-        std::ofstream out(new_table->filename, std::ios::binary);
-        if (out.is_open()) {
-            for (const auto& kv : new_table->data) {
-                uint64_t key_size = kv.first.to_string().size();
-                uint64_t value_size = kv.second.size();
-                out.write(reinterpret_cast<const char*>(&key_size), sizeof(key_size));
-                out.write(kv.first.to_string().c_str(), key_size);
-                out.write(reinterpret_cast<const char*>(&value_size), sizeof(value_size));
-                out.write(kv.second.c_str(), value_size);
-            }
-            out.close();
-            new_table->size = new_table->data.size();
-        }
-        
-        // Clear current level tables
-        level.tables.clear();
-        
-        // Add to next level if exists
-        if (level_idx + 1 < levels.size()) {
-            levels[level_idx + 1].add_table(std::move(new_table));
-            if (levels[level_idx + 1].is_full()) {
-                compact_level(level_idx + 1);
-            }
+}
+
+bool ISAMCursor::append(const str& data) {
+    std::lock_guard<std::mutex> lock(mtx_);
+
+    // Parse module|type|data (fallbacks allowed)
+    str module = "orbit";
+    str type = "event";
+    str payload = data;
+    size_t p1 = data.find('|');
+    if (p1 != str::npos) {
+        module = data.substr(0, p1);
+        size_t p2 = data.find('|', p1 + 1);
+        if (p2 != str::npos) {
+            type = data.substr(p1 + 1, p2 - p1 - 1);
+            payload = data.substr(p2 + 1);
         } else {
-            // Create next level if needed
-            levels.emplace_back(level.max_size * 10);
-            levels.back().add_table(std::move(new_table));
+            payload = data.substr(p1 + 1);
         }
     }
-    
-    // Background compaction thread
-    void start_background_compaction() {
-        std::thread([this]() {
-            while (true) {
-                {
-                    std::lock_guard<std::mutex> lock(level_mutex);
-                    for (size_t i = 0; i < levels.size(); ++i) {
-                        if (levels[i].is_full()) {
-                            compact_level(i);
-                        }
-                    }
-                }
-                std::this_thread::sleep_for(std::chrono::seconds(30));  // Compaction every 30s
-            }
-        }).detach();
+
+    u64 id = next_id_++;
+    // Leaf = id|module|type|payload
+    str leaf = std::to_string(id) + "|" + module + "|" + type + "|" + payload;
+    str leaf_hex = hex_sha256(leaf);
+
+    // Add to L0
+    auto& l0 = levels_[0];
+    l0.records.push_back(EventRecord{id, module, type, payload, leaf_hex});
+
+    // Update L0 merkle: chain root = H(prev_root + leaf_hex)
+    l0.merkle_root = hex_sha256(l0.merkle_root + leaf_hex);
+
+    // Persist L0 line: id|leaf_hex|module|type|payload to level0.log
+    str line = std::to_string(id) + "|" + leaf_hex + "|" + module + "|" + type + "|" + payload;
+    append_to_file("level0", line);  // Modified to take level prefix
+
+    total_entries_++;
+    this->total_entries = total_entries_.load();
+
+    // Flush L0 to L1 if full
+    if (l0.records.size() >= l0.max_size) {
+        if (levels_.size() < 2) {
+            levels_.emplace_back();
+            levels_[1].max_size = l0.max_size * 2;  // Grow exponentially
+        }
+        auto& l1 = levels_[1];
+        // Simple flush: move all from L0 to L1 (no compaction yet)
+        l1.records.insert(l1.records.end(), std::make_move_iterator(l0.records.begin()), std::make_move_iterator(l0.records.end()));
+        // Update L1 merkle: chain new leaves
+        for (const auto& rec : l0.records) {
+            str l1_leaf = std::to_string(rec.id) + "|" + rec.merkle + "|" + rec.module + "|" + rec.type + "|" + rec.data;
+            l1.merkle_root = hex_sha256(l1.merkle_root + hex_sha256(l1_leaf));
+        }
+        l0.records.clear();
+        l0.merkle_root = "genesis";
+        // Persist L1 changes (stub: full dump or incremental)
+        persist_level(1);
     }
-    
-    // Private get for internal use
-    std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
-        // Multi-level traversal: search from L0 to higher levels
-        for (size_t i = 0; i < levels.size(); ++i) {
-            for (const auto& table : levels[i].tables) {
-                if (key >= table->min_key && key <= table->max_key) {
-                    auto it = std::lower_bound(table->data.begin(), table->data.end(), std::make_pair(key, ""),
-                        [](const auto& a, const auto& b) { return a.first < b.first; });
-                    if (it != table->data.end() && it->first == key) {
-                        return *it;
-                    }
-                }
-            }
-        }
-        
-        return std::nullopt;
+
+    // Capacity-limited: evict oldest from L0 if over (but max_size handles)
+    if (l0.records.size() > l0.max_size) {
+        l0.records.erase(l0.records.begin());
     }
-    
-    // Public accessor for total entries
-    size_t total_entries() const {
-        std::lock_guard<std::mutex> lock(level_mutex);
-        return total_entries_;
+
+    merkle_root_ = levels_.back().merkle_root;  // Overall root from highest level
+    compact();  // Sync call after flush for minimalism (async optional later)
+    return true;
+}
+
+void ISAMCursor::compact() {
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (levels_.size() < 2 || levels_[0].records.empty()) return;
+
+    // Merge L0 and L1
+    auto& l0 = levels_[0];
+    auto& l1 = levels_[1];
+    std::vector<EventRecord> merged;
+    merged.reserve(l0.records.size() + l1.records.size());
+    merged.insert(merged.end(), l0.records.begin(), l0.records.end());
+    merged.insert(merged.end(), l1.records.begin(), l1.records.end());
+
+    // Sort by id descending (recent first)
+    std::sort(merged.begin(), merged.end(), [](const EventRecord& a, const EventRecord& b) {
+        return a.id > b.id;
+    });
+
+    // Remove duplicates: keep latest per (module, type, data) key (simple hash or compare)
+    std::vector<EventRecord> unique;
+    if (!merged.empty()) {
+        unique.push_back(merged[0]);
+        for (size_t i = 1; i < merged.size(); ++i) {
+            const auto& curr = merged[i];
+            const auto& last = unique.back();
+            // Key: module + type + data (stub simple; real: hash)
+            str key_curr = curr.module + "|" + curr.type + "|" + curr.data;
+            str key_last = last.module + "|" + last.type + "|" + last.data;
+            if (key_curr != key_last || curr.id > last.id) {
+                unique.push_back(curr);
+            }
+        }
     }
-    
-private:
-    int capacity_;
-    std::mutex level_mutex;
-    std::vector<std::pair<uint64_t, std::string>> memtable;
-    size_t total_entries_ = 0;
-    
-    struct Level {
-        std::vector<std::unique_ptr<SSTable>> tables;
-        size_t max_size;
-        double fanout = 10.0;
-        
-        bool is_full() const { return tables.size() >= max_size; }
-        
-        void add_table(std::unique_ptr<SSTable> table) {
-            tables.push_back(std::move(table));
-            // Sort tables by min_key for efficient merging
-            std::sort(tables.begin(), tables.end(), [](const auto& a, const auto& b) {
-                return a->min_key < b->min_key;
-            });
+
+    // Replace L1 with compacted (move to L1, clear L0)
+    l1.records = std::move(unique);
+    l1.merkle_root = "genesis";  // Re-chain
+    for (const auto& rec : l1.records) {
+        str leaf_hex = hex_sha256(std::to_string(rec.id) + "|" + rec.module + "|" + rec.type + "|" + rec.data);
+        l1.merkle_root = hex_sha256(l1.merkle_root + leaf_hex);
+    }
+    l0.records.clear();
+    l0.merkle_root = "genesis";
+
+    merkle_root_ = l1.merkle_root;
+
+    // Persist compacted L1
+    persist_level(1);
+}
+
+// Add helper: void persist_level(u64 lvl) { ... } stub: append all records to level${lvl}.log
+void ISAMCursor::persist_level(u64 lvl) {
+    str fname = "level" + std::to_string(lvl) + ".log";
+    std::ofstream out(fname, std::ios::app);
+    if (out.is_open()) {
+        for (const auto& rec : levels_[lvl].records) {
+            str line = std::to_string(rec.id) + "|" + rec.merkle + "|" + rec.module + "|" + rec.type + "|" + rec.data + "\n";
+            out << line;
         }
-        
-        std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
-            // Binary search over tables
-            for (const auto& table : tables) {
-                if (key >= table->min_key && key <= table->max_key) {
-                    auto it = std::lower_bound(table->data.begin(), table->data.end(), std::make_pair(key, ""),
-                        [](const auto& a, const auto& b) { return a.first < b.first; });
-                    if (it != table->data.end() && it->first == key) {
-                        return *it;
-                    }
-                }
-            }
-            return std::nullopt;
+    }
+}
+
+std::optional<std::pair<u64, str>> ISAMCursor::get(u64 id) const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    // Scan L0 first (recent)
+    for (const auto& lvl : levels_) {
+        for (const auto& r : lvl.records) {
+            if (r.id == id) return {{id, r.data}};
         }
-    };
-    
-    std::vector<Level> levels;
-    std::mutex level_mutex;
-    
-    struct SSTable {
-        std::string filename;
-        size_t size = 0;
-        uint64_t min_key = std::numeric_limits<uint64_t>::max();
-        uint64_t max_key = 0;
-        std::unordered_set<uint64_t> keys;
-        std::vector<std::pair<uint64_t, std::string>> data;
-        uint64_t generation;
-        
-        void write(const std::string& filename) {
-            std::ofstream out(filename, std::ios::binary);
-            if (!out.is_open()) return;
-            
-            for (const auto& kv : data) {
-                uint64_t key_size = kv.first.to_string().size();
-                uint64_t value_size = kv.second.size();
-                out.write(reinterpret_cast<const char*>(&key_size), sizeof(key_size));
-                out.write(kv.first.to_string().c_str(), key_size);
-                out.write(reinterpret_cast<const char*>(&value_size), sizeof(value_size));
-                out.write(kv.second.c_str(), value_size);
-            }
-            out.close();
-            size = data.size();
+    }
+    return std::nullopt;
+}
+
+usize ISAMCursor::total_entries_count() const { return total_entries_.load(); }
+
+str ISAMCursor::get_last_root() const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    return merkle_root_;
+}
+
+std::vector<EventRecord> ISAMCursor::find_by_module(const str& module) const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    std::vector<EventRecord> out;
+    for (const auto& lvl : levels_) {
+        for (const auto& r : lvl.records) {
+            if (r.module == module) out.push_back(r);
         }
-        
-        static std::unique_ptr<SSTable> read(const std::string& filename) {
-            auto table = std::make_unique<SSTable>();
-            std::ifstream in(filename, std::ios::binary);
-            if (!in.is_open()) return nullptr;
-            
-            while (in.good()) {
-                uint64_t key_size, value_size;
-                if (!in.read(reinterpret_cast<char*>(&key_size), sizeof(key_size))) break;
-                if (!in.read(reinterpret_cast<char*>(&value_size), sizeof(value_size))) break;
-                
-                std::string key_str(key_size, '\0');
-                in.read(&key_str[0], key_size);
-                std::string value_str(value_size, '\0');
-                in.read(&value_str[0], value_size);
-                
-                uint64_t key = std::stoull(key_str);
-                table->data.emplace_back(key, value_str);
-                table->keys.insert(key);
-                table->min_key = std::min(table->min_key, key);
-                table->max_key = std::max(table->max_key, key);
-            }
-            in.close();
-            table->size = table->data.size();
-            return table;
+    }
+    // Sort recent first (id desc)
+    std::sort(out.begin(), out.end(), [](const EventRecord& a, const EventRecord& b) { return a.id > b.id; });
+    return out;
+}
+
+std::vector<EventRecord> ISAMCursor::find_by_event_type(const str& type) const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    std::vector<EventRecord> out;
+    for (const auto& lvl : levels_) {
+        for (const auto& r : lvl.records) {
+            if (r.type == type) out.push_back(r);
         }
-    };
-};
+    }
+    std::sort(out.begin(), out.end(), [](const EventRecord& a, const EventRecord& b) { return a.id > b.id; });
+    return out;
+}
+
+std::vector<EventRecord> ISAMCursor::get_recent(usize n) const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    std::vector<EventRecord> out;
+    // L0 full (recent)
+    out.insert(out.end(), levels_[0].records.begin(), levels_[0].records.end());
+    // If need more, add from L1 top
+    if (out.size() < n && levels_.size() > 1) {
+        auto& l1 = levels_[1].records;
+        usize add = std::min(n - out.size(), l1.size());
+        // Assume L1 sorted desc id
+        out.insert(out.end(), l1.end() - add, l1.end());
+    }
+    // Truncate to n
+    if (out.size() > n) out.resize(n);
+    return out;
+}
+
+std::vector<EventRecord> ISAMCursor::get_level(u64 level) const {
+    if (level >= levels_.size()) return {};
+    std::lock_guard<std::mutex> lock(mtx_);
+    return levels_[level].records;
+}

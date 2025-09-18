@@ -16,6 +16,8 @@
 #include "stage3_isam_cursor.h2"  // Persistence
 #include "reactor_transition.h2"  // Cpp2 processing
 #include "orbit_rings.h2"  // For events
+#include <base64.h>  // Assume simple base64 impl or inline
+#include <sha1.h>  // For WS accept key (stub or inline)
 
 using json = nlohmann::json;
 using str = std::string;
@@ -117,7 +119,7 @@ std::expected<MCPResponse, str> handleMCPRequest(const MCPRequest& req) {
         if (global_isam) {
             str context_key = "context_" + std::to_string(std::hash<str>{}(file));
             global_isam->append(context_key + "|" + content.substr(0, 100));  // Truncate
-            size_t entries = global_isam->total_entries();
+            size_t entries = global_isam->total_entries_count();
             
             // Process with Reactor for Cpp2 responses
             if (global_reactor) {
@@ -132,7 +134,7 @@ std::expected<MCPResponse, str> handleMCPRequest(const MCPRequest& req) {
                 return MCPResponse({{"context", processed}, {"events", entries}}, {}, req.id);
             }
         }
-        str context = "Context for " + file + ": " + std::to_string(global_isam ? global_isam->total_entries() : 0) + " events";
+        str context = "Context for " + file + ": " + std::to_string(global_isam ? global_isam->total_entries_count() : 0) + " events";
         return MCPResponse({{"context", context}}, {}, req.id);
     } else if (req.method == "update_model") {
         json update = req.params.value("update", json{});
@@ -218,22 +220,136 @@ private:
 
     // Local TCP listener (Unix socket fallback stub)
     void start_listener(int port = 5001) {
-        acceptor_ = tcp::acceptor(tcp::v4(), tcp::endpoint(tcp::v4::any(), port));  // Stub
-        std::cout << "[MCP] Server listening on port " << port << std::endl;
-        
-        // Worker threads for async handling
-        for (int i = 0; i < 4; ++i) {
-            worker_threads_.emplace_back([this, i]() {
-                while (running_) {
-                    // Accept connection (stub)
-                    tcp::socket sock(acceptor_);  // Stub accept
-                    MCPConnectionCoroutine conn(std::move(sock));
-                    auto coro = conn.handleMCPConnection();
-                    // Destroy handle to resume (stub)
-                    co_await MCPAwaitable{};  // Simulate
-                }
-            });
+        int sock = socket(AF_INET, SOCK_STREAM, 0);
+        if (sock < 0) return;
+        struct sockaddr_in addr = {};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(port);
+        addr.sin_addr.s_addr = INADDR_ANY;
+        if (bind(sock, (struct sockaddr*)&addr, sizeof(addr)) < 0) return;
+        if (listen(sock, SOMAXCONN) < 0) return;
+        std::cout << "[MCP] WS Server listening on port " << port << std::endl;
+
+        while (running_) {
+            int client = accept(sock, nullptr, nullptr);
+            if (client > 0) {
+                std::thread([this, client]() {
+                    handleWSConnection(client);
+                }).detach();
+            }
         }
+        close(sock);
+    }
+
+    // New: WS connection handler
+    void handleWSConnection(int client) {
+        char http_buf[1024];
+        ssize_t bytes = read(client, http_buf, sizeof(http_buf) - 1);
+        if (bytes <= 0) {
+            close(client);
+            return;
+        }
+        http_buf[bytes] = '\0';
+        str request(http_buf);
+
+        // Parse HTTP for upgrade
+        str key_header = "Sec-WebSocket-Key: ";
+        size_t key_pos = request.find(key_header);
+        if (key_pos == str::npos || request.find("Upgrade: websocket") == str::npos) {
+            // Not WS upgrade
+            str error = "HTTP/1.1 400 Bad Request\r\n\r\n";
+            write(client, error.c_str(), error.size());
+            close(client);
+            return;
+        }
+
+        size_t key_end = request.find("\r\n", key_pos + key_header.size());
+        str key = request.substr(key_pos + key_header.size(), key_end - key_pos - key_header.size());
+        key = trim(key);  // Stub trim
+
+        // Compute accept key (SHA1(base64(key) + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+        str magic = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+        str concat = key + magic;
+        unsigned char sha1_hash[20];
+        SHA1(reinterpret_cast<const unsigned char*>(concat.data()), concat.size(), sha1_hash);  // Stub SHA1
+        str accept = base64_encode(sha1_hash, 20);  // Stub base64
+
+        str response = "HTTP/1.1 101 Switching Protocols\r\n"
+                       "Upgrade: websocket\r\n"
+                       "Connection: Upgrade\r\n"
+                       "Sec-WebSocket-Accept: " + accept + "\r\n\r\n";
+        write(client, response.c_str(), response.size());
+
+        // Switch to WS mode
+        bool ws_mode = true;
+        char frame_buf[4096];
+        while (ws_mode && running_) {
+            bytes = read(client, frame_buf, sizeof(frame_buf));
+            if (bytes <= 0) break;
+
+            // Parse WS frame (simplified for text, assume client-masked)
+            u8 opcode = frame_buf[0] & 0x0F;
+            if (opcode == 0x8) {  // Close
+                break;
+            }
+            if (opcode != WS_OPCODE_TEXT) continue;
+
+            bool masked = (frame_buf[1] & WS_MASK_CLIENT);
+            u64 payload_len = frame_buf[1] & 0x7F;
+            usize mask_offset = 2;
+            if (payload_len == 126) {
+                payload_len = (frame_buf[2] << 8) | frame_buf[3];
+                mask_offset = 4;
+            } else if (payload_len == 127) {
+                // 64-bit len (stub)
+                payload_len = 0;
+                mask_offset = 10;
+            }
+
+            bool has_mask = masked;
+            u32 mask[4];
+            if (has_mask) {
+                memcpy(mask, frame_buf + mask_offset, 4);
+                mask_offset += 4;
+            }
+
+            str payload((char*)frame_buf + mask_offset, payload_len);
+            if (has_mask) {
+                for (usize i = 0; i < payload_len; ++i) {
+                    payload[i] ^= mask[i % 4];
+                }
+            }
+
+            // Parse JSON-RPC
+            try {
+                json j = json::parse(payload);
+                if (j.contains("method")) {
+                    MCPRequest req(j["method"], j.value("params", json{}), j.value("id", ""));
+                    auto resp_opt = handleMCPRequest(req);
+                    json resp;
+                    if (resp_opt) {
+                        resp = {{"jsonrpc", "2.0"}, {"result", resp_opt->result}, {"id", resp_opt->id}};
+                    } else {
+                        resp = {{"jsonrpc", "2.0"}, {"error", {{"code", -32603}, {"message", resp_opt.error()}}}, {"id", req.id}};
+                    }
+                    str resp_str = resp.dump();
+
+                    // Write WS frame (unmasked text)
+                    u8 frame[10 + resp_str.size()];
+                    frame[0] = WS_FIN | WS_OPCODE_TEXT;
+                    if (resp_str.size() < 126) {
+                        frame[1] = resp_str.size();
+                        memcpy(frame + 2, resp_str.data(), resp_str.size());
+                        write(client, frame, 2 + resp_str.size());
+                    } else {
+                        // Larger (stub for small payloads)
+                    }
+                }
+            } catch (...) {
+                // Error frame (stub)
+            }
+        }
+        close(client);
     }
 
     // Security: SLSA-attested events to rings

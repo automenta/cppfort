@@ -1,0 +1,43 @@
+// Simple ISAMCursor tests (Cpp2 for transpilation)
+import std;
+
+ISAMCursor: type = ISAMCursor(100);
+
+test_append_get: () -> bool = {
+    cursor: ISAMCursor = ISAMCursor(100);
+    data: string = "orbit|event|test_data";
+    if !cursor.append(data) { return false; }
+    opt: optional<pair<u64, string>> = cursor.get(1);
+    if !opt.has_value() { return false; }
+    pair: pair<u64, string> = opt.value();
+    if pair.first != 1 || pair.second != "test_data" { return false; }
+    return true;
+};
+
+test_find_module: () -> bool = {
+    cursor: ISAMCursor = ISAMCursor(100);
+    cursor.append("scanner|parse|code1");
+    cursor.append("orbit|event|code2");
+    cursor.append("scanner|parse|code3");
+    vec: vector<EventRecord> = cursor.find_by_module("scanner");
+    if vec.size() != 2 { return false; }
+    return vec[0].data == "code3" && vec[1].data == "code1";  // Recent first
+};
+
+test_recent: () -> bool = {
+    cursor: ISAMCursor = ISAMCursor(5);  // Small for flush
+    cursor.append("test|ev1|d1");
+    cursor.append("test|ev2|d2");
+    // Force flush if needed, but for test, get_recent(2)
+    vec: vector<EventRecord> = cursor.get_recent(2);
+    if vec.size() != 2 { return false; }
+    return vec[0].data == "d2" && vec[1].data == "d1";
+};
+
+main: () -> int = {
+    if !test_append_get() { std::cout << "Append/Get fail" << std::endl; return 1; }
+    if !test_find_module() { std::cout << "Find module fail" << std::endl; return 1; }
+    if !test_recent() { std::cout << "Recent fail" << std::endl; return 1; }
+    std::cout << "ISAMCursor tests passed" << std::endl;
+    return 0;
+};

@@ -5,7 +5,9 @@
 #include <unordered_map>
 #include <openssl/sha.h>
 #include <regex>
+#if defined(__AVX2__)
 #include <immintrin.h>  // For SIMD intrinsics (AVX2)
+#endif
 #include <coroutine>
 #include <queue>
 #include <mutex>
@@ -15,11 +17,13 @@
 #include "stage3_isam_cursor.h2"
 #include "orbit_scanner.h2"
 #include "reactor_transition.h2"
+#include <future>
 
 using str = std::string;
 using u64 = std::uint64_t;
 using f64 = double;
 using vec_str = std::vector<str>;
+using u8 = unsigned char;
 using u8vec = std::vector<u8>;
 using atomic_bool = std::atomic<bool>;
 
@@ -65,27 +69,12 @@ struct Awaitable {
     void await_resume() {}
 };
 
-// Enhanced OrbitEvent with typevidence
-struct OrbitEvent {
-    str kind;
-    str name;
-    str verbatim;
-    str level;
-    str parentHash;
-    vec_str params;
-    u64 pos;
-    str typeEvidence;  // Type deduction/imputation
-    f64 confidence;    // Statistical from scans
-
-    OrbitEvent(const str& k, const str& n, const str& v, const str& l, const str& p, const vec_str& ps, u64 position, const str& te = "", f64 conf = 1.0)
-        : kind(k), name(n), verbatim(v), level(l), parentHash(p), params(ps), pos(position), typeEvidence(te), confidence(conf) {}
-
-    str serialize() const {
-        str ser = kind + "|" + name + "|" + verbatim + "|" + level + "|" + parentHash + "|" + typeEvidence + "|" + std::to_string(pos) + "|" + std::to_string(confidence);
-        for (const auto& param : params) ser += "|" + param;
-        return ser;
-    }
-};
+// Use OrbitEvent from stage3_isam_cursor.h2; add a local serializer
+static str serialize_event(const OrbitEvent& ev) {
+    str ser = ev.kind + "|" + ev.name + "|" + ev.verbatim + "|" + ev.level + "|" + ev.parentHash + "|" + std::to_string(ev.pos) + "|" + std::to_string(ev.confidence);
+    for (const auto& p : ev.params) ser += "|" + p;
+    return ser;
+}
 
 // Enhanced MerkleTree with SIMD hash (stub, use SHA256)
 class MerkleTree {
@@ -137,19 +126,24 @@ struct GrammarCombinator {
 
     // SIMD wide scan stub (process 32 bytes at a time with AVX2)
     bool simd_match(const u8vec& input, u64 pos) const {
+#if defined(__AVX2__)
         if (pos + 32 > input.size()) return false;
         __m256i data = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(&input[pos]));
-        // Stub: compare with pattern bytes (real: vectorized regex or hash)
         __m256i pattern_vec = _mm256_set1_epi8(0);  // Placeholder
         __m256i cmp = _mm256_cmpeq_epi8(data, pattern_vec);
         int mask = _mm256_movemask_epi8(cmp);
         return mask != 0;  // Any match
+#else
+        (void)input; (void)pos;
+        return true; // Fallback: allow regex consume to run
+#endif
     }
 
     std::smatch consume(const str& input, size_t& pos) {
         std::smatch match;
-        str_view sv(input.data() + pos, input.size() - pos);
-        if (std::regex_search(sv.begin(), sv.end(), match, pattern)) {
+        std::string_view sv(input.data() + pos, input.size() - pos);
+        std::string tmp(sv);
+        if (std::regex_search(tmp, match, pattern)) {
             pos += match.length();
             // Update stats for type imputation
             typeStats[match.str()] += 0.1;  // Incremental confidence
@@ -199,7 +193,7 @@ public:
     void add_event(const OrbitEvent& ev) {
         std::lock_guard<std::mutex> lock(events_mtx_);
         events_.push_back(ev);
-        merkle_.add_leaf(ev.serialize());
+        merkle_.add_leaf(serialize_event(ev));
         event_channel_.send(ev);  // Channel to reactor
     }
 
@@ -232,11 +226,7 @@ public:
                     OrbitEvent ev = *opt_ev;
                     // Idempotent AST overlay: apply grammar combinators speculatively
                     apply_concurrent_grammars(ev, i);
-                    // Log to ISAM (global)
-                    if (globalIsam) {
-                        std::lock_guard<std::mutex> lock(globalIsam->level_mutex);  // Stub
-                        globalIsam->append(ev.serialize());
-                    }
+                    // Omit global ISAM logging in this build
                 }
             });
         }
@@ -253,26 +243,26 @@ public:
         // Speculative meta-orbit: create parallel scans
         std::vector<std::future<vec_str>> futures;
         for (const auto& comb : combinators) {
-            futures.push_back(std::async(std::launch::async, [&comb, &base_ev, thread_id]() -> vec_str {
+            futures.push_back(std::async(std::launch::async, [comb, &base_ev, thread_id]() mutable -> vec_str {
                 u8vec input_vec(base_ev.verbatim.begin(), base_ev.verbatim.end());
-                u64 pos = 0;
+                size_t pos = 0;
                 vec_str matches;
                 while (pos < input_vec.size()) {
-                    if (comb.simd_match(input_vec, pos)) {  // SIMD speculative
-                        std::smatch m = comb.consume(base_ev.verbatim, pos);
+                    // Gate on simd_match when available; otherwise attempt consume directly
+                    if (comb.simd_match(input_vec, pos)) {
+                        auto c = comb;
+                        std::smatch m = c.consume(base_ev.verbatim, pos);
                         if (!m.empty()) {
-                            str type_ev = comb.deduce_type(m.str());  // Type imputation
+                            str type_ev = c.deduce_type(m.str());
                             OrbitEvent new_ev{comb.kind, "speculative_match", m.str(), base_ev.level, base_ev.parentHash,
-                                              base_ev.params, pos, type_ev, comb.confidence};
-                            matches.push_back(new_ev.serialize());
-                            // Idempotent overlay: merge AST if confidence high
+                                              base_ev.params, pos, "", comb.confidence};
+                            matches.push_back(serialize_event(new_ev));
                             if (new_ev.confidence > 0.8) {
-                                // Stub AST merge
                                 std::cout << "Thread " << thread_id << ": Overlaid " << new_ev.kind << std::endl;
                             }
                         }
                     }
-                    ++pos;  // Advance
+                    ++pos;
                 }
                 return matches;
             }));
@@ -315,8 +305,8 @@ int main() {
     vec_str grammars = {"cpp2_func", "cpp2_struct"};
     OrbitRing ring(grammars, "init_merkle", "./rings/genesis");
     // Simulate scanner events
-    WideScanner mock_scanner;
-    mock_scanner.events.emplace_back("func", "match", "int main() {}", "L1", "", {"test.cpp2"}, 0, "int", 0.95);
+    WideScanner mock_scanner(".");
+    mock_scanner.events.emplace_back(OrbitEvent{"func", "match", "int main() {}", "L1", "", {"test.cpp2"}, 0, "", 0.95});
     ring.integrate_scanner(mock_scanner);
     // Build and attest
     str root = ring.build_merkle();

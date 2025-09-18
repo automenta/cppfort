@@ -1,0 +1,30 @@
+#include "../src/main/cpp2/stage3_isam_cursor.h2"
+#include <iostream>
+
+int main() {
+    ISAMCursor isam(1000);
+
+    // Test append
+    isam.append("1|value1");
+    isam.append("2|value2");
+    isam.append("3|value3");
+
+    // Test get
+    auto result1 = isam.get(1);
+    if (result1 && result1->second == "value1") {
+        std::cout << "Append/Get test passed" << std::endl;
+    }
+
+    // Test total_entries
+    if (isam.total_entries() == 3) {
+        std::cout << "Total entries test passed" << std::endl;
+    }
+
+    // Test compact (stub, but call L0)
+    isam.compact(0);
+
+    // Test Merkle root
+    std::cout << "Last root: " << isam.get_last_root("") << std::endl;
+
+    return 0;
+}

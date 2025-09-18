@@ -23,10 +23,12 @@
 #include <queue>
 #include <variant>
 #include <span>
-#include <expected>
+// Remove std::expected (C++20); use std::optional or simple returns instead
 #include <filesystem>
 #include <map>
 #include <vector>
+
+#include "stage3_isam_cursor.h2"  // Transpiled header
 
 // Stub for LLVM ORC/LLJIT (assume available)
 namespace llvm {
@@ -35,20 +37,26 @@ class LLJIT;
 }  // namespace orc
 }  // namespace llvm
 
-// Stub for ISAM storage (simple map for demo)
-class ISAMStorage {
+// Remove old ISAMStorage/ISAM stubs, replace with:
+class ISAMHooks {
 public:
-    static std::expected<void, std::string> store_request(const std::string& req) {
-        std::cout << "ISAM: Stored request " << req << std::endl;
-        return {};
+    ISAMCursor& cursor;
+    ISAMHooks(ISAMCursor& c) : cursor(c) {}
+    bool store_request(const std::string& req) {
+        // Serialize as "reactor|request|" + req
+        return cursor.append("reactor|request|" + req);
     }
-    static std::expected<std::string, std::string> load_response(const std::string& path) {
-        std::cout << "ISAM: Loaded response for " << path << std::endl;
-        return "Response from ISAM";
+    std::optional<std::string> load_response(const std::string& path) {
+        // Find by module "reactor", type "response", data contains path
+        auto records = cursor.find_by_module("reactor");
+        for (const auto& r : records) {
+            if (r.type == "response" && r.data.find(path) != std::string::npos) {
+                return r.data;
+            }
+        }
+        return std::nullopt;
     }
-    static void compact() {
-        std::cout << "ISAM: Compaction completed" << std::endl;
-    }
+    void compact() { cursor.compact(); }  // Call after batches
 };
 
 // Stub for cosign verification
@@ -108,64 +116,17 @@ template <typename T>
 using coro_handle = std::coroutine_handle<coro_promise>;
 
 // ORC/LLJIT stub
-std::optional<std::string> orcl_jit(const std::string& path) {
-    // Stub MLIR to IR to JIT
+std::optional<std::string> orcl_jit(const std::string& path, ISAMCursor& isam) {
+    // Log to ISAM
+    isam.append("orc|jit_start|" + path);
     std::string ir = mlir_lower(path);
-    // Assume successful JIT (stub)
+    // Stub "JIT": simple eval, e.g., if path contains "dummy", return hardcoded
+    if (path.find("dummy") != std::string::npos) {
+        return "JIT: func @dummy() -> i32 { return 42 } executed";
+    }
+    // Log end
+    isam.append("orc|jit_end|" + path + "|success");
     return "JIT response for " + path;
-}
-
-// ISAM stub
-class ISAM {
-public:
-    static std::string store(const std::string& req) {
-        std::cout << "ISAM store: " << req << std::endl;
-        return "stored";
-    }
-    static std::string load(const std::string& path) {
-        std::cout << "ISAM load: " << path << std::endl;
-        return "loaded from ISAM";
-    }
-};
-
-// Cosign stub
-bool cosign_verify(const std::string& sig) {
-    std::cout << "Cosign verify: " << sig << std::endl;
-    return true;
-}
-
-// Wide scanner orbit coroutine
-coro_handle<> wide_orbit_scan(int fd, CoroChannel<std::string>& req_ch) {
-    char buf[1024] = {};
-    while (true) {
-        ssize_t n = read(fd, buf, sizeof(buf) - 1);
-        if (n <= 0) co_return;
-
-        std::string req(buf, n);
-        
-        // Cosign
-        if (!cosign_verify(req)) {
-            std::string res = "Unauthorized";
-            req_ch.send(res);
-            co_await std::suspend_always{};
-            continue;
-        }
-
-        // ISAM store
-        ISAM::store(req);
-
-        // JIT
-        auto opt_res = orcl_jit(req);
-        std::string res;
-        if (opt_res) {
-            res = *opt_res;
-        } else {
-            res = ISAM::load(req);
-        }
-
-        req_ch.send(res);
-        co_await std::suspend_always{};
-    }
 }
 
 // HTTP reactor
@@ -209,17 +170,14 @@ public:
 
     void run() {
         while (true) {
-            pollfd fds[client_fds_.size()];
-            nfds_t nfds = 0;
-
+            std::vector<pollfd> fds;
+            fds.reserve(client_fds_.size());
             for (int fd : client_fds_) {
-                fds[nfds].fd = fd;
-                fds[nfds].events = POLLIN;
-                nfds++;
+                pollfd p{}; p.fd = fd; p.events = POLLIN; fds.push_back(p);
             }
 
-            if (poll(fds, nfds, 1000) > 0) {
-                for (nfds_t i = 0; i < nfds; i++) {
+            if (poll(fds.data(), static_cast<nfds_t>(fds.size()), 1000) > 0) {
+                for (nfds_t i = 0; i < fds.size(); i++) {
                     if (fds[i].revents & POLLIN) {
                         if (fds[i].fd == server_fd_) {
                             sockaddr_in client_addr{};
@@ -229,9 +187,10 @@ public:
                                 fcntl(client_fd, F_SETFL, O_NONBLOCK);
                                 client_fds_.push_back(client_fd);
 
-                                // Co-spawn wide orbit scanner
-                                coro_handle<> coro = wide_orbit_scan(client_fd, req_ch_);
-                                // Store coroutine handle (simplified)
+                                // Start scanner (blocking) in a detached thread for demo
+                                std::thread([this, client_fd]() mutable {
+                                    wide_orbit_scan(client_fd, req_ch_);
+                                }).detach();
                             }
                         } else {
                             // Handle client (simplified)
@@ -245,17 +204,55 @@ public:
     }
 };
 
+// Wide scanner orbit coroutine
+// Simplified: non-coroutine scan loop
+void wide_orbit_scan(int fd, CoroChannel<std::string>& req_ch) {
+    char buf[1024] = {};
+    while (true) {
+        ssize_t n = read(fd, buf, sizeof(buf) - 1);
+        if (n <= 0) return;
+
+        std::string req(buf, n);
+        
+        // Cosign
+        if (!cosign_verify(req)) {
+            std::string res = "Unauthorized";
+            req_ch.send(res);
+            continue;
+        }
+
+        // ISAM store
+        isam_hooks.store_request(req);  // Before cosign/JIT
+
+        // JIT
+        auto opt_res = orcl_jit(req, isam_hooks.cursor);
+        std::string res;
+        if (opt_res) {
+            res = *opt_res;
+        } else {
+            res = isam_hooks.load_response(req);
+        }
+
+        req_ch.send(res);
+    }
+}
+
 // Reactor transition for testing
 struct ReactorTransition {
+    ISAMCursor& isam;
     struct LLJITStub {
         bool lookup(const std::string&) {
             return true;  // Stub: assume symbol found
         }
     };
     LLJITStub* orc_jit;
-    
-    ReactorTransition() : orc_jit(new LLJITStub()) {}
+    ReactorTransition(ISAMCursor& i) : isam(i), orc_jit(new LLJITStub()) {}
     ~ReactorTransition() { delete orc_jit; }
+    bool transition(const std::string& event) {
+        isam.append("transition|orc_load|" + event);
+        // Stub ORC: orc_jit->lookup(event);  // Assume loads symbol
+        return true;
+    }
 };
 
 // Main

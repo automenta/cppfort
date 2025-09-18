@@ -18,6 +18,21 @@
 using str = std::string;
 using vec_str = std::vector<str>;
 
+// ---- MCP stub wiring (no real server in dev) ----
+WideScanner* global_scanner = nullptr;
+ISAMCursor* global_isam = nullptr;
+ReactorTransition* global_reactor = nullptr;
+OrbitRing* global_ring = nullptr;
+
+void initMCPREPL(int /*port*/) {
+    // no-op stub
+}
+
+std::expected<MCPResponse, str> handleMCPRequest(const MCPRequest& req) {
+    MCPResponse r(json{}, json{{"code", -1}, {"message", "MCP disabled"}}, req.id);
+    return std::expected<MCPResponse, str>(r);
+}
+
 // Global instances (functional stubs)
 WideScanner scanner(".");
 ISAMCursor isam(10000);
@@ -196,6 +211,43 @@ int main(int argc, char** argv) {
         std::istringstream iss(line);
         str cmd;
         iss >> cmd;
+        if (cmd == "test-broken-orbits") {
+            // Intentional failing test to lock-in insufficient orbit evidence (confidence not yet populated)
+            str testName = "broken_orbits_confidence";
+            std::cout << "[TEST] " << testName << " started" << std::endl;
+            // Ensure at least one ring exists
+            if (lowering_rings.empty()) {
+                lowering_rings.emplace_back(std::vector<OrbitEvent>{}, "init_root", "genesis");
+            }
+            // Snapshot ISAM
+            size_t isam_before = isam.total_entries_count();
+            // Payload expected to produce a 'func' match by regex in scanner
+            str payload = "foo := (a,b) { return a; }";
+            scanner.process_content(payload, "reactor://test/broken1");
+            // Count func events and check confidence (expected broken: confidence == 0)
+            size_t func_count = 0;
+            size_t func_high_conf = 0;
+            for (const auto& ev : scanner.events) {
+                if (ev.kind == "func") {
+                    ++func_count;
+                    if (ev.confidence > 0.5) ++func_high_conf;
+                }
+            }
+            bool expect_fail = (func_count >= 1) && (func_high_conf == 0);
+            // ISAM evidence log
+            vec_str params = {std::to_string(func_count), std::to_string(func_high_conf)};
+            OrbitEvent tev{"harness", expect_fail ? "EXPECTED-FAIL" : "UNEXPECTED-PASS", testName, "L0", "", params, 0ULL, "", 1.0};
+            lowering_rings.back().add_event(tev);
+            isam.append("harness|assert|" + testName + "|func_count=" + std::to_string(func_count) + ",func_high_conf=" + std::to_string(func_high_conf));
+            size_t isam_after = isam.total_entries_count();
+            std::cout << "[TEST] func_count=" << func_count << ", func_high_conf=" << func_high_conf << ", isam+=" << (isam_after - isam_before) << std::endl;
+            if (expect_fail) {
+                std::cout << "[TEST] " << testName << " => EXPECTED-FAIL (locking insufficient orbits until confidence is implemented)" << std::endl;
+            } else {
+                std::cout << "[TEST] " << testName << " => UNEXPECTED-PASS (update test to lock newer behavior)" << std::endl;
+            }
+            continue;
+        }
         if (cmd == "research") {
             str query;
             std::getline(iss >> std::ws, query);

@@ -1,153 +1,74 @@
 #ifndef STAGE3_ISAM_CURSOR_H
 #define STAGE3_ISAM_CURSOR_H
 
-#include <array>
-#include <cstddef>
+#include <atomic>
 #include <cstdint>
-#include <fstream>
-#include <limits>
 #include <mutex>
 #include <optional>
-#include <span>
 #include <string>
-#include <thread>
-#include <unordered_set>
-#include <utility>  // For std::pair
 #include <vector>
 
-using u8 = std::uint8_t;
 using u64 = std::uint64_t;
-using i32 = std::int32_t;
-using str = std::string;
 using usize = std::size_t;
-using u16 = std::uint16_t;
-using u32 = std::uint32_t;
+using str = std::string;
 
-struct IndexPage {
-    std::array<u8, 4096> data;
-    u16 num_entries = 0;
-    // other fields as needed
+// Flat EventRecord for append-only ISAM (Stage0k-inspired)
+struct EventRecord {
+    u64 id;
+    str module;
+    str type;
+    str data;
+    str merkle;  // hex leaf
 };
 
-struct SSTable {
-    std::string filename;
-    size_t size = 0;
-    std::uint64_t min_key = std::numeric_limits<std::uint64_t>::max();
-    std::uint64_t max_key = 0;
-    std::unordered_set<std::uint64_t> keys;  // Full template
-    std::vector<std::pair<std::uint64_t, std::string>> data;  // Sorted key-value pairs
-    std::uint64_t generation;
+// Minimal, reliable ISAMCursor: append-only vector + log file with monotonic IDs
+class ISAMCursor {
+public:
+    explicit ISAMCursor(int capacity);
 
-    // Write SSTable from data
-    void write(const std::string& filename) {
-        std::ofstream out(filename, std::ios::binary);
-        if (!out.is_open()) return;
-
-        for (const auto& kv : data) {
-            // Fixed key write
-            out.write(reinterpret_cast<const char*>(&kv.first), sizeof(kv.first));
-            uint64_t value_size = kv.second.size();
-            out.write(reinterpret_cast<const char*>(&value_size), sizeof(value_size));
-            out.write(kv.second.c_str(), value_size);
-        }
-        out.close();
-        size = data.size();
-    }
-
-    // Read SSTable into memory (stub - for demo)
-    static std::unique_ptr<SSTable> read(const std::string& filename) {
-        auto table = std::make_unique<SSTable>();
-        std::ifstream in(filename, std::ios::binary);
-        if (!in.is_open()) return nullptr;
-
-        while (in.good()) {
-            uint64_t key;
-            if (!in.read(reinterpret_cast<char*>(&key), sizeof(key))) break;
-            uint64_t value_size;
-            if (!in.read(reinterpret_cast<char*>(&value_size), sizeof(value_size))) break;
-
-            std::string value_str(value_size, '\0');
-            in.read(&value_str[0], value_size);
-
-            table->data.emplace_back(key, value_str);
-            table->keys.insert(key);
-            table->min_key = std::min(table->min_key, key);
-            table->max_key = std::max(table->max_key, key);
-        }
-        in.close();
-        table->size = table->data.size();
-        return std::move(table);
-    }
-};
-
-struct Level {
-    std::vector<std::unique_ptr<SSTable>> tables;
-    size_t max_size;
-    double fanout = 10.0;
-
-    bool is_full() const { return tables.size() >= max_size; }
-
-    void add_table(std::unique_ptr<SSTable> table) {
-        tables.push_back(std::move(table));
-        // Sort by min_key for efficient merging
-        std::sort(tables.begin(), tables.end(), [](const auto& a, const auto& b) {
-            return a->min_key < b->min_key;
-        });
-    }
-
-    std::optional<std::pair<std::uint64_t, std::string>> get(std::uint64_t key) const {
-        // Binary search over tables
-        for (const auto& table : tables) {
-            if (key >= table->min_key && key <= table->max_key) {
-                auto it = std::lower_bound(table->data.begin(), table->data.end(), std::make_pair(key, std::string{}),
-                    [](const auto& a, const std::pair<std::uint64_t, std::string>& b) { return a.first < b.first; });
-                if (it != table->data.end() && it->first == key) {
-                    return *it;
-                }
-            }
-        }
-        return std::nullopt;
-    }
-};
-
-struct ISAMCursor {
-    ISAMCursor(int capacity);
-
-    std::optional<std::pair<std::span<const u8>, u64>> first();
-    std::optional<std::pair<std::span<const u8>, u64>> next();
-    std::optional<std::pair<std::span<const u8>, u64>> seek(const std::span<const u8>& target);
-
-    std::pair<usize, bool> find_position(const std::span<const u8>& key, u8 lvl);
-    u16 binary_search_page(IndexPage* page, const std::span<const u8>& key);
-
-    i32 compare_keys(const std::span<const u8>& a, const std::span<const u8>& b);
-    i32 compare_keys(const std::span<const u8>& key, const std::array<u8, 64>& entry_key, u16 entry_len);
-
-    void compact(u8 lvl);
+    // Append a serialized payload (e.g., "module|type|data")
     bool append(const str& data);
 
-    void evolveSchema(const str& newSchemaType);
+    // Query helpers
+    std::optional<std::pair<u64, str>> get(u64 id) const;
+    std::vector<EventRecord> find_by_module(const str& module) const;
+    std::vector<EventRecord> find_by_event_type(const str& type) const;
+    std::vector<EventRecord> get_recent(usize n) const;
+    std::vector<EventRecord> get_level(u64 level) const;
 
-    size_t get_log_size() const;
+    // Stats
+    usize total_entries_count() const;
+    str get_last_root() const;  // Merkle root (hex)
 
-    std::string get_last_root(const std::string& path);
-
-    size_t total_entries = 0;
+    // Compatibility: some callers inspect this directly
+    usize total_entries = 0;
 
 private:
+    // Helpers
+    str hex_sha256(const str& input) const;
+    void append_to_file(const str& level_prefix, const str& line);
+    void load_from_file();
+    void compact();
+    void persist_level(u64 lvl);
+
+    // Storage
+    mutable std::mutex mtx_;
+    u64 next_id_ = 0;
+    std::atomic<usize> total_entries_{0};
+    str merkle_root_ = "genesis";
     int capacity_;
 
-    std::vector<Level> levels;
-    std::mutex level_mutex;
-    std::vector<std::pair<std::uint64_t, std::string>> memtable;
-    size_t memtable_size_limit = 64 * 1024;  // 64KB
-    std::uint64_t next_generation = 0;
-    std::string data_dir = "./lsm_data";
+    struct Level {
+        std::vector<EventRecord> records;
+        usize max_size = 0;
+        str merkle_root = "genesis";
+    };
 
-    void flush_memtable();
-    void compact_level(size_t level_idx);
+    std::vector<Level> levels_;
+    u64 current_level = 0;
 };
 
+// OrbitEvent (kept for includes that rely on it)
 struct OrbitEvent {
     str kind;
     str name;
@@ -156,7 +77,7 @@ struct OrbitEvent {
     str parentHash;
     std::vector<str> params;
     u64 pos;
-    std::string merkle;
+    str merkle;
     double confidence = 0.0;
 };
 
