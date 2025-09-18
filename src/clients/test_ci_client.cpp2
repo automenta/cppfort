@@ -259,7 +259,7 @@ int main(int argc, char** argv) {
                 // Simulate response
                 std::expected<MCPResponse, str> resp = handleMCPRequest(MCPRequest("get_context", {{"file", file}}, "test_id"));
                 if (resp) {
-                    std::cout << "[MCP] Context: " << resp->result.dump() << std::endl;
+                    std::cout << "[MCP] Context: " << resp.value().result.dump() << std::endl;
                 } else {
                     std::cout << "[MCP] Error: " << resp.error() << std::endl;
                 }
@@ -287,7 +287,7 @@ int main(int argc, char** argv) {
                 // Simulate
                 std::expected<MCPResponse, str> resp = handleMCPRequest(MCPRequest("update_model", {{"update", context}}, "test_id"));
                 if (resp) {
-                    std::cout << "[MCP] Updated: " << resp->result.dump() << std::endl;
+                    std::cout << "[MCP] Updated: " << resp.value().result.dump() << std::endl;
                     // Persist to ISAM using global
                     if (global_isam) {
                         global_isam->append("mcp_update|" + context);
@@ -295,7 +295,7 @@ int main(int argc, char** argv) {
                     // Event to ring
                     if (global_ring) {
                         vec_str params = {context};
-                        OrbitEvent ev{"mcp", "update", context, "L5", "", params, 0, "model_update", 0.95};
+                        OrbitEvent ev{"mcp", "update", context, "L5", "", params, 0ULL, "model_update", 0.95};
                         global_ring->add_event(ev);
                     }
                 } else {

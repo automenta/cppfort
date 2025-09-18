@@ -3,6 +3,7 @@
 
 #include <string>
 #include <vector>
+#include <iostream>
 #include <cstdint>
 #include "stage3_isam_cursor.h"  // For OrbitEvent
 

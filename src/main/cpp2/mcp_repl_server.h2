@@ -3,15 +3,33 @@
 
 #include <string>
 #include <nlohmann/json.hpp>
+#include "expected_shim.h"
 #include "stage3_isam_cursor.h2"
 #include "orbit_rings.h2"
 #include "reactor_transition.h2"
+#include "orbit_scanner.h2"  // For WideScanner
 
 using json = nlohmann::json;
 using str = std::string;
 
-struct MCPRequest;
-struct MCPResponse;
+struct MCPRequest {
+    str method;
+    json params;
+    str id;
+
+    MCPRequest(const str& m, const json& p, const str& i) : method(m), params(p), id(i) {}
+};
+
+struct MCPResponse {
+    json result;
+    json error;
+    str id;
+
+    MCPResponse(const json& r, const json& e, const str& i) : result(r), error(e), id(i) {}
+    str to_json() const {
+        return json{{"jsonrpc", "2.0"}, {"result", result}, {"error", error}, {"id", id}}.dump();
+    }
+};
 
 class MCPREPLServer {
 public:
@@ -21,11 +39,18 @@ public:
     static void init_globals();
 };
 
-// Handle a request synchronously (returns json-like structure)
-// The real implementation returns std::expected<MCPResponse, std::string>
-std::string handleMCPRequest(const MCPRequest& req);
+// Now using std::expected (aliased to shim)
+std::expected<MCPResponse, str> handleMCPRequest(const MCPRequest& req);
 
-// Init globals used by test client
 void initMCPREPL(int port = 5001);
+
+// Globals
+extern WideScanner* global_scanner;
+extern ISAMCursor* global_isam;
+extern ReactorTransition* global_reactor;
+extern OrbitRing* global_ring;
+
+// Stub for file read
+std::string read_file(const std::string& path);
 
 #endif // MCP_REPL_SERVER_H2

@@ -1,22 +1,25 @@
-#include &lt;iostream&gt;
-#include &lt;string&gt;
-#include &lt;vector&gt;
-#include &lt;memory&gt;
-#include &lt;thread&gt;
-#include &lt;mutex&gt;
-#include &lt;condition_variable&gt;
-#include &lt;chrono&gt;
-#include &lt;unordered_map&gt;
-#include &lt;openssl/sha.h&gt;  // For Merkle traces
-#include &lt;fstream&gt;
-#include &quot;stage3_isam_cursor.h2&quot;
-#include &quot;orbit_rings.h2&quot;
-#include &quot;reactor_transition.h2&quot;
+#include <iostream>
+#include <sstream>
+#include <atomic>
+#include <string>
+#include <vector>
+#include <memory>
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <chrono>
+#include <map>
+#include <openssl/sha.h>  // For Merkle traces
+#include <fstream>
+#include "stage3_isam_cursor.h2"
+#include "orbit_rings.h2"
+#include "reactor_transition.h2"
 
 using str = std::string;
-using vec_str = std::vector&lt;str&gt;;
+using f64 = double;
+using vec_str = std::vector<str>;
 using u64 = uint64_t;
-using atomic_bool = std::atomic&lt;bool&gt;;
+using atomic_bool = std::atomic<bool>;
 
 // x402 Payment Event (A2A protocol)
 struct X402Event {
@@ -34,7 +37,7 @@ struct X402Event {
         return ser;
     }
 
-    bool validate_merkle(const str&amp; root) const {
+    bool validate_merkle(const str& root) const {
         // Stub: Compare with provided trace
         return merkle_trace == root;
     }
@@ -43,27 +46,27 @@ struct X402Event {
 // x402 REPL Harness Wrapper
 class X402REPLHarness {
 private:
-    ISAMCursor&amp; isam_;  // Persistent payment logs
-    OrbitRing&amp; ring_;   // Merkle traces for security
+    ISAMCursor& isam_;  // Persistent payment logs
+    OrbitRing& ring_;   // Merkle traces for security
     std::mutex mtx_;
     std::condition_variable cv_;
-    std::unordered_map&lt;str, X402Event&gt; pending_payments_;  // Nonce to event
+    std::map<str, X402Event> pending_payments_;  // Nonce to event
     atomic_bool running_{true};
     str wallet_address_ = "0xCppFortDefaultWallet";  // Configurable
     f64 balance_ = 1.0;  // Stub balance
 
     // Generate Merkle trace for transaction
-    str generate_merkle_trace(const X402Event&amp; ev) {
+    str generate_merkle_trace(const X402Event& ev) {
         unsigned char hash[SHA256_DIGEST_LENGTH];
-        SHA256(reinterpret_cast&lt;const unsigned char*&gt;(ev.serialize().data()), ev.serialize().size(), hash);
-        return str(reinterpret_cast&lt;char*&gt;(hash), SHA256_DIGEST_LENGTH);
+        SHA256(reinterpret_cast<const unsigned char*>(ev.serialize().data()), ev.serialize().size(), hash);
+        return str(reinterpret_cast<char*>(hash), SHA256_DIGEST_LENGTH);
     }
 
     // Enforce payment (A2A x402 protocol)
-    bool enforce_payment(const X402Event&amp; ev) {
-        std::lock_guard&lt;std::mutex&gt; lock(mtx_);
-        if (balance_ &lt; ev.amount) {
-            std::cout &lt;&lt; "[x402] Insufficient balance: " &lt;&lt; ev.amount &lt;&lt; std::endl;
+    bool enforce_payment(const X402Event& ev) {
+        std::lock_guard<std::mutex> lock(mtx_);
+        if (balance_ < ev.amount) {
+            std::cout << "[x402] Insufficient balance: " << ev.amount << std::endl;
             return false;
         }
         // Deduct balance (stub)
@@ -75,17 +78,17 @@ private:
         ring_.add_event(orbit_ev);
         // Validate Merkle
         if (!ev.validate_merkle(ring_.build_merkle())) {
-            std::cout &lt;&lt; "[x402] Merkle validation failed!" &lt;&lt; std::endl;
+            std::cout << "[x402] Merkle validation failed!" << std::endl;
             return false;
         }
         pending_payments_[ev.nonce] = ev;
-        std::cout &lt;&lt; "[x402] Payment enforced: " &lt;&lt; ev.amount &lt;&lt; " to " &lt;&lt; ev.receiver_wallet &lt;&lt; " (tx: " &lt;&lt; ev.nonce &lt;&lt; ")" &lt;&lt; std::endl;
+        std::cout << "[x402] Payment enforced: " << ev.amount << " to " << ev.receiver_wallet << " (tx: " << ev.nonce << ")" << std::endl;
         return true;
     }
 
     // Process payment logic (SLSA-attested)
-    void process_payment(const str&amp; receiver, f64 amount, const str&amp; nonce) {
-        X402Event ev{"pay", wallet_address_, receiver, amount, nonce, std::chrono::duration_cast&lt;std::chrono::seconds&gt;(std::chrono::system_clock::now().time_since_epoch()).count(), "", ""};
+    void process_payment(const str& receiver, f64 amount, const str& nonce) {
+        X402Event ev{"pay", wallet_address_, receiver, amount, nonce, static_cast<u64>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()), "", ""};
         ev.merkle_trace = generate_merkle_trace(ev);
         // Stub signature
         ev.signature = "cosign_stub_" + nonce;
@@ -95,17 +98,17 @@ private:
     }
 
 public:
-    X402REPLHarness(ISAMCursor&amp; isam, OrbitRing&amp; ring) : isam_(isam), ring_(ring) {
+    X402REPLHarness(ISAMCursor& isam, OrbitRing& ring) : isam_(isam), ring_(ring) {
         // Init thread for payment polling (experimental)
         std::thread poll_thread([this]() {
             while (running_) {
-                std::unique_lock&lt;std::mutex&gt; lock(mtx_);
+                std::unique_lock<std::mutex> lock(mtx_);
                 cv_.wait_for(lock, std::chrono::seconds(1), [this] { return !pending_payments_.empty(); });
                 if (!pending_payments_.empty()) {
                     // Process pending (stub: confirm)
                     for (auto it = pending_payments_.begin(); it != pending_payments_.end(); ) {
                         // Simulate confirmation
-                        std::cout &lt;&lt; "[x402] Confirmed tx: " &lt;&lt; it-&gt;first &lt;&lt; std::endl;
+                        std::cout << "[x402] Confirmed tx: " << it->first << std::endl;
                         it = pending_payments_.erase(it);
                     }
                 }
@@ -116,9 +119,9 @@ public:
 
     ~X402REPLHarness() { running_ = false; cv_.notify_all(); }
 
-    // REPL command integration: pay &lt;receiver&gt; &lt;amount&gt;
-    bool handle_repl_command(const vec_str&amp; args) {
-        if (args.size() &lt; 3 || args[0] != "pay") return false;
+    // REPL command integration: pay <receiver> <amount>
+    bool handle_repl_command(const vec_str& args) {
+        if (args.size() < 3 || args[0] != "pay") return false;
         str receiver = args[1];
         f64 amount = std::stod(args[2]);
         str nonce = "tx_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
@@ -131,14 +134,14 @@ public:
         return std::to_string(balance_);
     }
 
-    bool send_payment(const str&amp; receiver, f64 amount) {
+    bool send_payment(const str& receiver, f64 amount) {
         str nonce = "ext_tx_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
         process_payment(receiver, amount, nonce);
         return true;  // Stub success
     }
 
     // Security: SLSA-attested log to ISAM
-    void log_transaction(const X402Event&amp; ev) {
+    void log_transaction(const X402Event& ev) {
         isam_.append(ev.serialize() + "|slsa_attested");
     }
 
@@ -151,7 +154,7 @@ public:
         ev.merkle_trace = generate_merkle_trace(ev);
         ev.signature = "test_sig";
         if (enforce_payment(ev)) {
-            std::cout &lt;&lt; "[x402] Sample payment successful" &lt;&lt; std::endl;
+            std::cout << "[x402] Sample payment successful" << std::endl;
         }
     }
 };
@@ -159,21 +162,21 @@ public:
 // Global harness (for REPL integration)
 X402REPLHarness* global_harness = nullptr;
 
-void init_x402_harness(ISAMCursor&amp; isam, OrbitRing&amp; ring) {
+void init_x402_harness(ISAMCursor& isam, OrbitRing& ring) {
     global_harness = new X402REPLHarness(isam, ring);
-    global_harness-&gt;test_sample();  // Experimental test
+    global_harness->test_sample();  // Experimental test
 }
 
 // Example REPL integration stub
-void repl_command(const str&amp; cmd) {
+void repl_command(const str& cmd) {
     std::istringstream iss(cmd);
     vec_str args;
     str arg;
-    while (iss &gt;&gt; arg) args.push_back(arg);
-    if (global_harness &amp;&amp; global_harness-&gt;handle_repl_command(args)) {
-        std::cout &lt;&lt; "[x402] Command handled" &lt;&lt; std::endl;
+    while (iss >> arg) args.push_back(arg);
+    if (global_harness && global_harness->handle_repl_command(args)) {
+        std::cout << "[x402] Command handled" << std::endl;
     } else {
-        std::cout &lt;&lt; "[x402] Invalid command" &lt;&lt; std::endl;
+        std::cout << "[x402] Invalid command" << std::endl;
     }
 }
 
