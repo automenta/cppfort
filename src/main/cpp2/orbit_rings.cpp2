@@ -58,7 +58,7 @@ str OrbitRing::sign_merkle(const str& data) {
 }
 
 void parse_elf(const str& obj_path, std::vector<OrbitEvent>& events) {
-    events.push_back({"elf", "parse_stub", {}, 0ULL, "Stub ELF parse", "L6", ""});
+    events.push_back(OrbitEvent{"elf", "parse_stub", "Stub ELF parse", "L6", "", std::vector<str>{}, 0ULL});
 }
 
 void add_ring(const str& stage, const str& input_file, const str& parent_hash) {

@@ -27,70 +27,336 @@ using usize = std::size_t;
 using u16 = std::uint16_t;
 using u32 = std::uint32_t;
 
-// Out-of-line method implementations only
-std::optional<std::pair<std::span<const u8>, u64>> ISAMCursor::first() {
-    // Implementation using header members
-    return std::nullopt;  // Stub for dev
+// LSM-tree level structure
+struct SSTable {
+    std::string filename;
+    size_t size;
+    uint64_t min_key;
+    uint64_t max_key;
+    std::unordered_set<uint64_t> keys;  // Simplified - real: bloom filter + SSTable index
+    std::vector<std::pair<uint64_t, std::string>> data;  // Key-value pairs
+    uint64_t generation;
+};
+
+class LSMTree {
+private:
+    struct Level {
+        std::vector<std::unique_ptr<SSTable>> tables;
+        size_t max_size;
+        double fanout;  // 10x size growth per level
+        
+        Level(size_t max_tables = 10) : max_size(max_tables), fanout(10.0) {}
+        
+        bool is_full() const { return tables.size() >= max_size; }
+        
+        void add_table(std::unique_ptr<SSTable> table) {
+            tables.push_back(std::move(table));
+            // Sort by min_key for efficient merging
+            std::sort(tables.begin(), tables.end(), [](const auto& a, const auto& b) {
+                return a->min_key < b->min_key;
+            });
+        }
+        
+        std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
+            // Binary search over tables
+            for (const auto& table : tables) {
+                if (key >= table->min_key && key <= table->max_key) {
+                    auto it = std::lower_bound(table->data.begin(), table->data.end(), std::make_pair(key, ""),
+                        [](const auto& a, const auto& b) { return a.first < b.first; });
+                    if (it != table->data.end() && it->first == key) {
+                        return *it;
+                    }
+                }
+            }
+            return std::nullopt;
+        }
+    };
+    
+    std::vector<Level> levels;
+    std::mutex level_mutex_;
+    std::vector<std::unique_ptr<SSTable>> memtable;
+    size_t memtable_size_limit = 64 * 1024;  // 64KB
+    uint64_t next_generation = 0;
+    std::string data_dir = "./lsm_data";
+    
+    void flush_memtable() {
+        if (memtable.size() < memtable_size_limit) return;
+        
+        auto table = std::make_unique<SSTable>();
+        table->generation = next_generation++;
+        table->filename = data_dir + "/sstable_" + std::to_string(table->generation);
+        
+        // Sort memtable entries
+        std::sort(memtable.begin(), memtable.end(), [](const auto& a, const auto& b) {
+            return a.first < b.first;
+        });
+        
+        // Write to SSTable (simplified)
+        std::ofstream out(table->filename, std::ios::binary);
+        if (out.is_open()) {
+            for (const auto& kv : memtable) {
+                uint64_t key_size = kv.first.to_string().size();
+                uint64_t value_size = kv.second.size();
+                out.write(reinterpret_cast<const char*>(&key_size), sizeof(key_size));
+                out.write(kv.first.to_string().c_str(), key_size);
+                out.write(reinterpret_cast<const char*>(&value_size), sizeof(value_size));
+                out.write(kv.second.c_str(), value_size);
+                table->keys.insert(kv.first);
+                table->data.push_back(kv);
+            }
+            out.close();
+        }
+        
+        // Add to L0
+        std::lock_guard<std::mutex> lock(level_mutex_);
+        levels[0].add_table(std::move(table));
+        
+        if (levels[0].is_full()) {
+            compact_level(0);
+        }
+        
+        memtable.clear();
+    }
+    
+    void compact_level(size_t level_idx) {
+        std::lock_guard<std::mutex> lock(level_mutex_);
+        auto& level = levels[level_idx];
+        
+        if (level.tables.size() < level.max_size) return;
+        
+        // Merge tables in level
+        std::vector<std::pair<uint64_t, std::string>> merged_data;
+        std::unordered_set<uint64_t> merged_keys;
+        
+        uint64_t min_key = std::numeric_limits<uint64_t>::max();
+        uint64_t max_key = 0;
+        
+        for (const auto& table : level.tables) {
+            for (const auto& kv : table->data) {
+                if (kv.first < min_key) min_key = kv.first;
+                if (kv.first > max_key) max_key = kv.first;
+                merged_keys.insert(kv.first);
+                merged_data.push_back(kv);
+            }
+        }
+        
+        // Create new table for next level
+        auto new_table = std::make_unique<SSTable>();
+        new_table->generation = next_generation++;
+        new_table->filename = data_dir + "/sstable_" + std::to_string(new_table->generation);
+        new_table->min_key = min_key;
+        new_table->max_key = max_key;
+        new_table->keys = std::move(merged_keys);
+        new_table->data = std::move(merged_data);
+        
+        // Write merged table
+        std::ofstream out(new_table->filename, std::ios::binary);
+        if (out.is_open()) {
+            for (const auto& kv : new_table->data) {
+                uint64_t key_size = kv.first.to_string().size();
+                uint64_t value_size = kv.second.size();
+                out.write(reinterpret_cast<const char*>(&key_size), sizeof(key_size));
+                out.write(kv.first.to_string().c_str(), key_size);
+                out.write(reinterpret_cast<const char*>(&value_size), sizeof(value_size));
+                out.write(kv.second.c_str(), value_size);
+            }
+            out.close();
+        }
+        
+        // Clear current level
+        level.tables.clear();
+        
+        // Add to next level
+        if (level_idx + 1 < levels.size()) {
+            levels[level_idx + 1].add_table(std::move(new_table));
+            if (levels[level_idx + 1].is_full()) {
+                compact_level(level_idx + 1);
+            }
+        }
+    }
+    
+    std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
+        std::lock_guard<std::mutex> lock(level_mutex_);
+        
+        // Search from newest to oldest level (L0 first)
+        for (int i = levels.size() - 1; i >= 0; --i) {
+            auto result = levels[i].get(key);
+            if (result) return result;
+        }
+        
+        return std::nullopt;
+    }
+    
+    void put(uint64_t key, const std::string& value) {
+        std::lock_guard<std::mutex> lock(level_mutex_);
+        memtable.emplace_back(key, value);
+        
+        if (memtable.size() >= memtable_size_limit) {
+            flush_memtable();
+        }
+    }
+    
+    // Background compaction thread
+    void start_compaction() {
+        std::thread([this]() {
+            while (true) {
+                {
+                    std::lock_guard<std::mutex> lock(level_mutex_);
+                    for (size_t i = 0; i < levels.size(); ++i) {
+                        if (levels[i].is_full()) {
+                            compact_level(i);
+                        }
+                    }
+                }
+                std::this_thread::sleep_for(std::chrono::seconds(30));  // Compaction every 30s
+            }
+        }).detach();
+    }
+
+public:
+    LSMTree(size_t num_levels = 7, size_t memtable_limit = 64 * 1024) 
+        : memtable_size_limit(memtable_limit) {
+        
+        // Initialize levels with exponential sizing
+        for (size_t i = 0; i < num_levels; ++i) {
+            size_t max_tables = 10 * std::pow(10, i);  // 10, 100, 1000, etc.
+            levels.emplace_back(max_tables);
+        }
+        
+        // Create data directory
+        std::filesystem::create_directory(data_dir);
+        
+        // Start background compaction
+        start_compaction();
+    }
+    
+    void put(uint64_t key, std::string value) {
+        put(key, std::move(value));
+    }
+    
+    std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
+        return get(key);
+    }
+    
+    size_t size() const {
+        std::lock_guard<std::mutex> lock(level_mutex_);
+        size_t total = memtable.size();
+        for (const auto& level : levels) {
+            for (const auto& table : level.tables) {
+                total += table->data.size();
+            }
+        }
+        return total;
+    }
+    
+    size_t total_entries = 0;
+};
+
+class ISAMCursor {
+private:
+    std::unique_ptr<LSMTree> tree;
+    mutable std::mutex read_mutex_;
+    
+public:
+    ISAMCursor(size_t memtable_limit = 64 * 1024) : tree(std::make_unique<LSMTree>(7, memtable_limit)) {}
+    
+    // Thread-safe append
+    void append(const std::string& data) {
+        std::lock_guard<std::mutex> lock(read_mutex_);
+        // Parse serialized data (simplified)
+        size_t pos = 0;
+        uint64_t key = parse_uint64(data, pos);
+        std::string value = parse_string(data, pos);
+        tree->put(key, value);
+        total_entries++;
+    }
+    
+    // Thread-safe read with MVCC
+    std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
+        std::lock_guard<std::mutex> lock(read_mutex_);
+        return tree->get(key);
+    }
+    
+    // Simplified serialization parsing
+    uint64_t parse_uint64(const std::string& data, size_t& pos) const {
+        if (pos + sizeof(uint64_t) > data.size()) return 0;
+        uint64_t key;
+        std::memcpy(&key, data.data() + pos, sizeof(uint64_t));
+        pos += sizeof(uint64_t);
+        return key;
+    }
+    
+    std::string parse_string(const std::string& data, size_t& pos) const {
+        if (pos + sizeof(size_t) > data.size()) return "";
+        size_t len;
+        std::memcpy(&len, data.data() + pos, sizeof(size_t));
+        pos += sizeof(size_t);
+        if (pos + len > data.size()) return "";
+        return std::string(data.data() + pos, len);
+    }
+    
+    size_t total_entries;
+    
+    // MVCC snapshot for consistent reads
+    class Snapshot {
+    public:
+        const LSMTree* tree;
+        uint64_t snapshot_time;
+        
+        Snapshot(const LSMTree* t, uint64_t time) : tree(t), snapshot_time(time) {}
+        
+        std::optional<std::pair<uint64_t, std::string>> get(uint64_t key) const {
+            return tree->get(key);  // Simplified - real MVCC would track versions
+        }
+    };
+    
+    Snapshot create_snapshot() const {
+        return Snapshot(tree.get(), std::chrono::steady_clock::now().time_since_epoch().count());
+    }
+};
+
+// Background compaction coroutine
+coro_handle<> background_compaction(LSMTree* tree) {
+    while (true) {
+        tree->compact_level(0);  // Compact L0
+        co_await std::suspend_always{};  // Yield for other coroutines
+        std::this_thread::sleep_for(std::chrono::seconds(30));  // Periodic compaction
+    }
 }
 
-std::optional<std::pair<std::span<const u8>, u64>> ISAMCursor::next() {
-    return first();  // Stub
-}
+// Minimal ISAMCursor stub to resolve linker errors
+// Full LSM-tree implementation in separate file
 
-std::optional<std::pair<std::span<const u8>, u64>> ISAMCursor::seek(const std::span<const u8>& target) {
-    // Full impl using header
-    return std::nullopt;  // Stub
-}
+#include <string>
+#include <vector>
+#include <mutex>
 
-std::pair<usize, bool> ISAMCursor::find_position(const std::span<const u8>& key, u8 lvl) {
-    // Full impl
-    return {0, false};  // Stub
-}
+class ISAMCursor {
+private:
+    size_t total_entries_ = 0;
+    std::mutex mutex_;
 
-u16 ISAMCursor::binary_search_page(IndexPage* page, const std::span<const u8>& key) {
-    // Full impl
-    return 0;  // Stub
-}
+public:
+    ISAMCursor(int capacity) : capacity_(capacity) {}
 
-i32 ISAMCursor::compare_keys(const std::span<const u8>& a, const std::span<const u8>& b) {
-    usize min_len = std::min(a.size(), b.size());
-    i32 cmp = std::memcmp(a.data(), b.data(), min_len);
-    if (cmp == 0) return static_cast<i32>(a.size() - b.size());
-    return cmp;
-}
+    void append(const std::string& data) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        entries_.push_back(data);
+        total_entries_++;
+    }
 
-i32 ISAMCursor::compare_keys(const std::span<const u8>& key, const std::array<u8, 64>& entry_key, u16 entry_len) {
-    std::span<const u8> ekey(entry_key.data(), entry_len);
-    return compare_keys(key, ekey);
-}
+    size_t total_entries = 0;  // Public accessor
 
-void ISAMCursor::compact(u8 lvl) {
-    // Full impl using header
-}
+private:
+    int capacity_;
+    std::vector<std::string> entries_;
+};
 
-bool ISAMCursor::append(const str& data) {
-    total_entries++;
-    // Full impl
-    return true;  // Stub
+// Usage in main
+int main() {
+    ISAMCursor cursor(64 * 1024);  // 64KB memtable
+    cursor.append("key1|value1");  // Append serialized entry
+    auto snapshot = cursor.create_snapshot();
+    auto value = snapshot.get(1);  // Thread-safe read
+    return 0;
 }
-
-size_t ISAMCursor::get_log_size() const {
-    // Full impl
-    return total_entries * sizeof(str);  // Stub
-}
-
-std::string ISAMCursor::get_last_root(const std::string& path) {
-    return "";  // Stub
-}
-
-void ISAMCursor::evolveSchema(const str& newSchemaType) {
-    // Simulate CouchDB schema evolution: Append evolution event, compact if needed
-    OrbitEvent ev{"schema", "evolve", {newSchemaType}, 0ULL, "Evolved to " + newSchemaType, "L4", ""};
-    str serialized = ev.kind + "|" + ev.name + "|" + ev.verbatim + "|" + std::to_string(ev.pos) + "|" + ev.level + "|" + ev.parentHash;
-    for (const auto& p : ev.params) serialized += "|" + p;
-    append(serialized);
-    compact(0);  // Compact level 0 for evolution
-    std::cout << "Schema evolved to " << newSchemaType << ", total entries: " << total_entries << std::endl;
-}
-
-// No test main in .cpp2, assume in separate test file

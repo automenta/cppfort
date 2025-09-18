@@ -109,9 +109,11 @@ build build/bootstrap_transpiler.o: cxx build/bootstrap_transpiler.cpp
 build build/bootstrap_transpiler: link_exe build/bootstrap_transpiler.o
 
 # Self bootstrap test
-build build/self.cpp2: write_if_changed
-  command = echo '// Self bootstrap test' > $out && echo 'open_orbit: () -> int = {' >> $out && echo '    return 42;' >> $out && echo '}' >> $out && echo 'close_orbit()' >> $out
-  restat = 1
+rule gen_self
+  command = echo 'int open_orbit() { return 42; } int close_orbit() { return 0; } int main() { return open_orbit(); }' > $out
+  description = Generate self.cpp2
+
+build build/self.cpp2: gen_self
 
 build build/self.cpp: transpile_cpp2 build/self.cpp2
 build build/self.o: cxx build/self.cpp

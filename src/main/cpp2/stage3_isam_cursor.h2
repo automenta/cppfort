@@ -39,6 +39,8 @@ struct ISAMCursor {
     void compact(u8 lvl);
     bool append(const str& data);
 
+    void evolveSchema(const str& newSchemaType);
+
     size_t get_log_size() const;
 
     std::string get_last_root(const std::string& path);
@@ -46,6 +48,14 @@ struct ISAMCursor {
     size_t total_entries = 0;
 };
 
-struct OrbitEvent;  // Forward declaration only
+struct OrbitEvent {
+    str kind;
+    str name;
+    str verbatim;
+    str level;
+    str parentHash;
+    std::vector<str> params;
+    u64 pos;
+};
 
 #endif

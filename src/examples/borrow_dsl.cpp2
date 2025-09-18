@@ -1,0 +1,251 @@
+// Example: Fluent Borrow Checker DSL in Cpp2
+// Demonstrates "stairway type aliases" for perfect borrows.
+// Each discriminator (fluent method) creates a tuned class enforcing borrow rules via Cpp2 kinds.
+
+namespace borrow_dsl {
+
+    // Base Borrow type alias: stairway starts here
+    template <typename T>
+    using Borrow = T & in;  // Immutable borrow (like & in Rust)
+
+    // Stairway discriminator: Shared borrow (multiple readers)
+    template <typename T>
+    class SharedBorrow {
+    public:
+        SharedBorrow(in T& data) : data_(data) {}
+
+        // Fluent chain: Tune to read-only access
+        template <typename U = T>
+        auto read() const -> Borrow<U> {
+            return data_;  // Returns in-kind borrow
+        }
+
+        // Enforce: No mutation allowed
+        // (Cpp2 compiler rejects out/inout on SharedBorrow)
+
+    private:
+        T& in data_;
+    };
+
+    // Stairway discriminator: Unique borrow (single mutable)
+    template <typename T>
+    class UniqueBorrow {
+    public:
+        UniqueBorrow(inout T& data) : data_(data) {}
+
+        // Fluent chain: Tune to mutable access
+        template <typename U = T>
+        auto mutate() -> Borrow<U> & inout {
+            return data_;  // Returns inout-kind borrow
+        }
+
+        // Fluent: Guard for scoped lifetime
+        auto guard() -> GuardedBorrow<T> {
+            return GuardedBorrow<T>{data_};
+        }
+
+        // Enforce: Single writer, no shared mutation
+        // (Use with move or inout to prevent aliasing)
+
+    private:
+        T& inout data_;
+    };
+
+    // Advanced stairway: Guarded borrow (RAII-like, auto-release)
+    template <typename T>
+    class GuardedBorrow {
+    public:
+        GuardedBorrow(inout T& data) : data_(data), active_(true) {}
+
+        ~GuardedBorrow() {
+            if (active_) {
+                // Simulate release: Reset or notify (extendable)
+                active_ = false;
+            }
+        }
+
+        // Fluent: Check validity
+        auto is_active() const -> bool {
+            return active_;
+        }
+
+        // Enforce lifetime: Use in scopes
+        auto access() -> Borrow<T> & inout {
+            return data_;
+        }
+
+    private:
+        T& inout data_;
+        bool active_;
+    };
+
+    // Escape analysis discriminators: Bias semantics for stack/heap escape
+    template <typename T>
+    class NoEscapeBorrow {
+    public:
+        NoEscapeBorrow(in T& data) : data_(data), escapes_(false) {}
+
+        // Enforce: No moves or heap allocations; stack-bound only
+        // (Cpp2 kind: in const, rejects out/move)
+        template <typename U = T>
+        auto access() const -> Borrow<U> {
+            @escape_analyze(data_)  // Metafunction bias: Compile-time check
+            return data_;
+        }
+
+        // Discriminator: Confirm no escape
+        auto confirm_no_escape() const -> bool {
+            return !escapes_;
+        }
+
+    private:
+        T& const in data_;  // Immutable, non-escaping ref
+        bool escapes_;
+    };
+
+    template <typename T>
+    class PotentialEscapeBorrow {
+    public:
+        PotentialEscapeBorrow(inout T& data) : data_(data), may_escape_(true) {}
+
+        // Allow potential heap/aliasing, but with runtime check
+        template <typename U = T>
+        auto access() -> Borrow<U> & inout {
+            // Potential escape: Bias towards heap if aliased
+            if (may_escape_) {
+                // Simulate analysis: Log or transform to unique_ptr
+            }
+            return data_;
+        }
+
+        // Fluent: Set escape potential
+        auto set_escape(bool escapes) -> PotentialEscapeBorrow& {
+            may_escape_ = escapes;
+            return *this;
+        }
+
+    private:
+        T& inout data_;
+        bool may_escape_;
+    };
+
+    // Extend SharedBorrow with escape discriminators
+    template <typename T>
+    class SharedBorrow {
+    public:
+        SharedBorrow(in T& data) : data_(data) {}
+
+        // Fluent chain: Tune to read-only access
+        template <typename U = T>
+        auto read() const -> Borrow<U> {
+            return data_;  // Returns in-kind borrow
+        }
+
+        // New: No-escape bias
+        auto no_escape() -> NoEscapeBorrow<T> {
+            return NoEscapeBorrow<T>{data_};
+        }
+
+        // New: Potential escape
+        auto potential_escape() -> PotentialEscapeBorrow<T> {
+            return PotentialEscapeBorrow<T>{data_};
+        }
+
+        // Enforce: No mutation allowed
+        // (Cpp2 compiler rejects out/inout on SharedBorrow)
+
+    private:
+        T& in data_;
+    };
+
+    // Extend UniqueBorrow with escape discriminators
+    template <typename T>
+    class UniqueBorrow {
+    public:
+        UniqueBorrow(inout T& data) : data_(data) {}
+
+        // Fluent chain: Tune to mutable access
+        template <typename U = T>
+        auto mutate() -> Borrow<U> & inout {
+            return data_;  // Returns inout-kind borrow
+        }
+
+        // Fluent: Guard for scoped lifetime
+        auto guard() -> GuardedBorrow<T> {
+            return GuardedBorrow<T>{data_};
+        }
+
+        // New: No-escape for unique
+        auto no_escape() -> NoEscapeBorrow<T> {
+            return NoEscapeBorrow<T>{data_};
+        }
+
+        // New: Potential escape for unique
+        auto potential_escape() -> PotentialEscapeBorrow<T> {
+            return PotentialEscapeBorrow<T>{data_};
+        }
+
+        // Enforce: Single writer, no shared mutation
+        // (Use with move or inout to prevent aliasing)
+
+    private:
+        T& inout data_;
+    };
+
+    // Fluent entry point: Start the stairway
+    template <typename T>
+    class BorrowBuilder {
+    public:
+        BorrowBuilder(in T& data) : data_(data) {}
+
+        // Discriminator: Choose shared path
+        auto shared() -> SharedBorrow<T> {
+            return SharedBorrow<T>{data_};
+        }
+
+        // Discriminator: Choose unique path
+        auto unique() -> UniqueBorrow<T> {
+            return UniqueBorrow<T>{data_};
+        }
+
+        // New: Direct no-escape entry
+        auto no_escape() -> NoEscapeBorrow<T> {
+            return NoEscapeBorrow<T>{data_};
+        }
+
+        // New: Direct potential escape entry
+        auto potential_escape() -> PotentialEscapeBorrow<T> {
+            return PotentialEscapeBorrow<T>{data_};
+        }
+
+    private:
+        T& data_;
+    };
+
+    // Usage example (would be in main or test)
+    // void example() {
+    //     i32 mut value = 42;
+    //     auto builder = BorrowBuilder{value};
+    //
+    //     // Stairway: Shared read
+    //     auto shared = builder.shared().read();
+    //     // Use shared: i32 result = *shared;  // in-kind safe
+    //
+    //     // Stairway: Unique mutate
+    //     auto unique = builder.unique().mutate();
+    //     *unique = 100;  // inout mutation safe
+    //
+    //     // Guarded: Scoped borrow
+    //     {
+    //         auto guarded = builder.unique().guard();
+    //         if (guarded.is_active()) {
+    //             auto access = guarded.access();
+    //             *access += 1;  // Safe within scope
+    //         }  // Auto-release
+    //     }
+    // }
+}
+
+// Extension: Metafunction for borrow validation (@borrow_check)
+template <typename T>
+@borrow_check(T) : bool = true;  // Placeholder for compile-time checks

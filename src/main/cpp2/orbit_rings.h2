@@ -4,24 +4,19 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+#include "stage3_isam_cursor.h"  // For OrbitEvent
 
 using str = std::string;
 using u64 = std::uint64_t;
-
-struct OrbitEvent {
-    str kind;
-    str name;
-    std::vector<str> tags;
-    u64 timestamp;
-    str verbatim;
-    str level;
-    str hash;
-};
 
 struct MerkleTree {
     static str compute_hash(const str& data);
     str build_tree(const std::vector<str>& leaves);
     str get_root_hash() const;
+    void add_leaf(const str& data) {
+        // SHA-256 hash and add to tree (stub)
+        std::cout << "Merkle leaf added: " << MerkleTree::compute_hash(data) << std::endl;
+    }
 };
 
 struct OrbitRing {
