@@ -310,23 +310,31 @@ export function activate(context: vscode.ExtensionContext) {
         });
 
         mcpWs.on('open', () => {
-            console.log('Connected to MCP REPL Server');
+            console.log('Connected to MCP WS Server');
             if (walletAddress) {
                 mcpWs.send(JSON.stringify({
-                    type: 'register-session',
-                    wallet: walletAddress
+                    jsonrpc: '2.0',
+                    method: 'register_session',
+                    params: {wallet: walletAddress},
+                    id: 'init'
                 }));
             }
         });
 
         mcpWs.on('message', (data: WebSocket.Data) => {
             const message = JSON.parse(data.toString());
-            if (message.method === 'get_context-response') {
-                logToMCPOutput(`[MCP] Context: ${message.result.context}`);
-                // Trigger LSP completion update
-                if (client) client.sendNotification('$/refreshCompletions');
-            } else if (message.method === 'update_model-response') {
-                logToMCPOutput(`[MCP] Model updated: ${message.result.status}`);
+            if (message.jsonrpc === '2.0') {
+                if (message.id === 'vscode_get') {
+                    if (message.result) {
+                        logToMCPOutput(`[MCP GET] ${message.result.context}`);
+                        // Show hover or completion
+                        vscode.window.showInformationMessage(`Context: ${message.result.context.slice(0, 100)}...`);
+                    } else if (message.error) {
+                        logToMCPOutput(`[MCP ERROR] ${message.error.message}`);
+                    }
+                } else if (message.method === 'update_model-response') {
+                    logToMCPOutput(`[MCP UPDATE] ${message.result.status}`);
+                }
             }
         });
 
@@ -376,67 +384,61 @@ export function activate(context: vscode.ExtensionContext) {
     // MCP commands
     context.subscriptions.push(vscode.commands.registerCommand('cppfort.mcp.get', async (uri?: vscode.Uri) => {
         const file = uri ? uri.fsPath : await vscode.window.showInputBox({prompt: 'File for context'});
-        if (!file) return;
+        if (!file || !mcpWs || mcpWs.readyState !== WebSocket.OPEN) {
+            vscode.window.showErrorMessage('MCP WS not connected');
+            return;
+        }
         
-        // Gate with x402 if enabled
         let paid = {success: true};
         if (enabled) {
             paid = await payViaHarness({receiver: '0xMCPService', amount: 0.0001, file});
         }
-        if (!paid.success) {
-            vscode.window.showErrorMessage(`MCP get blocked: ${paid.error}`);
-            return;
-        }
+        if (!paid.success) return;
         
-        // Send MCP request
-        if (mcpWs && mcpWs.readyState === WebSocket.OPEN) {
-            const req = {
-                jsonrpc: '2.0',
-                method: 'get_context',
-                params: {file},
-                id: `vscode_${Date.now()}`
-            };
-            mcpWs.send(JSON.stringify(req));
-            logToMCPOutput(`[MCP] Requested context for ${file}`);
-        } else {
-            vscode.window.showErrorMessage('MCP server not connected');
-        }
+        const req = {
+            jsonrpc: '2.0',
+            method: 'get_context',
+            params: {file},
+            id: 'vscode_get'
+        };
+        mcpWs.send(JSON.stringify(req));
+        logToMCPOutput(`[MCP] Requested context for ${file}`);
     }));
 
     context.subscriptions.push(vscode.commands.registerCommand('cppfort.mcp.update', async () => {
         const context = await vscode.window.showInputBox({prompt: 'Model update context'});
-        if (!context) return;
+        if (!context || !mcpWs || mcpWs.readyState !== WebSocket.OPEN) return;
         
         if (enabled) {
             const paid = await payViaHarness({receiver: '0xMCPUpdate', amount: 0.0005});
             if (!paid.success) return;
         }
         
-        if (mcpWs && mcpWs.readyState === WebSocket.OPEN) {
-            const req = {
-                jsonrpc: '2.0',
-                method: 'update_model',
-                params: {update: context},
-                id: `vscode_update_${Date.now()}`
-            };
-            mcpWs.send(JSON.stringify(req));
-            logToMCPOutput(`[MCP] Updated model with: ${context.slice(0, 50)}...`);
-        }
+        const req = {
+            jsonrpc: '2.0',
+            method: 'update_model',
+            params: {update: context},
+            id: 'vscode_update'
+        };
+        mcpWs.send(JSON.stringify(req));
+        logToMCPOutput(`[MCP] Updated with: ${context.slice(0, 50)}...`);
     }));
 
     // Enhance completions with MCP context
     vscode.languages.registerCompletionItemProvider('cpp2', {
         async provideCompletionItems(document, position) {
-            // Use MCP for context-aware completions
+            // Async MCP context fetch
             const file = document.uri.fsPath;
-            await vscode.commands.executeCommand('cppfort.mcp.get', document.uri);  // Async fetch context
-            
-            // Stub: Wait brief for response (real: promise)
-            await new Promise(resolve => setTimeout(resolve, 100));
+            if (mcpWs && mcpWs.readyState === WebSocket.OPEN) {
+                const req = {jsonrpc: '2.0', method: 'get_context', params: {file}, id: 'comp_' + Date.now()};
+                mcpWs.send(JSON.stringify(req));
+                // Await response (stub timeout)
+                await new Promise(resolve => setTimeout(resolve, 200));
+            }
             
             return [
                 new vscode.CompletionItem('mcp_orbit', vscode.CompletionItemKind.Function),
-                new vscode.CompletionItem('context_await', vscode.CompletionItemKind.Keyword)
+                new vscode.CompletionItem('ws_context', vscode.CompletionItemKind.Keyword)
             ];
         }
     }, 'm');

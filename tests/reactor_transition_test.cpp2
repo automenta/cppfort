@@ -1,0 +1,35 @@
+// ReactorTransition tests (Cpp2)
+import std;
+import "stage3_isam_cursor.h2";  // Assume transpiled
+
+test_isam_hooks: () -> bool = {
+    cursor: ISAMCursor = ISAMCursor(10);
+    hooks: ISAMHooks = ISAMHooks(cursor);
+    if !hooks.store_request("test_req") { return false; }
+    opt: optional<string> = hooks.load_response("test_path");  // Should null if no match
+    records: vector<EventRecord> = cursor.find_by_module("reactor");
+    return records.size() == 1 && records[0].data.find("test_req") != string::npos;
+};
+
+test_orc_stub: () -> bool = {
+    cursor: ISAMCursor = ISAMCursor(10);
+    opt: optional<string> = orcl_jit("dummy_path", cursor);
+    if !opt.has_value() { return false; }
+    return opt.value().find("42") != string::npos;  // Dummy return
+};
+
+test_transition: () -> bool = {
+    cursor: ISAMCursor = ISAMCursor(10);
+    rt: ReactorTransition = ReactorTransition(cursor);
+    if !rt.transition("test_event") { return false; }
+    records: vector<EventRecord> = cursor.find_by_event_type("transition");
+    return records.size() == 1 && records[0].data.find("test_event") != string::npos;
+};
+
+main: () -> int = {
+    if !test_isam_hooks() { std::cout << "ISAM hooks fail" << std::endl; return 1; }
+    if !test_orc_stub() { std::cout << "ORC stub fail" << std::endl; return 1; }
+    if !test_transition() { std::cout << "Transition fail" << std::endl; return 1; }
+    std::cout << "ReactorTransition tests passed" << std::endl;
+    return 0;
+};

@@ -1,0 +1,213 @@
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <regex>
+#include <algorithm>
+
+using str = std::string;
+
+static str read_file(const str& path) {
+    std::ifstream in(path);
+    if (!in) return {};
+    std::ostringstream ss; ss << in.rdbuf();
+    return ss.str();
+}
+
+static bool write_file(const str& path, const str& data) {
+    std::ofstream out(path);
+    if (!out) return false;
+    out << data;
+    return true;
+}
+
+static str trim(const str& s) {
+    size_t b = s.find_first_not_of(" \t\r\n");
+    if (b == str::npos) return "";
+    size_t e = s.find_last_not_of(" \t\r\n");
+    return s.substr(b, e - b + 1);
+}
+
+static void split(const str& s, char delim, std::vector<str>& out) {
+    out.clear();
+    std::stringstream ss(s);
+    str item;
+    while (std::getline(ss, item, delim)) out.push_back(trim(item));
+}
+
+// Very small normalizer: collapse multiple spaces and trim lines
+static str normalize(const str& in) {
+    std::stringstream sin(in);
+    std::ostringstream sout;
+    str line;
+    while (std::getline(sin, line)) {
+        // collapse spaces
+        str t; t.reserve(line.size());
+        bool prev_space = false;
+        for (char c : line) {
+            if (c == ' ' || c == '\t') {
+                if (!prev_space) { t.push_back(' '); prev_space = true; }
+            } else { t.push_back(c); prev_space = false; }
+        }
+        t = trim(t);
+        if (!t.empty()) sout << t << "\n";
+    }
+    return sout.str();
+}
+
+// CPP2 -> TD (simple TD format)
+// FUNC name (p1:t1,p2:t2) -> ret
+// STRUCT Name { f1:t1; f2:t2; }
+static str cpp2_to_td(const str& cpp2) {
+    std::ostringstream td;
+    std::smatch m;
+    str s = cpp2;
+
+    // Functions: name := (params) [-> ret] = { ... }
+    std::regex func_re(R"((\w+)\s*:=\s*\(([^)]*)\)\s*(?:->\s*([^\s\{]+))?\s*=\s*\{)");
+    auto f_begin = std::sregex_iterator(s.begin(), s.end(), func_re);
+    auto f_end = std::sregex_iterator();
+    for (auto it = f_begin; it != f_end; ++it) {
+        str name = (*it)[1];
+        str params = trim((*it)[2]);
+        str ret = (*it)[3];
+        if (ret.empty()) ret = "void";
+        // Normalize params to name:type pairs if possible
+        std::vector<str> vp; split(params, ',', vp);
+        for (auto& p : vp) {
+            if (p.empty()) continue;
+            // Expect "name: type" or just name
+            size_t colon = p.find(':');
+            if (colon == str::npos) p = p + ":unknown";
+            else {
+                str pname = trim(p.substr(0, colon));
+                str ptype = trim(p.substr(colon + 1));
+                p = pname + ":" + ptype;
+            }
+        }
+        str pjoin;
+        for (size_t i = 0; i < vp.size(); ++i) { if (i) pjoin += ","; pjoin += vp[i]; }
+        td << "FUNC " << name << " (" << pjoin << ") -> " << ret << "\n";
+    }
+
+    // Structs: struct Name: { fields }
+    std::regex struct_re(R"(struct\s+(\w+)\s*:\s*\{([^}]*)\})");
+    auto s_begin = std::sregex_iterator(s.begin(), s.end(), struct_re);
+    auto s_end = std::sregex_iterator();
+    for (auto it = s_begin; it != s_end; ++it) {
+        str name = (*it)[1];
+        str body = (*it)[2];
+        std::vector<str> lines;
+        std::stringstream ss(body);
+        str ln;
+        std::vector<str> fields;
+        while (std::getline(ss, ln)) {
+            ln = trim(ln);
+            if (ln.empty()) continue;
+            // Expect: field: type;
+            size_t colon = ln.find(':');
+            size_t semi = ln.find(';');
+            if (colon != str::npos) {
+                str fname = trim(ln.substr(0, colon));
+                str ftype = semi != str::npos ? trim(ln.substr(colon + 1, semi - colon - 1)) : trim(ln.substr(colon + 1));
+                fields.push_back(fname + ":" + ftype);
+            }
+        }
+        str fj; for (size_t i = 0; i < fields.size(); ++i) { if (i) fj += ","; fj += fields[i]; }
+        td << "STRUCT " << name << " { " << fj << " }\n";
+    }
+    return td.str();
+}
+
+// TD -> CPP2
+static str td_to_cpp2(const str& tdtext) {
+    std::stringstream sin(tdtext);
+    std::ostringstream out;
+    str line;
+    std::regex func_re(R"(^\s*FUNC\s+(\w+)\s*\(([^)]*)\)\s*->\s*([^\s]+)\s*$)");
+    std::regex struct_re(R"(^\s*STRUCT\s+(\w+)\s*\{\s*(.*?)\s*\}\s*$)");
+    while (std::getline(sin, line)) {
+        line = trim(line);
+        if (line.empty()) continue;
+        std::smatch m;
+        if (std::regex_match(line, m, func_re)) {
+            str name = m[1];
+            str params = m[2];
+            str ret = m[3];
+            // params like x:i32,y:i32 -> x: i32, y: i32
+            std::vector<str> vp; split(params, ',', vp);
+            str pcpp2;
+            for (size_t i = 0; i < vp.size(); ++i) {
+                if (vp[i].empty()) continue;
+                size_t c = vp[i].find(':');
+                if (i) pcpp2 += ", ";
+                if (c == str::npos) pcpp2 += vp[i] + ": unknown";
+                else {
+                    str pname = trim(vp[i].substr(0, c));
+                    str ptype = trim(vp[i].substr(c + 1));
+                    pcpp2 += pname + ": " + ptype;
+                }
+            }
+            out << name << " := (" << pcpp2 << ") -> " << ret << " = { }\n";
+            continue;
+        }
+        if (std::regex_match(line, m, struct_re)) {
+            str name = m[1];
+            str fields = m[2];
+            std::vector<str> vf; split(fields, ',', vf);
+            out << "struct " << name << ": { ";
+            for (size_t i = 0; i < vf.size(); ++i) {
+                if (vf[i].empty()) continue;
+                size_t c = vf[i].find(':');
+                if (i) out << ' ';
+                if (c == str::npos) out << trim(vf[i]) << ": unknown;";
+                else out << trim(vf[i].substr(0,c)) << ": " << trim(vf[i].substr(c+1)) << ";";
+            }
+            out << " }\n";
+            continue;
+        }
+        // passthrough unknown lines as comments
+        out << "// " << line << "\n";
+    }
+    return out.str();
+}
+
+static void usage(const char* argv0) {
+    std::cerr << "Usage:\n"
+              << "  " << argv0 << " cpp2-to-td <in.cpp2> <out.td>\n"
+              << "  " << argv0 << " td-to-cpp2 <in.td> <out.cpp2>\n"
+              << "  " << argv0 << " selfcheck <in>\n";
+}
+
+int main(int argc, char** argv) {
+    if (argc < 2) { usage(argv[0]); return 1; }
+    str cmd = argv[1];
+    if (cmd == "cpp2-to-td") {
+        if (argc < 4) { usage(argv[0]); return 1; }
+        str in = read_file(argv[2]);
+        str out = cpp2_to_td(in);
+        if (!write_file(argv[3], out)) { std::cerr << "write failed\n"; return 2; }
+        return 0;
+    } else if (cmd == "td-to-cpp2") {
+        if (argc < 4) { usage(argv[0]); return 1; }
+        str in = read_file(argv[2]);
+        str out = td_to_cpp2(in);
+        if (!write_file(argv[3], out)) { std::cerr << "write failed\n"; return 2; }
+        return 0;
+    } else if (cmd == "selfcheck") {
+        if (argc < 3) { usage(argv[0]); return 1; }
+        str in = read_file(argv[2]);
+        str td = cpp2_to_td(in);
+        str back = td_to_cpp2(td);
+        if (normalize(in) == normalize(back)) {
+            std::cout << "SELF-CHECK PASS\n";
+            return 0;
+        } else {
+            std::cout << "SELF-CHECK FAIL\n";
+            return 3;
+        }
+    }
+    usage(argv[0]);
+    return 1;
+}

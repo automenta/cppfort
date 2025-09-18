@@ -1,0 +1,16 @@
+#include "mcp_repl_server.h"
+
+// Minimal stubs so the harness can link without a real MCP server implementation.
+
+WideScanner* global_scanner = nullptr;
+ISAMCursor* global_isam = nullptr;
+ReactorTransition* global_reactor = nullptr;
+OrbitRing* global_ring = nullptr;
+
+void initMCPREPL(int /*port*/) {
+    // No-op
+}
+
+std::expected<MCPResponse, str> handleMCPRequest(const MCPRequest& req) {
+    return std::unexpected(str("MCP not enabled: ") + req.method);
+}
