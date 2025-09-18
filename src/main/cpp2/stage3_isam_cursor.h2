@@ -156,6 +156,8 @@ struct OrbitEvent {
     str parentHash;
     std::vector<str> params;
     u64 pos;
+    std::string merkle;
+    double confidence = 0.0;
 };
 
 #endif
