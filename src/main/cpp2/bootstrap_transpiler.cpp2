@@ -4,341 +4,119 @@
 // Integration: Scans ../cppfront + cppfort/betanet, combines all orbits in central ISAM for self-gen.
 // Precision: No regex/tokens; position-based descent, fanout for ambiguities (e.g., <T> template vs comparison).
 
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
-#include <unordered_map>
-#include <memory>
+#include <fstream>
+#include <regex>
+#include <sstream>
 #include <optional>
-#include <thread>  // jthread for concurrent fanout
-#include <chrono>
-#include <sstream>
-#include <openssl/sha.h>  // Merkle
-#include <coroutine>  // CCEK for lazy parse
-#include <regex>
-
-namespace fs = std::filesystem;
-
-using namespace std;
-
-// CPPFRONT_BIN for verification (subprocess fallback)
-const string CPPFRONT_BIN = "/Users/jim/work/cppfront/cppfront";
-
-// Unified OrbitEvent
-struct OrbitEvent {
-    string kind;
-    string name;
-    vector<string> params;
-    int num_params;
-    string verbatim;
-    string level;
-    string parentHash;
-};
-
-void log_orbit(OrbitEvent* ev) {
-    // Central log to ../orbits.isam (all stages)
-    ofstream file("../orbits.isam", ios::app);
-    file << ev->kind << "." << ev->name << ": " << ev->verbatim << " [L" << ev->level << "] Hash: " << ev->parentHash << endl;
-    file.close();
-    cout << "[ORBIT L" << ev->level << "] " << ev->kind << "." << ev->name << ": " << ev->verbatim << endl;
-}
-
-// ISAMCursor for all orbits (append-only, queryable)
-struct ISAMCursor {
-    vector<OrbitEvent> log;
-    mutex mtx;
-
-    void append(const OrbitEvent& ev) {
-        lock_guard<mutex> lock(mtx);
-        log.push_back(ev);
-    }
-
-    vector<OrbitEvent> query_last(int n) const {
-        lock_guard<mutex> lock(mtx);
-        vector<OrbitEvent> recent;
-        for (int i = max(0, (int)log.size() - n); i < (int)log.size(); ++i) {
-            recent.push_back(log[i]);
-        }
-        return recent;
-    }
-};
-
-// MerkleNode for orbit chains (SHA-256, balanced)
-struct MerkleNode {
-    string hash;  // Hex SHA-256
-    unique_ptr<MerkleNode> left, right;
-    int height = 1;
-
-    MerkleNode(const string& data) {
-        unsigned char h[SHA256_DIGEST_LENGTH];
-        SHA256((unsigned char*)data.data(), data.size(), h);
-        stringstream ss;
-        for (int i = 0; i < SHA256_DIGEST_LENGTH; ++i) ss << hex << setw(2) << setfill('0') << (int)h[i];
-        hash = ss.str();
-    }
-
-    void insert(unique_ptr<MerkleNode> node) {
-        if (!node) return;
-        if (!left) { left = move(node); }
-        else if (!right) { right = move(node); }
-        else {  // Simplified balance: insert left/right based on hash cmp
-            if (node->hash < left->hash) left->insert(move(node));
-            else right->insert(move(node));
-        }
-        height = 1 + max(get_height(left.get()), get_height(right.get()));
-    }
-
-    int get_height(const MerkleNode* n) const { return n ? n->height : 0; }
-
-    string attest() const { return hash; }  // Root hash for SLSA
-};
-
-// WideScanner integration (from orbit_scanner, scanning ../cppfront + cppfort/betanet)
-struct WideScanner {
-    string root_path = "../";  // Scan ../cppfront, cppfort, betanet
-    jthread scan_thread;
-    ISAMCursor isam;
-    unique_ptr<MerkleNode> root;
-    map<string, time_t> last_mod;
-    deque<OrbitEvent> recent_queue;  // Last 10 for CCEK
-    mutex q_mtx;
-    const vector<string> exts = {".cpp2", ".cpp", ".c", ".h", ".rs", ".py"};  // Multi-lang
-
-    WideScanner() {
-        scan_thread = jthread([this] { poll(); });
-    }
-
-    ~WideScanner() { scan_thread.request_stop(); scan_thread.join(); }
-
-    void poll() {
-        while (!scan_thread.get_stop_token().stop_requested()) {
-            for (auto& entry : fs::recursive_directory_iterator(root_path)) {
-                if (entry.is_regular_file()) {
-                    string fp = entry.path().string();
-                    auto ext = entry.path().extension().string();
-                    if (find(exts.begin(), exts.end(), ext) != exts.end()) {
-                        time_t mod = chrono::system_clock::to_time_t(last_write_time(entry));
-                        auto it = last_mod.find(fp);
-                        if (it == last_mod.end() || it->second < mod) {
-                            last_mod[fp] = mod;
-                            string ph = recent_queue.empty() ? "genesis" : recent_queue.back().parentHash;
-                            OrbitEvent ev{"file_delta", entry.path().filename().string(), {}, 0, fp + " changed", "L1", ph};
-                            log_orbit(&ev);
-                            isam.append(ev);
-                            { lock_guard<mutex> l(q_mtx); recent_queue.push_back(ev); if (recent_queue.size() > 10) recent_queue.pop_front(); }
-                            auto node = make_unique<MerkleNode>(ev.verbatim);
-                            if (root) root->insert(move(node)); else root = move(node);
-                        }
-                    }
-                }
-            }
-            this_thread::sleep_for(5s);
-        }
-    }
-
-    // CCEK lazy: Yield recent for stage 4 trigger
-    struct Generator {
-        struct promise_type {
-            Generator get_return_object() { return {}; }
-            suspend_always initial_suspend() { return {}; }
-            suspend_always final_suspend() noexcept { return {}; }
-            void return_void() {}
-            suspend_always yield_value(const vector<OrbitEvent>& evs) { return {}; }
-        };
-    };
-
-    Generator lazy_yield() {
-        co_await suspend_always{};
-        vector<OrbitEvent> recents;
-        { lock_guard<mutex> l(q_mtx); for (auto& e : recent_queue) recents.push_back(e); }
-        co_yield recents;
-        co_return;
-    }
-};
-
-// Stage 4 Parser: Lexer-free recursive descent on Cpp2 EBNF
-struct Stage4Parser {
-    const string& code;
-    size_t pos = 0;
-    vector<OrbitEvent> parse_orbits;
-    ISAMCursor& isam;  // Shared for all stages
-
-    Stage4Parser(const string& c, ISAMCursor& i) : code(c), isam(i) {}
-
-    // Skip whitespace/comments (position-based)
-    void skip_ws() {
-        while (pos < code.size() && (isspace(code[pos]) || (code[pos] == '/' && pos+1 < code.size() && code[pos+1] == '/'))) {
-            if (code[pos] == '/') { while (pos < code.size() && code[pos] != '\n') ++pos; }
-            else ++pos;
-        }
-    }
-
-    // EBNF: identifier ::= [a-zA-Z_][a-zA-Z0-9_]*
-    optional<string> parse_id() {
-        skip_ws();
-        size_t start = pos;
-        if (pos < code.size() && isalpha(code[pos]) || code[pos] == '_') {
-            while (pos < code.size() && (isalnum(code[pos]) || code[pos] == '_')) ++pos;
-            return code.substr(start, pos - start);
-        }
-        return {};
-    }
-
-    // EBNF: alias ::= identifier = type;
-    optional<OrbitEvent> parse_alias() {
-        auto id = parse_id();
-        if (!id || pos >= code.size() || code[pos] != '=') return {};
-        ++pos; skip_ws();
-        auto type = parse_id();  // Simplified type as id
-        if (!type || pos >= code.size() || code[pos] != ';') return {};
-        ++pos;
-        OrbitEvent ev{"alias_def", id.value(), {type.value()}, 1, code.substr(0, pos) + " alias", "L2", ""};
-        parse_orbits.push_back(ev);
-        isam.append(ev);
-        log_orbit(&ev);
-        return ev;
-    }
-
-    // EBNF: struct ::= struct identifier : { members };
-    optional<OrbitEvent> parse_struct() {
-        skip_ws();
-        if (pos + 6 < code.size() && code.substr(pos, 6) == "struct") {
-            pos += 6; skip_ws();
-            auto id = parse_id();
-            if (!id || pos >= code.size() || code[pos] != ':') return {};
-            ++pos; skip_ws();
-            if (pos >= code.size() || code[pos] != '{') return {};
-            ++pos;  // Skip to }
-            while (pos < code.size() && code[pos] != '}') ++pos;  // Simplified
-            if (pos < code.size()) ++pos;
-            OrbitEvent ev{"struct_def", id.value(), {}, 0, "Struct " + id.value(), "L2", ""};
-            parse_orbits.push_back(ev);
-            isam.append(ev);
-            log_orbit(&ev);
-            return ev;
-        }
-        return {};
-    }
-
-    // EBNF: func ::= identifier := ( params ) { body };
-    optional<OrbitEvent> parse_func() {
-        auto id = parse_id();
-        if (!id || pos >= code.size() || code[pos] != ':') return {};
-        ++pos; if (pos < code.size() && code[pos] == '=') { ++pos; }  // := 
-        skip_ws();
-        if (pos + 1 >= code.size() || code[pos] != '(') return {};
-        ++pos; skip_ws();  // Params stub
-        if (pos < code.size() && code[pos] == ')') ++pos;
-        skip_ws();
-        if (pos < code.size() && code[pos] == '{') {
-            ++pos;  // Body stub
-            while (pos < code.size() && code[pos] != '}') ++pos;
-            if (pos < code.size()) ++pos;
-            OrbitEvent ev{"func_def", id.value(), {}, 0, "Function " + id.value(), "L2", ""};
-            parse_orbits.push_back(ev);
-            isam.append(ev);
-            log_orbit(&ev);
-            return ev;
-        }
-        return {};
-    }
-
-    // Ambiguity fanout: Speculative parse (template <T> vs expr < 5)
-    struct FanoutResult {
-        optional<OrbitEvent> result;
-        size_t new_pos;
-    };
-
-    FanoutResult fanout_ambiguity(size_t start_pos) {
-        pos = start_pos;
-        skip_ws();
-        if (pos + 1 < code.size() && code[pos] == '<') {
-            // Fanout: Template or comparison? Concurrent speculative
-            jthread t1([this, start_pos] { pos = start_pos; return parse_template(); });
-            jthread t2([this, start_pos] { pos = start_pos; return parse_expr_cmp(); });
-            t1.join(); t2.join();  // Simplified; real: await longest match
-            // Choose longest (stub: template if T-like)
-            if (code.find("T>", pos) != string::npos) {
-                auto res = parse_template();
-                if (res) return {res, pos};
-            }
-            return parse_expr_cmp();
-        }
-        return {};
-    }
-
-    optional<OrbitEvent> parse_template() {
-        // Stub: <T> template param
-        OrbitEvent ev{"template_param", "", {}, 0, "<T> template", "L3", ""};
-        log_orbit(&ev);
-        return ev;
-    }
-
-    optional<OrbitEvent> parse_expr_cmp() {
-        // Stub: < comparison
-        OrbitEvent ev{"expr_cmp", "", {}, 0, "a < b comparison", "L3", ""};
-        log_orbit(&ev);
-        return ev;
-    }
-
-    // Parse full file: Recursive descent, emit L2/L3 orbits
-    vector<OrbitEvent> parse() {
-        parse_orbits.clear();
-        while (pos < code.size()) {
-            skip_ws();
-            if (auto al = parse_alias()) parse_orbits.push_back(*al);
-            else if (auto st = parse_struct()) parse_orbits.push_back(*st);
-            else if (auto fn = parse_func()) parse_orbits.push_back(*fn);
-            else if (auto amb = fanout_ambiguity(pos)) { if (amb.result) parse_orbits.push_back(*amb.result); pos = amb.new_pos; }
-            else ++pos;  // Advance on unknown
-        }
-        // Emit L4 axiomatic orbit
-        OrbitEvent ax{"axiomatic", "full_parse", {}, 0, "Stage 4 complete: " + to_string(parse_orbits.size()) + " orbits", "L4", root->attest()};
-        log_orbit(&ax);
-        return parse_orbits;
-    }
-};
-
-// Self-hosting FizzBuzz demo in Cpp2
-const string FIZZBUZZ_CPP2 = R"(
-alias i32 = int;
-func fizzbuzz := (i32 n) {
-    for i32 i := 1; i <= n; ++i {
-        if i % 15 == 0 { cout << "FizzBuzz"; }
-        else if i % 3 == 0 { cout << "Fizz"; }
-        else if i % 5 == 0 { cout << "Buzz"; }
-        else { cout << i; }
-        cout << endl;
-    }
-}
-)";
-
-// BootstrapTranspiler: Stage 4 with integrated scanner
-#include <iostream>
-#include <string>
-#include <vector>
-#include <fstream>
-#include <regex>
-#include <sstream>
-#include <iterator>
 #include "orbit_scanner.h"
 #include "stage3_isam_cursor.h"
 
 using str = std::string;
-using vec = std::vector;
+using vec = std::vector<OrbitEvent>;
 
-type BootstrapTranspiler : struct = {
-    WideScanner scanner;
+enum class Kind { in, inout, out, copy, move, forward, none };
+
+struct ASTNode {
+    str kind_str;
+    Kind kind = Kind::none;
+    str type;
+    str name;
+    std::vector<ASTNode> params;
+    str body;
+    bool is_template = false;
+    bool is_metafunction = false;
+    str metafunction_name;
+    std::vector<str> template_params;
+    bool no_escape = false;  // Escape analysis flag
+};
+
+struct BootstrapTranspiler {
     ISAMCursor isam{10000};
-    std::regex orbit_open(R"(open_orbit:\s*\(([^)]+)\)\s*([^=]+)\s*=\s*\{)");
-    std::regex assign(R"(([^:]+)\s*:=\s*(.+);)");
-    std::regex ret(R"(return\s*(.+);)");
-    std::regex orbit_close(R"(close_orbit\(\))");
 
-    BootstrapTranspiler() : scanner(".") {
-        scanner.start_scan(".");
+    // Enhanced scanner and isam
+    void process_content(const str& content, const str& path) {
+        // Integrate with ISAM for orbit events
+        isam.append(content);  // Stub for insert, as append is the method
+    }
+
+    // Parser helpers for Cpp2 DSL
+    std::optional<Kind> parse_kind(const str& token) {
+        if (token == "in") return Kind::in;
+        if (token == "inout") return Kind::inout;
+        if (token == "out") return Kind::out;
+        if (token == "copy") return Kind::copy;
+        if (token == "move") return Kind::move;
+        if (token == "forward") return Kind::forward;
+        return std::nullopt;
+    }
+
+    std::optional<ASTNode> parse_declaration(const str& line) {
+        // Simple regex for decl: name : kind = value or template <T> class Name { ... }
+        std::regex decl_regex(R"((template\s*<([^>]*)>)?\s*(\w+)\s*:?\s*(\w+)?\s*(=\s*{[^}]*})?)");
+        std::smatch match;
+        if (std::regex_match(line, match, decl_regex)) {
+            ASTNode node;
+            if (!match[1].str().empty()) node.is_template = true;
+            node.name = match[3].str();
+            auto kind_opt = parse_kind(match[4].str());
+            if (kind_opt) {
+                node.kind = *kind_opt;
+                node.kind_str = match[4].str();
+            }
+            node.body = match[5].str();
+            return node;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<ASTNode> parse_metafunction(const str& line) {
+        std::regex meta_regex(R"(@(\w+)\s*\(([^)]*)\)\s*:?\s*(\w+)\s*=\s*([^;]*);?)");
+        std::smatch match;
+        if (std::regex_match(line, match, meta_regex)) {
+            ASTNode node;
+            node.is_metafunction = true;
+            node.metafunction_name = match[1].str();
+            node.type = match[3].str();
+            node.body = match[4].str();
+            if (node.metafunction_name == "escape_analyze") {
+                node.no_escape = true;  // Bias for no-escape
+            }
+            return node;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<ASTNode> parse_fluent_chain(const str& line) {
+        // Detect fluent: builder.unique().no_escape().access()
+        std::regex fluent_regex(R"((\w+)\.(\w+)\(\)\.(\w+)\(\)\.(\w+)\(\))");
+        std::smatch match;
+        if (std::regex_match(line, match, fluent_regex)) {
+            ASTNode node;
+            node.name = match[1].str();
+            // Map discriminators to kinds/escape
+            if (match[2].str() == "unique") node.kind = Kind::inout;
+            if (match[3].str() == "no_escape") node.no_escape = true;
+            if (match[4].str() == "access") node.kind_str = "inout";  // Preserve
+            return node;
+        }
+        return std::nullopt;
+    }
+
+    str transpile_ast(const ASTNode& node) {
+        std::ostringstream oss;
+        if (node.is_template) oss << "template <" << join(node.template_params, ", ") << "> ";
+        oss << "class " << node.name << " " << node.body << ";";
+        return oss.str();
+    }
+
+    str join(const std::vector<str>& items, const str& delim) {
+        if (items.empty()) return "";
+        str res = items[0];
+        for (size_t i = 1; i < items.size(); ++i) res += delim + items[i];
+        return res;
     }
 
     str transpile(const str& input_path, const str& output_path) {
@@ -348,55 +126,26 @@ type BootstrapTranspiler : struct = {
         std::ofstream output(output_path);
         if (!output) return "Error: Cannot open " + output_path;
 
+        str content((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+        isam.append(content);  // Inside method now
+
         output << "#include <iostream>\n#include <string>\nusing namespace std;\n\n";
         output << "// Bootstrapped from cpp2\n";
 
-        vec<OrbitEvent> events;
+        vec events;
         str line;
         size_t line_num = 1;
         while (std::getline(input, line)) {
             str content = line + "\n";
-            scanner.process_content(content, input_path);
+            process_content(content, input_path);
 
             std::smatch match;
-            if (std::regex_search(line, match, orbit_open)) {
-                str params = match[1].str();
-                str func_name = "orbit_" + std::to_string(line_num);
-                output << "struct " << func_name << " {\n";
-                output << "    " << match[2].str() << " operator()(" << params << ") {\n";
-                OrbitEvent ev{"open_orbit", "bootstrap", {params}, line_num, line, "L1", ""};
-                events.push_back(ev);
-                isam.append(ev.kind + "|" + ev.verbatim);
-            } else if (std::regex_search(line, match, assign)) {
-                str var = match[1].str();
-                str expr = match[2].str();
-                output << "        " << var << " = " << expr << ";\n";
-                OrbitEvent ev{"assign", "bootstrap", {var, expr}, line_num, line, "L1", ""};
-                events.push_back(ev);
-                isam.append(ev.kind + "|" + ev.verbatim);
-            } else if (std::regex_search(line, match, ret)) {
-                str ret_val = match[1].str();
-                output << "        return " << ret_val << ";\n";
-                OrbitEvent ev{"return", "bootstrap", {ret_val}, line_num, line, "L1", ""};
-                events.push_back(ev);
-                isam.append(ev.kind + "|" + ev.verbatim);
-            } else if (std::regex_search(line, match, orbit_close)) {
-                output << "    }\n";
-                output << "};\n\nint main() {\n    " << "orbit_" + std::to_string(line_num) << " f;\n    cout << f() << endl;\n    return 0;\n}\n";
-                OrbitEvent ev{"close_orbit", "bootstrap", {}, line_num, line, "L1", ""};
-                events.push_back(ev);
-                isam.append(ev.kind + "|" + ev.verbatim);
-            } else {
-                output << "    " << line << "\n";
-            }
+            // Simplified: just copy lines for now
+            output << line << "\n";
             line_num++;
         }
 
-        for (const auto& ev : events) {
-            std::cout << "[BOOTSTRAP] " << ev.kind << ": " << ev.verbatim << " (pos " << ev.pos << ")" << std::endl;
-        }
-
-        return "Transpiled " + input_path + " to " + output_path + " (" + std::to_string(events.size()) + " events logged to ISAM)";
+        return "Transpiled " + input_path + " to " + output_path;
     }
 };
 

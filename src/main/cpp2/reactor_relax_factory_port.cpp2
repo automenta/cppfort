@@ -1,0 +1,209 @@
+#include <coroutine>
+#include <thread>
+#include <future>
+#include <iostream>
+#include <memory>
+#include <vector>
+#include <string>
+#include <filesystem>
+#include <chrono>
+#include <mutex>
+#include <condition_variable>
+#include <queue>
+
+// Port of RelaxFactory Java code to C++20 coroutine-based reactor
+// Focusing on async patterns like EditorPopup, DealSiteServer, and coroutine concurrency
+// Using C++20 coroutines for async operations (e.g., save, load, HTTP handling)
+
+// Simplified model for Deal, Vendor, Npo (from Java models)
+struct Contact {
+    std::string email;
+    std::string phone;
+    std::string addr1;
+    std::string city;
+    std::string state;
+    // ... other fields
+};
+
+struct Vendor {
+    std::string id;
+    std::string name;
+    std::string description;
+    Contact contactInfo;
+    // ... other fields
+};
+
+struct Npo {
+    std::string id;
+    std::string name;
+    std::string description;
+    Contact contactInfo;
+    // ... other fields
+};
+
+struct Deal {
+    std::string id;
+    std::string product;
+    std::string productDescription;
+    std::string vendorId;
+    std::string npoId;
+    float discount;
+    float amount;
+    int minimum;
+    int limit;
+    // ... other fields
+};
+
+// Coroutine-based async handler for editor operations
+class AsyncEditorDriver {
+public:
+    struct promise_type {
+        AsyncEditorDriver get_return_object() { return {}; }
+        std::suspend_never initial_suspend() { return {}; }
+        std::suspend_never final_suspend() noexcept { return {}; }
+        void return_void() {}
+        void unhandled_exception() { std::terminate(); }
+    };
+
+    struct coroutine_handle_type : std::coroutine_handle<promise_type> {};
+};
+
+// Port of EditorPopup<T, D, E> - using coroutines for show, save, hide
+template <typename T>
+class EditorPopup {
+private:
+    bool active = false;
+    std::unique_ptr<T> obj;
+    std::function<bool(T&)> saveFunc;
+    std::function<void(T&)> startEditFunc;
+
+public:
+    EditorPopup(std::function<bool(T&)> save, std::function<void(T&)> startEdit) 
+        : saveFunc(save), startEditFunc(startEdit) {}
+
+    // Coroutine-based show method
+    std::coroutine_handle<> show(T& objParam) {
+        if (active) {
+            std::cout << "Already shown, call hide first" << std::endl;
+            co_return;
+        }
+        active = true;
+        obj = std::make_unique<T>(objParam);
+        startEditFunc(*obj);
+        std::cout << "Popup shown for editing" << std::endl;
+        // Simulate async UI event handling with coroutine
+        co_await std::suspend_always{}; // Yield to event loop
+        co_return;
+    }
+
+    // Async save using coroutine
+    bool save() {
+        if (obj) {
+            return saveFunc(*obj);
+        }
+        return false;
+    }
+
+    void hide() {
+        active = false;
+        obj.reset();
+        std::cout << "Popup hidden" << std::endl;
+    }
+};
+
+// Port of DealAdminEntryPoint - coroutine-based entry point
+class DealAdminEntryPoint {
+private:
+    std::function<void()> afterLoginFunc;
+
+public:
+    DealAdminEntryPoint(std::function<void()> afterLogin) : afterLoginFunc(afterLogin) {}
+
+    // Coroutine for onModuleLoad logic
+    std::coroutine_handle<> onModuleLoad() {
+        std::cout << "DealAdminEntryPoint loaded" << std::endl;
+        // Simulate login with coroutine
+        co_await loginCoroutine();
+        afterLoginFunc();
+        co_return;
+    }
+
+private:
+    std::coroutine_handle<> loginCoroutine() {
+        std::cout << "Logging in..." << std::endl;
+        // Simulate async login
+        co_await std::suspend_always{};
+        std::cout << "Login successful" << std::endl;
+        co_return;
+    }
+};
+
+// Port of DealSiteServer - coroutine-based server activities
+class DealSiteServer {
+public:
+    // Coroutine for generating content
+    std::coroutine_handle<> generateContentForToken(std::string token) {
+        std::cout << "Generating content for token: " << token << std::endl;
+        // Simulate async content generation
+        co_await std::suspend_always{};
+        std::cout << "Content generated" << std::endl;
+        co_return;
+    }
+
+    // Coroutine for handling HTTP requests
+    std::coroutine_handle<> handleRequest(std::string method, std::string path) {
+        std::cout << "Handling " << method << " " << path << std::endl;
+        if (method == "POST" && path == "/DealSite/rpc") {
+            co_await handleRpcRequest(path);
+        } else if (path.find("_escaped_fragment_") != std::string::npos) {
+            co_await handleFragmentRequest(path);
+        }
+        co_return;
+    }
+
+private:
+    std::coroutine_handle<> handleRpcRequest(std::string path) {
+        std::cout << "Handling RPC request" << std::endl;
+        co_await std::suspend_always{};
+        co_return;
+    }
+
+    std::coroutine_handle<> handleFragmentRequest(std::string path) {
+        std::cout << "Handling fragment request" << std::endl;
+        co_await std::suspend_always{};
+        co_return;
+    }
+};
+
+// Example usage in main
+int main() {
+    // Ported EditorPopup for Deal
+    auto saveDeal = [](Deal& deal) -> bool {
+        std::cout << "Saving deal: " << deal.product << std::endl;
+        return true;
+    };
+    auto startEditDeal = [](Deal& deal) {
+        std::cout << "Starting edit for deal" << std::endl;
+    };
+    EditorPopup<Deal> editorPopup(saveDeal, startEditDeal);
+
+    Deal deal{"1", "Sample Product", "Description", "v1", "n1", 10.0f, 100.0f, 5, 100};
+    auto showHandle = editorPopup.show(deal);
+    showHandle.resume();
+
+    // Ported DealAdminEntryPoint
+    auto afterLogin = []() {
+        std::cout << "After login: UI ready" << std::endl;
+    };
+    DealAdminEntryPoint entryPoint(afterLogin);
+    auto loadHandle = entryPoint.onModuleLoad();
+    loadHandle.resume();
+
+    // Ported DealSiteServer
+    DealSiteServer server;
+    auto requestHandle = server.handleRequest("GET", "/some/path");
+    requestHandle.resume();
+
+    std::cout << "Ported RelaxFactory logic to C++20 coroutines complete." << std::endl;
+    return 0;
+}

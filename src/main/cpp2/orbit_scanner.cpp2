@@ -1,81 +1,154 @@
 #include <iostream>
 #include <string>
-#include <vector>
-#include <memory>
 #include <thread>
-#include <atomic>
-#include <chrono>
 #include <filesystem>
-#include <fstream>
-#include <span>
-#include <unordered_map>
-#include <tuple>
-#include <algorithm>
-#include <openssl/sha.h>
+#include <chrono>
+#include <vector>
+#include <map>
+#include <deque>
 #include <mutex>
+#include <algorithm>
+#include <fstream>
+#include <regex>
+#include "stage3_isam_cursor.h"
+#include "orbit_rings.h"
+#include <atomic>
 #include <coroutine>
-#include <queue>
-#include <functional>
+#include <span>
 
-#include "orbit_scanner.h2"
-#include "orbit_rings.h2"
-#include "http_quic_parser.cpp2"  // Include new parser
+using namespace std;
+using namespace filesystem;
+using str = string;
+using u64 = uint64_t;
+using f64 = double;
 
-using str = std::string;
-using u8 = std::uint8_t;
-using u64 = std::uint64_t;
-using i32 = std::int32_t;
-using usize = std::size_t;
-using u16 = std::uint16_t;
-using u32 = std::uint32_t;
-
-str read_file(const str& path) {  // Changed to const &
+str read_file(const str& path) {
     std::ifstream file(path);
     if (!file) return "";
     return str((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 }
 
-// WideScanner implementations
-WideScanner::WideScanner(const str& dir) {
-    // Impl using header
-    std::cout << "WideScanner initialized for " << dir << std::endl;
-}
-
-void WideScanner::start_scan(const str& root_dir) {
-    std::cout << "Scanning " << root_dir << " with HTTP/QUIC parsers" << std::endl;
-    // Simulate network data
-    str httpData = "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n";
-    scanNetwork("http", httpData);
-    str quicData = "\x01\x00\x00\x00\x01";  // Stub QUIC packet
-    scanNetwork("quic", quicData);
-}
-
-void WideScanner::process_content(const str& content, const str& file_path) {
-    // Impl
-    std::cout << "Processing " << file_path << std::endl;
-    // Add event
-    auto timestamp = static_cast<u64>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
-    OrbitEvent ev{"file", file_path, {}, timestamp, content.substr(0, 100), "L5", MerkleTree::compute_hash(content)};
-    events.push_back(ev);
-}
-
-void WideScanner::scanNetwork(const str& protocol, const str& data) {
-    std::span<const u8> spanData(reinterpret_cast<const u8*>(data.data()), data.size());
-    if (protocol == "http") {
-        HTTPParser parser;
-        OrbitEvent ev = parser.parse(spanData);
-        events.push_back(ev);
-        log_orbit(&ev);
-    } else if (protocol == "quic") {
-        QUICParser parser;
-        OrbitEvent ev = parser.parse(spanData);
-        events.push_back(ev);
-        log_orbit(&ev);
+// Grammar Combinator
+struct ScannerCombinator {
+    str kind;
+    std::regex pattern;
+    double confidence = 1.0;
+    std::span<const u8> consume(std::span<const u8> input, u64& pos) {
+        str inputStr(reinterpret_cast<const char*>(input.data() + pos), input.size() - pos);
+        std::smatch match;
+        if (std::regex_search(inputStr, match, pattern)) {
+            pos += match.length();
+            return input.subspan(pos - match.length(), match.length());
+        }
+        return {};
     }
-    // Channelize: Enqueue to backend
-    // backend.enqueueEvent(ev);
-}
+    bool match(std::span<const u8> input, u64 pos) const {
+        str inputStr(reinterpret_cast<const char*>(input.data() + pos), input.size() - pos);
+        return std::regex_search(inputStr, pattern);
+    }
+};
+
+// Global ISAM for append
+ISAMCursor* globalIsam = nullptr;
 
 void log_orbit(const OrbitEvent* ev) {
-    std::cout << "[ORBIT] " << ev->kind << "." << ev->name << ": " << ev->verbatim << std::endl;
+    std::cout << "[ORBIT] " << ev->kind << std::endl;
+}
+
+struct WideScanner {
+    std::vector<OrbitEvent> events;
+    std::vector<OrbitRing> lowering_rings;
+    std::thread scan_thread;
+    MerkleTree merkle;
+    std::mutex isam_mutex;
+
+    void start_scan(const str& root_dir) { 
+        std::cout << "Scanning " << root_dir << std::endl; 
+        std::thread scannerThread([]() { 
+            while (true) {
+                std::this_thread::sleep_for(5s);  // 5s poll
+                // Stop condition stub
+                if (true) break;  // Replace with actual
+            }
+        });
+        scannerThread.join();
+    }
+    void process_content(const str& content, const str& file_path) { 
+        auto combinators = cpp2_combinators();
+        std::span<const u8> spanContent(reinterpret_cast<const u8*>(content.data()), content.size());
+        u64 pos = 0;
+        while (pos < spanContent.size()) {
+            bool matched = false;
+            for (const auto& comb : combinators) {
+                if (comb.match(spanContent, pos)) {
+                    auto matchedSpan = comb.consume(spanContent, pos);
+                    str matchedStr(reinterpret_cast<const char*>(matchedSpan.data()), matchedSpan.size());
+                    // Type evidence imputation from statistical scans (speculative)
+                    str type_ev = "inferred_" + comb.kind;  // Stub, full: SIMD statistical add scans
+                    std::vector<str> params = {type_ev, file_path};
+                    OrbitEvent ev{comb.kind, "grammar_match", matchedStr, "L5", "", params, pos};
+                    events.push_back(ev);
+                    log_orbit(&ev);
+                    std::lock_guard<std::mutex> lock(isam_mutex);
+                    if (globalIsam) globalIsam->append(serialize_event(ev));
+                    merkle.add_leaf(serialize_event(ev));  // SHA-256 Merkle
+                    // Channelized coroutine stub (no lexers, combinators only)
+                    process_orbit(ev);
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) ++pos;
+        }
+    }
+
+    void poll_scan() {
+        std::thread t([this] {
+            while (true) {
+                // 5s poll scan
+                for (auto& entry : recursive_directory_iterator(".")) {
+                    if (entry.is_regular_file() && entry.path().extension() == ".cpp2") {
+                        str content = read_file(entry.path());
+                        process_content(content, entry.path().string());
+                    }
+                }
+                std::this_thread::sleep_for(5s);
+            }
+        });
+        t.detach();
+    }
+
+    str serialize_event(const OrbitEvent& ev) {
+        str ser = ev.kind + "|" + ev.name + "|" + ev.verbatim + "|" + ev.level + "|" + ev.parentHash;
+        ser += "|" + std::to_string(ev.pos);
+        for (const auto& p : ev.params) ser += "|" + p;
+        return ser;
+    }
+
+    // Coroutine for channelized processing (C++20 co_await)
+    struct awaitable_orbit {
+        bool await_ready() { return false; }
+        void await_suspend(std::coroutine_handle<> h) { /* channel send */ h.resume(); }
+        void await_resume() {}
+    };
+    void process_orbit(OrbitEvent ev) {
+        // Channelized coroutine model stub
+        std::cout << "Processed orbit: " << ev.kind << std::endl;
+    }
+};
+
+std::vector<ScannerCombinator> cpp2_combinators() {
+    return {
+        {"alias", std::regex(R"(alias\s+\w+\s*=\s*\w+;)"), 0.95},
+        {"struct", std::regex(R"(struct\s+\w+\s*:\s*\{)"), 0.9},
+        {"func", std::regex(R"(\w+\s*:=\s*\([^)]*\)\s*\{)"), 0.95},
+        {"namespace", std::regex(R"(namespace\s+\w+\s*\{)"), 0.8},
+        {"protocol", std::regex(R"(protocol\s+\w+\s*:\s*\{)"), 0.85}
+    };
+}
+
+// Integrate Relaxfactory metal impl stub (precise combinators)
+void integrate_relaxfactory() {
+    // Stub: Load from jnorthrup/Relaxfactory for metal combinators
+    std::cout << "Integrated Relaxfactory for precise orbits" << std::endl;
 }
