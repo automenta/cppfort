@@ -4,9 +4,15 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
+#include <limits>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
+#include <thread>
+#include <unordered_set>
+#include <utility>  // For std::pair
 #include <vector>
 
 using u8 = std::uint8_t;
@@ -21,6 +27,87 @@ struct IndexPage {
     std::array<u8, 4096> data;
     u16 num_entries = 0;
     // other fields as needed
+};
+
+struct SSTable {
+    std::string filename;
+    size_t size = 0;
+    std::uint64_t min_key = std::numeric_limits<std::uint64_t>::max();
+    std::uint64_t max_key = 0;
+    std::unordered_set<std::uint64_t> keys;  // Full template
+    std::vector<std::pair<std::uint64_t, std::string>> data;  // Sorted key-value pairs
+    std::uint64_t generation;
+
+    // Write SSTable from data
+    void write(const std::string& filename) {
+        std::ofstream out(filename, std::ios::binary);
+        if (!out.is_open()) return;
+
+        for (const auto& kv : data) {
+            // Fixed key write
+            out.write(reinterpret_cast<const char*>(&kv.first), sizeof(kv.first));
+            uint64_t value_size = kv.second.size();
+            out.write(reinterpret_cast<const char*>(&value_size), sizeof(value_size));
+            out.write(kv.second.c_str(), value_size);
+        }
+        out.close();
+        size = data.size();
+    }
+
+    // Read SSTable into memory (stub - for demo)
+    static std::unique_ptr<SSTable> read(const std::string& filename) {
+        auto table = std::make_unique<SSTable>();
+        std::ifstream in(filename, std::ios::binary);
+        if (!in.is_open()) return nullptr;
+
+        while (in.good()) {
+            uint64_t key;
+            if (!in.read(reinterpret_cast<char*>(&key), sizeof(key))) break;
+            uint64_t value_size;
+            if (!in.read(reinterpret_cast<char*>(&value_size), sizeof(value_size))) break;
+
+            std::string value_str(value_size, '\0');
+            in.read(&value_str[0], value_size);
+
+            table->data.emplace_back(key, value_str);
+            table->keys.insert(key);
+            table->min_key = std::min(table->min_key, key);
+            table->max_key = std::max(table->max_key, key);
+        }
+        in.close();
+        table->size = table->data.size();
+        return std::move(table);
+    }
+};
+
+struct Level {
+    std::vector<std::unique_ptr<SSTable>> tables;
+    size_t max_size;
+    double fanout = 10.0;
+
+    bool is_full() const { return tables.size() >= max_size; }
+
+    void add_table(std::unique_ptr<SSTable> table) {
+        tables.push_back(std::move(table));
+        // Sort by min_key for efficient merging
+        std::sort(tables.begin(), tables.end(), [](const auto& a, const auto& b) {
+            return a->min_key < b->min_key;
+        });
+    }
+
+    std::optional<std::pair<std::uint64_t, std::string>> get(std::uint64_t key) const {
+        // Binary search over tables
+        for (const auto& table : tables) {
+            if (key >= table->min_key && key <= table->max_key) {
+                auto it = std::lower_bound(table->data.begin(), table->data.end(), std::make_pair(key, std::string{}),
+                    [](const auto& a, const std::pair<std::uint64_t, std::string>& b) { return a.first < b.first; });
+                if (it != table->data.end() && it->first == key) {
+                    return *it;
+                }
+            }
+        }
+        return std::nullopt;
+    }
 };
 
 struct ISAMCursor {
@@ -46,6 +133,19 @@ struct ISAMCursor {
     std::string get_last_root(const std::string& path);
 
     size_t total_entries = 0;
+
+private:
+    int capacity_;
+
+    std::vector<Level> levels;
+    std::mutex level_mutex;
+    std::vector<std::pair<std::uint64_t, std::string>> memtable;
+    size_t memtable_size_limit = 64 * 1024;  // 64KB
+    std::uint64_t next_generation = 0;
+    std::string data_dir = "./lsm_data";
+
+    void flush_memtable();
+    void compact_level(size_t level_idx);
 };
 
 struct OrbitEvent {

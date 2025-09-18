@@ -1,0 +1,31 @@
+#ifndef MCP_REPL_SERVER_H2
+#define MCP_REPL_SERVER_H2
+
+#include <string>
+#include <nlohmann/json.hpp>
+#include "stage3_isam_cursor.h2"
+#include "orbit_rings.h2"
+#include "reactor_transition.h2"
+
+using json = nlohmann::json;
+using str = std::string;
+
+struct MCPRequest;
+struct MCPResponse;
+
+class MCPREPLServer {
+public:
+    MCPREPLServer(int port = 5001);
+    ~MCPREPLServer();
+
+    static void init_globals();
+};
+
+// Handle a request synchronously (returns json-like structure)
+// The real implementation returns std::expected<MCPResponse, std::string>
+std::string handleMCPRequest(const MCPRequest& req);
+
+// Init globals used by test client
+void initMCPREPL(int port = 5001);
+
+#endif // MCP_REPL_SERVER_H2

@@ -1,0 +1,277 @@
+#include <net>  // C++23 std::net (fallback comment for C++20)
+#include <coroutine>
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <queue>
+#include <string>
+#include <vector>
+#include <memory>
+#include <span>
+#include <expected>
+#include <filesystem>
+#include <openssl/sha.h>  // For SLSA events
+#include <nlohmann/json.hpp>  // Single-header JSON (assume in include/)
+#include "orbit_scanner.h2"  // WideScanner
+#include "stage3_isam_cursor.h2"  // Persistence
+#include "reactor_transition.h2"  // Cpp2 processing
+#include "orbit_rings.h2"  // For events
+
+using json = nlohmann::json;
+using str = std::string;
+using u64 = uint64_t;
+using vec_str = std::vector<str>;
+using atomic_bool = std::atomic<bool>;
+
+// Fallback for std::net in C++20 (use Boost.Asio if needed; stub with sockets)
+#ifdef __cpp_lib_networking  // C++23
+#include <net>
+using tcp = std::net::ip::tcp;
+#else
+// Stub socket types (implement with posix sockets for C++20)
+struct tcp {};
+struct acceptor {};
+struct socket {};
+#endif
+
+// MCP Request/Response
+struct MCPRequest {
+    str method;
+    json params;
+    str id;
+
+    MCPRequest(const str& m, const json& p, const str& i) : method(m), params(p), id(i) {}
+};
+
+struct MCPResponse {
+    json result;
+    json error;
+    str id;
+
+    MCPResponse(const json& r, const json& e, const str& i) : result(r), error(e), id(i) {}
+    str to_json() const {
+        return json{{"jsonrpc", "2.0"}, {"result", result}, {"error", error}, {"id", id}}.dump();
+    }
+};
+
+// Channel for async coroutines
+template <typename T>
+class CoroChannel {
+private:
+    std::queue<T> queue_;
+    std::mutex mtx_;
+    std::condition_variable cv_;
+    atomic_bool closed_{false};
+
+public:
+    void send(T item) {
+        if (closed_) return;
+        std::unique_lock<std::mutex> lock(mtx_);
+        queue_.push(std::move(item));
+        cv_.notify_one();
+    }
+
+    std::optional<T> recv() {
+        std::unique_lock<std::mutex> lock(mtx_);
+        cv_.wait(lock, [this] { return !queue_.empty() || closed_; });
+        if (queue_.empty() && closed_) return std::nullopt;
+        T item = std::move(queue_.front());
+        queue_.pop();
+        return item;
+    }
+
+    void close() { closed_ = true; cv_.notify_all(); }
+};
+
+// Awaitable for MCP
+struct MCPAwaitable {
+    bool await_ready() { return false; }
+    void await_suspend(std::coroutine_handle<> h) {
+        // Async wait stub
+        std::thread([h]() mutable {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            h.resume();
+        }).detach();
+    }
+    void await_resume() {}
+};
+
+// Global instances (for integration)
+WideScanner* global_scanner = nullptr;
+ISAMCursor* global_isam = nullptr;
+ReactorTransition* global_reactor = nullptr;
+OrbitRing* global_ring = nullptr;
+
+// Handle MCP Request (integrate WideScanner, ISAM, Reactor)
+std::expected<MCPResponse, str> handleMCPRequest(const MCPRequest& req) {
+    if (req.method == "get_context") {
+        str file = req.params.value("file", "");
+        if (file.empty()) return std::unexpected("Missing file param");
+        
+        // Scan with WideScanner
+        if (!global_scanner) return std::unexpected("Scanner not initialized");
+        str content = read_file(file);  // Stub read_file
+        global_scanner->process_content(content, file);
+        
+        // Store/retrieve from ISAM
+        if (global_isam) {
+            str context_key = "context_" + std::to_string(std::hash<str>{}(file));
+            global_isam->append(context_key + "|" + content.substr(0, 100));  // Truncate
+            size_t entries = global_isam->total_entries();
+            
+            // Process with Reactor for Cpp2 responses
+            if (global_reactor) {
+                // Stub reactor process
+                str processed = "Reactor processed: " + file;
+                // Add to ring for SLSA event
+                if (global_ring) {
+                    vec_str params = {file, std::to_string(entries)};
+                    OrbitEvent ev{"mcp", "context", processed, "L4", "", params, 0, "cpp2_context", 1.0};
+                    global_ring->add_event(ev);
+                }
+                return MCPResponse({{"context", processed}, {"events", entries}}, {}, req.id);
+            }
+        }
+        str context = "Context for " + file + ": " + std::to_string(global_isam ? global_isam->total_entries() : 0) + " events";
+        return MCPResponse({{"context", context}}, {}, req.id);
+    } else if (req.method == "update_model") {
+        json update = req.params.value("update", json{});
+        // Stub update (persist to ISAM)
+        if (global_isam) {
+            global_isam->append("model_update|" + update.dump());
+        }
+        // SLSA event to ring
+        if (global_ring) {
+            vec_str params = {update.dump()};
+            OrbitEvent ev{"mcp", "update", "Model updated", "L5", "", params, 0, "model_state", 0.95};
+            global_ring->add_event(ev);
+        }
+        return MCPResponse({{"status", "updated"}}, {}, req.id);
+    }
+    return std::unexpected("Unknown method: " + req.method);
+}
+
+// Coroutine for MCP connection handling
+struct MCPConnectionCoroutine {
+    tcp::socket socket_;
+    CoroChannel<MCPRequest> req_channel_;
+
+    MCPConnectionCoroutine(tcp::socket sock) : socket_(std::move(sock)) {}
+
+    struct promise_type {
+        MCPConnectionCoroutine get_return_object() { return {}; }
+        std::suspend_never initial_suspend() noexcept { return {}; }
+        std::suspend_never final_suspend() noexcept { return {}; }
+        void return_void() noexcept {}
+        void unhandled_exception() { std::terminate(); }
+    };
+
+    std::coroutine_handle<> handleMCPConnection() {
+        char buffer[4096];
+        while (true) {
+            // co_await socket read (stub with blocking for C++20)
+            std::co_await MCPAwaitable{};
+            size_t bytes = socket_.read_some(std::span(buffer));  // Stub
+            if (bytes == 0) co_return;
+            
+            str req_str(buffer, bytes);
+            // Parse JSON-RPC
+            try {
+                json j = json::parse(req_str);
+                if (j.contains("method")) {
+                    MCPRequest req(j["method"], j.value("params", json{}), j.value("id", ""));
+                    req_channel_.send(req);
+                }
+            } catch (...) {
+                // Send error response
+                str error_resp = json{{"jsonrpc", "2.0"}, {"error", {{"code", -32700}, {"message", "Parse error"}}}, {"id", ""}}.dump();
+                socket_.write_some(std::span(error_resp));  // Stub write
+                co_await MCPAwaitable{};
+            }
+            
+            // Process request async
+            auto opt_req = req_channel_.recv();
+            if (opt_req) {
+                auto resp = handleMCPRequest(*opt_req);
+                str response;
+                if (resp) {
+                    response = resp->to_json();
+                } else {
+                    response = json{{"jsonrpc", "2.0"}, {"error", {{"code", -32603}, {"message", resp.error()}}}, {"id", opt_req->id}}.dump();
+                }
+                // co_await socket write
+                socket_.write_some(std::span(response));  // Stub
+                co_await MCPAwaitable{};
+            }
+        }
+        co_return;
+    }
+};
+
+// MCP Server Core
+class MCPREPLServer {
+private:
+    tcp::acceptor acceptor_;
+    std::vector<std::thread> worker_threads_;
+    atomic_bool running_{true};
+    CoroChannel<MCPRequest> global_channel_;  // For multi-thread
+
+    // Local TCP listener (Unix socket fallback stub)
+    void start_listener(int port = 5001) {
+        acceptor_ = tcp::acceptor(tcp::v4(), tcp::endpoint(tcp::v4::any(), port));  // Stub
+        std::cout << "[MCP] Server listening on port " << port << std::endl;
+        
+        // Worker threads for async handling
+        for (int i = 0; i < 4; ++i) {
+            worker_threads_.emplace_back([this, i]() {
+                while (running_) {
+                    // Accept connection (stub)
+                    tcp::socket sock(acceptor_);  // Stub accept
+                    MCPConnectionCoroutine conn(std::move(sock));
+                    auto coro = conn.handleMCPConnection();
+                    // Destroy handle to resume (stub)
+                    co_await MCPAwaitable{};  // Simulate
+                }
+            });
+        }
+    }
+
+    // Security: SLSA-attested events to rings
+    void attest_event(const OrbitEvent& ev) {
+        if (global_ring) {
+            global_ring->add_event(ev);
+            str merkle = global_ring->build_merkle();
+            // Log attested
+            std::cout << "[MCP] SLSA attested: " << merkle.substr(0, 8) << "..." << std::endl;
+        }
+    }
+
+public:
+    MCPREPLServer(int port = 5001) {
+        start_listener(port);
+    }
+
+    ~MCPREPLServer() {
+        running_ = false;
+        for (auto& t : worker_threads_) t.join();
+    }
+
+    // Init globals (call from test_ci_client)
+    static void init_globals() {
+        global_scanner = new WideScanner(".");
+        global_isam = new ISAMCursor(100000);
+        global_reactor = new ReactorTransition();
+        global_ring = new OrbitRing({"mcp_grammar"}, "mcp_root", "./mcp_rings");
+    }
+};
+
+// For C++20 fallback (no std::net), implement with posix
+#ifdef __cpp_lib_networking
+// Use above
+#else
+// Stub acceptor/socket with posix (implement read/write)
+int posix_accept(int fd) { return accept(fd, nullptr, nullptr); }  // Stub
+#endif
+
+// Single-header nlohmann/json assume downloaded to include/nlohmann/json.hpp
+// For build: Add to build.ninja as include, no dep install
