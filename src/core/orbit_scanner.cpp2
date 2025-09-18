@@ -26,18 +26,7 @@ alias u64 = unsigned long long;
 alias str = std::string;
 alias vec = std::vector;
 alias map = std::map;
-alias cstr = const char*;
-
-// Assume OrbitEvent is defined externally; forward declare for now
-struct OrbitEvent {
-    cstr kind;
-    cstr name;
-    cstr* params;
-    i32 num_params;
-    cstr verbatim;
-    cstr level;
-    str parentHash;  // For chaining
-};
+#include "OrbitEvent.h"
 
 void log_orbit(OrbitEvent* ev);  // External declaration
 
@@ -160,9 +149,10 @@ struct WideScanner {
                             // Generate parentHash: simple incremental from previous
                             str parent_hash = recent_events_queue.empty() ? "genesis" : recent_events_queue.back().parentHash;
                             
-                            // Emit L1 orbit
-                            OrbitEvent ev = { "file_delta", entry.path().filename().c_str(), nullptr, 0,
-                                              ("Wide scan: "s + file_path + " modified").c_str(), "L1", parent_hash };
+                            // Emit L1 orbit (use owning std::string fields to avoid dangling c_str pointers)
+                            std::string fname = entry.path().filename().string();
+                            std::string verb = "Wide scan: "s + file_path + " modified";
+                            OrbitEvent ev("file_delta", fname, {}, verb, "L1", parent_hash);
                             log_orbit(&ev);
                             isam.append(&ev);
                             

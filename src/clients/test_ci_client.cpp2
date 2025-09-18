@@ -12,6 +12,8 @@
 #include "orbit_scanner.h"
 #include "reactor_transition.h"
 #include "orbit_rings.h"
+#include "x402_repl_harness.h2"  // Add x402 harness
+#include "mcp_repl_server.h2"  // Add MCP
 
 using str = std::string;
 using vec_str = std::vector<str>;
@@ -21,6 +23,16 @@ WideScanner scanner(".");
 ISAMCursor isam(10000);
 ReactorTransition reactor;
 std::vector<OrbitRing> lowering_rings;
+
+X402REPLHarness* global_harness = nullptr;
+MCPREPLServer* global_mcp_server = nullptr;
+
+// Process management for OpenAPI services
+struct ServicePID {
+    pid_t pid = -1;
+    str name;
+    bool isRunning() const { return pid > 0; }
+};
 
 pid_t forkProcess(const str& exe, const vec_str& args) {
     pid_t pid = fork();
@@ -112,13 +124,6 @@ void iterate(const str& target) {
     std::cout << "Iteration for " << target << " took " << elapsed.count() << "s" << std::endl;
 }
 
-// Process management for OpenAPI services
-struct ServicePID {
-    pid_t pid = -1;
-    str name;
-    bool isRunning() const { return pid > 0; }
-};
-
 ServicePID spawnOpenAPIService(const str& serviceName, const str& execPath, const vec_str& args, bool autoRestart = true) {
     ServicePID svc;
     svc.name = serviceName;
@@ -180,7 +185,10 @@ int main(int argc, char** argv) {
     }
     // Original REPL
     std::cout << "CppFort Test CI Client REPL (dev mode)" << std::endl;
-    std::cout << "Commands: research <query>, lower <file>, exec <symbol>, full <query>, iterate <target>, quit" << std::endl;
+    std::cout << "Commands: research <query>, lower <file>, exec <symbol>, full <query>, iterate <target>, pay <receiver> <amount>, x402-balance, x402-test, mcp-get <file>, mcp-update <context>, quit" << std::endl;
+
+    init_x402_harness(isam, lowering_rings[0]);  // Integrate with existing globals
+    initMCPREPL();  // Start MCP thread
 
     str line;
     while (std::getline(std::cin, line)) {
@@ -208,6 +216,94 @@ int main(int argc, char** argv) {
             str target;
             std::getline(iss >> std::ws, target);
             iterate(target);
+        } else if (cmd == "pay") {
+            str receiver, amount_str;
+            std::getline(iss >> std::ws, receiver);
+            iss >> amount_str;
+            if (!receiver.empty() && !amount_str.empty()) {
+                f64 amount = std::stod(amount_str);
+                // Use harness
+                if (global_harness) {
+                    vec_str args = {"pay", receiver, amount_str};
+                    global_harness->handle_repl_command(args);
+                } else {
+                    std::cout << "[x402] Harness not initialized" << std::endl;
+                }
+            } else {
+                std::cout << "Usage: pay <receiver> <amount>" << std::endl;
+            }
+        } else if (cmd == "x402-balance") {
+            if (global_harness) {
+                std::cout << "[x402] Balance: " << global_harness->query_balance() << std::endl;
+            } else {
+                std::cout << "[x402] Harness not initialized" << std::endl;
+            }
+        } else if (cmd == "x402-test") {
+            if (global_harness) {
+                global_harness->test_sample();
+            }
+        } else if (cmd == "mcp-get") {
+            str file;
+            std::getline(iss >> std::ws, file);
+            if (!file.empty()) {
+                // Send JSON-RPC get_context
+                json req_json = {
+                    {"jsonrpc", "2.0"},
+                    {"method", "get_context"},
+                    {"params", {{"file", file}}},
+                    {"id", "repl_" + std::to_string(std::time(nullptr))}
+                };
+                str req_str = req_json.dump();
+                // Stub send to server (in full: socket write to localhost:5001)
+                std::cout << "[MCP] Sent get_context for " << file << ": " << req_str << std::endl;
+                // Simulate response
+                std::expected<MCPResponse, str> resp = handleMCPRequest(MCPRequest("get_context", {{"file", file}}, "test_id"));
+                if (resp) {
+                    std::cout << "[MCP] Context: " << resp->result.dump() << std::endl;
+                } else {
+                    std::cout << "[MCP] Error: " << resp.error() << std::endl;
+                }
+                // Use global scanner for file context
+                if (global_scanner) {
+                    str content = read_file(file);  // Assume read_file
+                    global_scanner->process_content(content, file);
+                }
+            } else {
+                std::cout << "Usage: mcp-get <file>" << std::endl;
+            }
+        } else if (cmd == "mcp-update") {
+            str context;
+            std::getline(iss >> std::ws, context);
+            if (!context.empty()) {
+                // Send update_model
+                json req_json = {
+                    {"jsonrpc", "2.0"},
+                    {"method", "update_model"},
+                    {"params", {{"update", context}}},
+                    {"id", "repl_update_" + std::to_string(std::time(nullptr))}
+                };
+                str req_str = req_json.dump();
+                std::cout << "[MCP] Sent update_model: " << req_str << std::endl;
+                // Simulate
+                std::expected<MCPResponse, str> resp = handleMCPRequest(MCPRequest("update_model", {{"update", context}}, "test_id"));
+                if (resp) {
+                    std::cout << "[MCP] Updated: " << resp->result.dump() << std::endl;
+                    // Persist to ISAM using global
+                    if (global_isam) {
+                        global_isam->append("mcp_update|" + context);
+                    }
+                    // Event to ring
+                    if (global_ring) {
+                        vec_str params = {context};
+                        OrbitEvent ev{"mcp", "update", context, "L5", "", params, 0, "model_update", 0.95};
+                        global_ring->add_event(ev);
+                    }
+                } else {
+                    std::cout << "[MCP] Error: " << resp.error() << std::endl;
+                }
+            } else {
+                std::cout << "Usage: mcp-update <context>" << std::endl;
+            }
         } else {
             std::cout << "Unknown command: " << cmd << std::endl;
         }

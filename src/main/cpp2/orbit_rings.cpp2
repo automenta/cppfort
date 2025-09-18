@@ -1,66 +1,329 @@
 #include <iostream>
 #include <string>
 #include <vector>
-#include <fstream>
-#include <span>
 #include <memory>
+#include <unordered_map>
 #include <openssl/sha.h>
-
-#include "orbit_rings.h2"
+#include <regex>
+#include <immintrin.h>  // For SIMD intrinsics (AVX2)
+#include <coroutine>
+#include <queue>
+#include <mutex>
+#include <condition_variable>
+#include <thread>
+#include <atomic>
+#include "stage3_isam_cursor.h2"
+#include "orbit_scanner.h2"
+#include "reactor_transition.h2"
 
 using str = std::string;
+using u64 = std::uint64_t;
+using f64 = double;
+using vec_str = std::vector<str>;
+using u8vec = std::vector<u8>;
+using atomic_bool = std::atomic<bool>;
 
-// MerkleTree implementations
-str MerkleTree::compute_hash(const str& data) {
-    unsigned char hash[SHA256_DIGEST_LENGTH];
-    SHA256_CTX sha256;
-    SHA256_Init(&sha256);
-    SHA256_Update(&sha256, data.data(), data.size());
-    SHA256_Final(hash, &sha256);
-    return str((char*)hash, SHA256_DIGEST_LENGTH);
-}
+// Channel for coroutines (thread-safe queue)
+template <typename T>
+class Channel {
+private:
+    std::queue<T> q_;
+    std::mutex mtx_;
+    std::condition_variable cv_;
+    atomic_bool closed_{false};
 
-str MerkleTree::build_tree(const std::vector<str>& leaves) {
-    // Stub simple tree
-    if (leaves.empty()) return "";
-    return compute_hash(leaves[0]);
-}
-
-str MerkleTree::get_root_hash() const {
-    return "stub_root";
-}
-
-// OrbitRing implementations
-OrbitRing::OrbitRing(const std::vector<OrbitEvent>& evs, const str& root, const str& path) 
-    : events(evs), merkle_root(root), path(path) {}
-
-void OrbitRing::add_event(const OrbitEvent& ev) {
-    events.push_back(ev);
-}
-
-str OrbitRing::build_merkle() {
-    std::vector<str> leaves;
-    for (const auto& ev : events) {
-        str ser = ev.kind + ev.verbatim;
-        leaves.push_back(ser);
+public:
+    void send(T item) {
+        if (closed_) return;
+        std::unique_lock<std::mutex> lock(mtx_);
+        q_.push(std::move(item));
+        cv_.notify_one();
     }
-    MerkleTree tree;
-    return tree.build_tree(leaves);
+
+    std::optional<T> recv() {
+        std::unique_lock<std::mutex> lock(mtx_);
+        cv_.wait(lock, [this] { return !q_.empty() || closed_; });
+        if (q_.empty() && closed_) return std::nullopt;
+        T item = std::move(q_.front());
+        q_.pop();
+        return item;
+    }
+
+    void close() { closed_ = true; cv_.notify_all(); }
+};
+
+// Awaitable for coroutines
+struct Awaitable {
+    bool await_ready() { return false; }
+    void await_suspend(std::coroutine_handle<> h) {
+        // Simulate async wait, resume on channel
+        std::thread([h]() mutable {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));  // Stub async
+            h.resume();
+        }).detach();
+    }
+    void await_resume() {}
+};
+
+// Enhanced OrbitEvent with typevidence
+struct OrbitEvent {
+    str kind;
+    str name;
+    str verbatim;
+    str level;
+    str parentHash;
+    vec_str params;
+    u64 pos;
+    str typeEvidence;  // Type deduction/imputation
+    f64 confidence;    // Statistical from scans
+
+    OrbitEvent(const str& k, const str& n, const str& v, const str& l, const str& p, const vec_str& ps, u64 position, const str& te = "", f64 conf = 1.0)
+        : kind(k), name(n), verbatim(v), level(l), parentHash(p), params(ps), pos(position), typeEvidence(te), confidence(conf) {}
+
+    str serialize() const {
+        str ser = kind + "|" + name + "|" + verbatim + "|" + level + "|" + parentHash + "|" + typeEvidence + "|" + std::to_string(pos) + "|" + std::to_string(confidence);
+        for (const auto& param : params) ser += "|" + param;
+        return ser;
+    }
+};
+
+// Enhanced MerkleTree with SIMD hash (stub, use SHA256)
+class MerkleTree {
+private:
+    std::vector<str> leaves_;
+    std::vector<str> nodes_;
+    mutable std::mutex mtx_;
+
+public:
+    void add_leaf(const str& data) {
+        std::lock_guard<std::mutex> lock(mtx_);
+        unsigned char hash[SHA256_DIGEST_LENGTH];
+        SHA256(reinterpret_cast<const unsigned char*>(data.data()), data.size(), hash);
+        str hash_str(reinterpret_cast<char*>(hash), SHA256_DIGEST_LENGTH);
+        leaves_.push_back(hash_str);
+    }
+
+    str build_tree() {
+        std::lock_guard<std::mutex> lock(mtx_);
+        if (leaves_.empty()) return "";
+        nodes_ = leaves_;
+        while (nodes_.size() > 1) {
+            std::vector<str> next_level;
+            for (size_t i = 0; i < nodes_.size(); i += 2) {
+                str combined = nodes_[i];
+                if (i + 1 < nodes_.size()) combined += nodes_[i + 1];
+                unsigned char hash[SHA256_DIGEST_LENGTH];
+                SHA256(reinterpret_cast<const unsigned char*>(combined.data()), combined.size(), hash);
+                str hash_str(reinterpret_cast<char*>(hash), SHA256_DIGEST_LENGTH);
+                next_level.push_back(hash_str);
+            }
+            nodes_ = std::move(next_level);
+        }
+        return nodes_.empty() ? "" : nodes_[0];
+    }
+
+    str get_root_hash() const {
+        std::lock_guard<std::mutex> lock(mtx_);
+        return nodes_.empty() ? "" : nodes_[0];
+    }
+};
+
+// Grammar Combinator with SIMD support (stub intrinsics)
+struct GrammarCombinator {
+    str kind;
+    std::regex pattern;
+    f64 confidence = 1.0;
+    std::unordered_map<str, f64> typeStats;  // Statistical type evidence
+
+    // SIMD wide scan stub (process 32 bytes at a time with AVX2)
+    bool simd_match(const u8vec& input, u64 pos) const {
+        if (pos + 32 > input.size()) return false;
+        __m256i data = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(&input[pos]));
+        // Stub: compare with pattern bytes (real: vectorized regex or hash)
+        __m256i pattern_vec = _mm256_set1_epi8(0);  // Placeholder
+        __m256i cmp = _mm256_cmpeq_epi8(data, pattern_vec);
+        int mask = _mm256_movemask_epi8(cmp);
+        return mask != 0;  // Any match
+    }
+
+    std::smatch consume(const str& input, size_t& pos) {
+        std::smatch match;
+        str_view sv(input.data() + pos, input.size() - pos);
+        if (std::regex_search(sv.begin(), sv.end(), match, pattern)) {
+            pos += match.length();
+            // Update stats for type imputation
+            typeStats[match.str()] += 0.1;  // Incremental confidence
+            return match;
+        }
+        return std::smatch{};
+    }
+
+    // Speculative type deduction from stats
+    str deduce_type(const str& token) const {
+        auto it = typeStats.find(token);
+        if (it != typeStats.end() && it->second > 0.5) {
+            return "inferred_" + token;  // Stub imputation
+        }
+        return "unknown";
+    }
+};
+
+// Enhanced OrbitRing with async reactor
+class OrbitRing {
+private:
+    std::vector<OrbitEvent> events_;
+    MerkleTree merkle_;
+    std::unordered_map<str, vec_str> grammar_rules_;
+    Channel<OrbitEvent> event_channel_;  // Channelized reactor
+    std::vector<std::thread> choreo_threads_;  // Choreographed orbits
+    std::mutex events_mtx_;
+    atomic_bool running_{true};
+
+public:
+    OrbitRing(const vec_str& initial_grammars, const str& root, const str& path) : path_(path) {
+        merkle_root_ = root;
+        // Init grammars
+        for (const auto& g : initial_grammars) {
+            add_grammar_rule(g, {R"((\w+\s*:=\s*\([^)]*\)\s*\{)", R"(struct\s+\w+\s*:\s*\{)"});  // Example
+        }
+        // Start choreographed reactor threads
+        start_reactor();
+    }
+
+    ~OrbitRing() {
+        event_channel_.close();
+        running_ = false;
+        for (auto& t : choreo_threads_) t.join();
+    }
+
+    void add_event(const OrbitEvent& ev) {
+        std::lock_guard<std::mutex> lock(events_mtx_);
+        events_.push_back(ev);
+        merkle_.add_leaf(ev.serialize());
+        event_channel_.send(ev);  // Channel to reactor
+    }
+
+    str build_merkle() {
+        return merkle_.build_tree();
+    }
+
+    str attest_ring() {
+        str sig = sign_merkle(merkle_.get_root_hash());
+        return "cosign:" + sig + ":" + merkle_root_;
+    }
+
+    str sign_merkle(const str& data) const {
+        unsigned char hash[SHA256_DIGEST_LENGTH];
+        SHA256(reinterpret_cast<const unsigned char*>(data.data()), data.size(), hash);
+        return str(reinterpret_cast<char*>(hash), SHA256_DIGEST_LENGTH);
+    }
+
+    void add_grammar_rule(const str& kind, const vec_str& rules) {
+        grammar_rules_[kind] = rules;
+    }
+
+    // Async channelized reactor for choreographed orbits
+    void start_reactor() {
+        for (int i = 0; i < 4; ++i) {  // 4 threads for concurrent grammars
+            choreo_threads_.emplace_back([this, i]() {
+                while (running_) {
+                    auto opt_ev = event_channel_.recv();
+                    if (!opt_ev) continue;
+                    OrbitEvent ev = *opt_ev;
+                    // Idempotent AST overlay: apply grammar combinators speculatively
+                    apply_concurrent_grammars(ev, i);
+                    // Log to ISAM (global)
+                    if (globalIsam) {
+                        std::lock_guard<std::mutex> lock(globalIsam->level_mutex);  // Stub
+                        globalIsam->append(ev.serialize());
+                    }
+                }
+            });
+        }
+    }
+
+    // Concurrent speculative scanning for multiple grammars
+    void apply_concurrent_grammars(const OrbitEvent& base_ev, int thread_id) {
+        std::vector<GrammarCombinator> combinators;
+        for (const auto&[kind, rules] : grammar_rules_) {
+            for (const auto& rule : rules) {
+                combinators.emplace_back(kind, std::regex(rule), 1.0);
+            }
+        }
+        // Speculative meta-orbit: create parallel scans
+        std::vector<std::future<vec_str>> futures;
+        for (const auto& comb : combinators) {
+            futures.push_back(std::async(std::launch::async, [&comb, &base_ev, thread_id]() -> vec_str {
+                u8vec input_vec(base_ev.verbatim.begin(), base_ev.verbatim.end());
+                u64 pos = 0;
+                vec_str matches;
+                while (pos < input_vec.size()) {
+                    if (comb.simd_match(input_vec, pos)) {  // SIMD speculative
+                        std::smatch m = comb.consume(base_ev.verbatim, pos);
+                        if (!m.empty()) {
+                            str type_ev = comb.deduce_type(m.str());  // Type imputation
+                            OrbitEvent new_ev{comb.kind, "speculative_match", m.str(), base_ev.level, base_ev.parentHash,
+                                              base_ev.params, pos, type_ev, comb.confidence};
+                            matches.push_back(new_ev.serialize());
+                            // Idempotent overlay: merge AST if confidence high
+                            if (new_ev.confidence > 0.8) {
+                                // Stub AST merge
+                                std::cout << "Thread " << thread_id << ": Overlaid " << new_ev.kind << std::endl;
+                            }
+                        }
+                    }
+                    ++pos;  // Advance
+                }
+                return matches;
+            }));
+        }
+        // Collect results (deterministic via Merkle)
+        for (auto& fut : futures) {
+            vec_str res = fut.get();
+            for (const auto& match : res) {
+                // Add to ring (thread-safe)
+                add_event(OrbitEvent{"meta_orbit", "collected", match, "L6", build_merkle(), {}, 0, "", 1.0});
+            }
+        }
+    }
+
+    // Wide scanning integration with OrbitScanner
+    void integrate_scanner(const WideScanner& scanner) {
+        for (const auto& ev : scanner.events) {
+            add_event(ev);  // Channel to reactor
+        }
+        // Speculative scan same stream for multiple grammars
+        std::cout << "Integrated " << scanner.events.size() << " events from scanner" << std::endl;
+    }
+
+private:
+    str path_;
+    str merkle_root_;
+};
+
+// Global ISAM
+ISAMCursor* globalIsam = nullptr;
+
+// Init global
+void init_globals() {
+    globalIsam = new ISAMCursor(100000);  // Capacity
 }
 
-str OrbitRing::attest_ring() {
-    str sig = sign_merkle(merkle_root);
-    return "cosign:" + sig + ":" + merkle_root;
+// Example usage
+int main() {
+    init_globals();
+    vec_str grammars = {"cpp2_func", "cpp2_struct"};
+    OrbitRing ring(grammars, "init_merkle", "./rings/genesis");
+    // Simulate scanner events
+    WideScanner mock_scanner;
+    mock_scanner.events.emplace_back("func", "match", "int main() {}", "L1", "", {"test.cpp2"}, 0, "int", 0.95);
+    ring.integrate_scanner(mock_scanner);
+    // Build and attest
+    str root = ring.build_merkle();
+    std::cout << "Merkle root: " << root.substr(0, 16) << "..." << std::endl;
+    str attest = ring.attest_ring();
+    std::cout << "Attested: " << attest << std::endl;
+    return 0;
 }
 
-str OrbitRing::sign_merkle(const str& data) {
-    return "sig_" + MerkleTree::compute_hash(data);
-}
-
-void parse_elf(const str& obj_path, std::vector<OrbitEvent>& events) {
-    events.push_back(OrbitEvent{"elf", "parse_stub", "Stub ELF parse", "L6", "", std::vector<str>{}, 0ULL});
-}
-
-void add_ring(const str& stage, const str& input_file, const str& parent_hash) {
-    // Stub
-}
+// Add SIMD statistical add scans for evidence (stub in deduce_type)

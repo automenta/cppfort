@@ -1,0 +1,32 @@
+#ifndef X402_REPL_HARNESS_H2
+#define X402_REPL_HARNESS_H2
+
+#include "stage3_isam_cursor.h2"
+#include "orbit_rings.h2"
+
+using str = std::string;
+using vec_str = std::vector<str>;
+using f64 = double;
+
+struct ISAMCursor; // forward
+struct OrbitRing;  // forward
+
+class X402REPLHarness {
+public:
+    X402REPLHarness(ISAMCursor& isam, OrbitRing& ring);
+    ~X402REPLHarness();
+
+    bool handle_repl_command(const vec_str& args);
+    str query_balance() const;
+    bool send_payment(const str& receiver, f64 amount);
+    void log_transaction(const str& tx);
+    void test_sample();
+};
+
+// Global harness pointer used in REPL
+extern X402REPLHarness* global_harness;
+
+// Initialization function
+void init_x402_harness(ISAMCursor& isam, OrbitRing& ring);
+
+#endif // X402_REPL_HARNESS_H2
