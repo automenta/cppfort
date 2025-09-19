@@ -1,0 +1,81 @@
+# A/B Regression Testing for Cppfront Stages
+
+# Compiler Settings
+cxx = g++
+cxxflags = -std=c++20 -O2 -Wall -Wextra
+builddir = build/regression
+
+# Cppfront Transpilers
+stage0_cppfront = stage0/cppfront
+stage1_cppfront = stage1/stage1_minimal
+
+# Regression Test Sources
+regression_tests = \
+    mixed-hello.cpp2 \
+    pure2-hello.cpp2 \
+    mixed-function-expression-and-std-for-each.cpp2 \
+    pure2-function-typeids.cpp2
+
+# Rules
+rule transpile_stage0
+  command = $stage0_cppfront $in -o $out
+  description = Stage0 Transpile $in
+
+rule transpile_stage1
+  command = $stage1_cppfront $in -o $out
+  description = Stage1 Transpile $in
+
+rule compile
+  command = $cxx $cxxflags $in -o $out
+  description = Compile $in
+
+rule run_test
+  command = $in > $out
+  description = Run test $in
+
+# Stage0 Targets
+build $builddir/stage0/outputs.txt: phony $
+    $builddir/stage0/mixed-hello.cpp \
+    $builddir/stage0/pure2-hello.cpp \
+    $builddir/stage0/mixed-function-expression-and-std-for-each.cpp \
+    $builddir/stage0/pure2-function-typeids.cpp
+
+# Stage1 Targets 
+build $builddir/stage1/outputs.txt: phony $
+    $builddir/stage1/mixed-hello.cpp \
+    $builddir/stage1/pure2-hello.cpp \
+    $builddir/stage1/mixed-function-expression-and-std-for-each.cpp \
+    $builddir/stage1/pure2-function-typeids.cpp
+
+# A/B Comparison Targets
+rule compare_outputs
+  command = diff -u $builddir/stage0/outputs.txt $builddir/stage1/outputs.txt > $builddir/regression_delta.txt
+  description = Compare Stage0 and Stage1 Regression Outputs
+
+# Transpilation Rules
+$
+    build $builddir/stage0/$test.cpp: transpile_stage0 stage0/regression-tests/$test $
+    build $builddir/stage1/$test.cpp: transpile_stage1 stage1/core/$test $
+
+# Compilation Rules
+$
+    build $builddir/stage0/$test.exe: compile $builddir/stage0/$test.cpp $
+    build $builddir/stage1/$test.exe: compile $builddir/stage1/$test.cpp $
+
+# Test Execution Rules
+$
+    build $builddir/stage0/$test.output: run_test $builddir/stage0/$test.exe $
+    build $builddir/stage1/$test.output: run_test $builddir/stage1/$test.exe $
+
+# A/B Delta Comparison
+build regression_delta: compare_outputs $builddir/stage0/outputs.txt $builddir/stage1/outputs.txt
+
+# Regression Test Generation
+rule generate_regression_list
+  command = ls stage0/regression-tests/*.cpp2 > $out
+  description = Generate regression test list
+
+build $builddir/regression_tests.txt: generate_regression_list
+
+# Default Targets
+default regression_delta $builddir/regression_tests.txt
