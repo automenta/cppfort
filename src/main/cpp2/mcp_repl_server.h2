@@ -39,8 +39,8 @@ public:
     static void init_globals();
 };
 
-// Now using std::expected (aliased to shim)
-std::expected<MCPResponse, str> handleMCPRequest(const MCPRequest& req);
+// Now using expected (from expected_shim)
+expected<MCPResponse, str> handleMCPRequest(const MCPRequest& req);
 
 void initMCPREPL(int port = 5001);
 

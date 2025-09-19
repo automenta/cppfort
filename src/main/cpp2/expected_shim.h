@@ -5,6 +5,7 @@
 #include <optional>
 #include <utility>
 #include <stdexcept>
+#include <string>
 
 namespace expected_shim {
 
@@ -15,10 +16,14 @@ struct unexpected {
     E value;
 };
 
+// Deduction guide for string literals
+template <size_t N>
+unexpected(const char (&)[N]) -> unexpected<std::string>;
+
 template <typename T, typename E>
 class expected {
 private:
-    std::variant<T, unexpected<E>> storage_;
+    std::variant<T, E> storage_;
     bool has_value_ = false;
 
 public:
@@ -42,11 +47,11 @@ public:
 
     E& error() & {
         if (has_value_) throw std::bad_variant_access{};
-        return std::get<1>(storage_).value;
+        return std::get<1>(storage_);
     }
     const E& error() const & {
         if (has_value_) throw std::bad_variant_access{};
-        return std::get<1>(storage_).value;
+        return std::get<1>(storage_);
     }
     E&& error() && { return std::move(error()); }
     const E&& error() const && { return std::move(error()); }
@@ -54,12 +59,8 @@ public:
 
 } // namespace expected_shim
 
-namespace std {
-
-    template <typename T, typename E>
-
-    using expected = expected_shim::expected<T, E>;
-
-}
+// Use expected_shim throughout instead of std::expected
+using expected_shim::expected;
+using expected_shim::unexpected;
 
 #endif // EXPECTED_SHIM_H

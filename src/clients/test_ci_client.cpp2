@@ -8,31 +8,19 @@
 #include <chrono>
 #include <fstream>
 #include <sstream>
+#include <map>
+#include <algorithm>
 #include "stage3_isam_cursor.h"
 #include "orbit_scanner.h"
 #include "reactor_transition.h"
 #include "orbit_rings.h"
-#include "x402_repl_harness.h2"  // Add x402 harness
-#include "mcp_repl_server.h2"  // Add MCP
+#include "x402_repl_harness.h"  // Add x402 harness
+#include "mcp_repl_server.h"  // Add MCP
 
 using str = std::string;
 using vec_str = std::vector<str>;
 
-// ---- MCP stub wiring (no real server in dev) ----
-WideScanner* global_scanner = nullptr;
-ISAMCursor* global_isam = nullptr;
-ReactorTransition* global_reactor = nullptr;
-OrbitRing* global_ring = nullptr;
-
-void initMCPREPL(int /*port*/) {
-    // no-op stub
-}
-
-std::expected<MCPResponse, str> handleMCPRequest(const MCPRequest& req) {
-    MCPResponse r(json{}, json{{"code", -1}, {"message", "MCP disabled"}}, req.id);
-    return std::expected<MCPResponse, str>(r);
-}
-
+// Using MCP stubs from mcp_repl_stubs.cpp2 (externs via mcp_repl_server.h2)
 // Global instances (functional stubs)
 WideScanner scanner(".");
 ISAMCursor isam(10000);
@@ -200,9 +188,14 @@ int main(int argc, char** argv) {
     }
     // Original REPL
     std::cout << "CppFort Test CI Client REPL (dev mode)" << std::endl;
-    std::cout << "Commands: research <query>, lower <file>, exec <symbol>, full <query>, iterate <target>, pay <receiver> <amount>, x402-balance, x402-test, mcp-get <file>, mcp-update <context>, quit" << std::endl;
+    std::cout << "Commands: research <query>, lower <file>, exec <symbol>, full <query>, iterate <target>,\n"
+                 "          pay <receiver> <amount>, x402-balance, x402-test,\n"
+                 "          mcp-get <file>, mcp-update <context>, mcp-codec-eval-json <json>, graph-export <out.dot>, graph-export-json <out.json>, quit" << std::endl;
 
+    if (lowering_rings.empty()) lowering_rings.emplace_back(std::vector<OrbitEvent>{}, "init_root", "genesis");
     init_x402_harness(isam, lowering_rings[0]);  // Integrate with existing globals
+    global_ring = &lowering_rings[0];
+    global_isam = &isam;
     initMCPREPL();  // Start MCP thread
 
     str line;
@@ -309,7 +302,7 @@ int main(int argc, char** argv) {
                 // Stub send to server (in full: socket write to localhost:5001)
                 std::cout << "[MCP] Sent get_context for " << file << ": " << req_str << std::endl;
                 // Simulate response
-                std::expected<MCPResponse, str> resp = handleMCPRequest(MCPRequest("get_context", {{"file", file}}, "test_id"));
+                expected<MCPResponse, str> resp = handleMCPRequest(MCPRequest("get_context", {{"file", file}}, "test_id"));
                 if (resp) {
                     std::cout << "[MCP] Context: " << resp.value().result.dump() << std::endl;
                 } else {
@@ -337,7 +330,7 @@ int main(int argc, char** argv) {
                 str req_str = req_json.dump();
                 std::cout << "[MCP] Sent update_model: " << req_str << std::endl;
                 // Simulate
-                std::expected<MCPResponse, str> resp = handleMCPRequest(MCPRequest("update_model", {{"update", context}}, "test_id"));
+                expected<MCPResponse, str> resp = handleMCPRequest(MCPRequest("update_model", {{"update", context}}, "test_id"));
                 if (resp) {
                     std::cout << "[MCP] Updated: " << resp.value().result.dump() << std::endl;
                     // Persist to ISAM using global
@@ -356,7 +349,55 @@ int main(int argc, char** argv) {
             } else {
                 std::cout << "Usage: mcp-update <context>" << std::endl;
             }
-        } else {
+                } else if (cmd == "mcp-codec-eval-json") {
+            str json_str; std::getline(iss >> std::ws, json_str);
+            if (json_str.empty()) { std::cout << "Usage: mcp-codec-eval-json <json>" << std::endl; continue; }
+            try {
+                json params = json::parse(json_str);
+                if (!params.is_object()) { std::cout << "[MCP] Error: expected JSON object" << std::endl; continue; }
+                if (!params.contains("text")) { std::cout << "[MCP] Error: missing required field "text"" << std::endl; continue; }
+                if (!params["text"].is_string()) { std::cout << "[MCP] Error: "text" must be a string" << std::endl; continue; }
+                if (params["text"].get<std::string>().empty()) { std::cout << "[MCP] Error: "text" cannot be empty" << std::endl; continue; }
+                auto resp = handleMCPRequest(MCPRequest("codec_eval", params, "repl_codec_eval_json"));
+                if (resp) {
+                    std::cout << "[MCP] codec loss=" << resp->result.value("loss", -1.0) << " tokens=" << resp->result["tokens"].size() << std::endl;
+                } else {
+                    std::cout << "[MCP] error: " << resp.error() << std::endl;
+                }
+            } catch (const std::exception& e) {
+                std::cout << "Invalid JSON: " << e.what() << std::endl;
+            } catch (...) {
+                std::cout << "Invalid JSON" << std::endl;
+            }
+        } else if (cmd == "graph-export") {
+            str out; std::getline(iss >> std::ws, out); if (out.empty()) out = "codec_graph.dot";
+            OrbitRing* ring = global_ring ? global_ring : (lowering_rings.empty()? nullptr : &lowering_rings[0]);
+            if (!ring) { std::cout << "[graph] no ring available" << std::endl; continue; }
+            std::vector<OrbitEvent> matches; for (const auto& ev : ring->events) if (ev.kind == "codec" && ev.name == "match") matches.push_back(ev);
+            std::sort(matches.begin(), matches.end(), [](const OrbitEvent& a, const OrbitEvent& b){ return a.pos < b.pos; });
+            std::map<std::string, std::vector<size_t>> by_kind;
+            for (size_t i=0;i<matches.size();++i) { const auto& ev = matches[i]; std::string kind = (ev.params.size()>=1? ev.params[0]: std::string("?")); by_kind[kind].push_back(i); }
+            auto color_of = [](const std::string& k)->std::string { static const char* palette[] = {"lightblue","lightgreen","khaki","plum","lightsalmon","lightgray","lightpink","honeydew"}; size_t h=0; for(char c: k) h = h*131 + (unsigned char)c; return palette[h % (sizeof(palette)/sizeof(palette[0]))]; };
+            std::ofstream dot(out); if (!dot) { std::cout << "[graph] failed to open " << out << std::endl; continue; }
+            dot << "digraph G {\nrankdir=LR; node [shape=box, fontsize=10];\n";
+            auto esc = [](const std::string& s){ std::string r; r.reserve(s.size()); for(char c: s){ if (c=='"' || c=='\\') r.push_back('\\'); if (c=='\n'||c=='\r') r.push_back(' '); else r.push_back(c);} return r; };
+            for (const auto& kv : by_kind) { const std::string& kind = kv.first; const auto& idxs = kv.second; std::string col = color_of(kind);
+                dot << "subgraph cluster_" << esc(kind) << " { label=\"" << esc(kind) << "\"; color=" << col << "; style=dashed;\n";
+                dot << "node [style=filled, fillcolor=" << col << "];\n";
+                for (size_t i : idxs) { const auto& ev = matches[i]; std::string pos  = (ev.params.size()>=2? ev.params[1]: std::string("0")); std::string len  = (ev.params.size()>=3? ev.params[2]: std::string("0")); std::string lex = ev.verbatim.substr(0, std::min<size_t>(ev.verbatim.size(), 60)); dot << "n"<<i<<" [label=\""<< esc(kind) << ": " << esc(lex) << " ("<<pos<<","<<len<<")\"];\n"; }
+                dot << "}\n"; }
+            for (size_t i=0;i+1<matches.size();++i) dot << "n"<<i<<" -> n"<<(i+1)<<";\n";
+            dot << "}\n"; dot.close(); std::cout << "[graph] wrote " << matches.size() << " nodes to " << out << std::endl;
+        } else if (cmd == "graph-export-json") {
+            str out; std::getline(iss >> std::ws, out); if (out.empty()) out = "codec_graph.json";
+            OrbitRing* ring = global_ring ? global_ring : (lowering_rings.empty()? nullptr : &lowering_rings[0]); if (!ring) { std::cout << "[graph] no ring available" << std::endl; continue; }
+            std::vector<OrbitEvent> matches; for (const auto& ev : ring->events) if (ev.kind == "codec" && ev.name == "match") matches.push_back(ev);
+            std::sort(matches.begin(), matches.end(), [](const OrbitEvent& a, const OrbitEvent& b){ return a.pos < b.pos; });
+            json j; j["nodes"] = json::array();
+            for (size_t i=0;i<matches.size();++i) { const auto& ev = matches[i]; json n; n["id"] = i; n["kind"] = (ev.params.size()>=1? ev.params[0]: std::string("?")); n["pos"] = (ev.params.size()>=2? ev.params[1]: std::string("0")); n["len"] = (ev.params.size()>=3? ev.params[2]: std::string("0")); n["lex"] = ev.verbatim; j["nodes"].push_back(n);} 
+            j["edges"] = json::array(); for (size_t i=0;i+1<matches.size();++i) j["edges"].push_back({{"source", i}, {"target", i+1}});
+            std::ofstream jf(out); if (!jf) { std::cout << "[graph] failed to open " << out << std::endl; continue; } jf << j.dump(2); jf.close(); std::cout << "[graph] wrote JSON with " << matches.size() << " nodes to " << out << std::endl;
+} else {
             std::cout << "Unknown command: " << cmd << std::endl;
         }
     }
