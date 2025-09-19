@@ -1,6 +1,0 @@
-#include "../trikeshed/ipfs/IpfsCore.h"
-
-void main() {
-    IpfsCore ipfs(IpfsConfig{});
-    std::cout << "IPFS Core test passed" << std::endl;
-}

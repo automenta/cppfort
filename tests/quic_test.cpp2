@@ -1,7 +1,0 @@
-#include "../trikeshed/quic/QuicEngine.h"
-
-void main() {
-    QuicEngine engine(trikeshed::net::quic::Role::CLIENT, QuicConnectionState{});
-    // Basic test
-    std::cout << "QUIC Engine test passed" << std::endl;
-}

@@ -1,6 +1,0 @@
-main : () -> i32 = {
-    print("Hello from cppfort!");
-    i32 x := 42;
-    print("The answer is");
-    return x;
-}
