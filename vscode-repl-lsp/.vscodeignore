@@ -1,6 +1,0 @@
-vsc-extension-quickstart-d.ts
-test/**/*
-out/**/*.map
-src/**/*
-node_modules/**
-.vscode-test/**

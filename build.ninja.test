@@ -1,5 +1,0 @@
-rule cat
-command = echo hi
-description = test
-
-build hi: cat

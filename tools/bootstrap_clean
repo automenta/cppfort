@@ -1,4 +1,0 @@
-#!/bin/bash
-# Stage0k bootstrap transpiler - uses bootstrap_real
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-"$SCRIPT_DIR/bootstrap_real" "$@"

@@ -1,7 +1,0 @@
-#include <iostream>
-
-// CCEK Test: Stubbed for baseline
-int main() {
-    std::cout << "CCEK test baseline passed" << std::endl;
-    return 0;
-}
