@@ -1,0 +1,67 @@
+// P0707 C++ Metaclass Proposal Test Cases
+// Based on 2020 metaclass proposal specification - Adapted for cppfort
+
+// Test Case 1: Interface metaclass
+Shape: @interface type = {
+    area: () -> double;
+    perimeter: () -> double
+}
+
+// Test Case 2: Value metaclass with comparison
+Point2D: @value type = {
+    x: double = 0.0;
+    y: double = 0.0
+}
+
+// Test Case 3: Struct metaclass (rule of zero)
+Simple: @struct type = {
+    a: int = 0;
+    b: double = 0.0;
+    c: std::string = ""
+}
+
+// Test Case 4: Union metaclass
+Result: @union type = {
+    success: int;
+    error: std::string
+}
+
+// Test Case 5: Interface implementation
+Circle: type = {
+    radius: double = 1.0;
+
+    area: () -> double = radius * radius * 3.14159;
+    perimeter: () -> double = 2.0 * 3.14159 * radius
+}
+
+// Test Case 6: Complex value with custom comparison
+ComplexValue: @value type = {
+    real: double = 0.0;
+    imag: double = 0.0
+}
+
+main: () = {
+    // Test interface usage
+    c: Circle = ();
+    std::cout << "Circle area: " << c.area() << "\n";
+
+    // Test value semantics
+    p1: Point2D = (3.0, 4.0);
+    p2: Point2D = p1;
+    std::cout << "Points equal: " << (p1 == p2) << "\n";
+
+    // Test struct simplicity
+    simple: Simple = (42, 3.14, "test");
+    simple2: Simple = simple;  // Should work with rule of zero
+
+    // Test union
+    r1: Result = Result(42);
+    if r1.is_success() {
+        std::cout << "Success: " << r1.as_success() << "\n";
+    }
+
+    // Test complex value
+    z1: ComplexValue = (3.0, 4.0);
+    z2: ComplexValue = (3.0, 4.0);
+    std::cout << "Complex values equal: " << (z1 == z2) << "\n";
+}

@@ -1,1 +1,14 @@
- 
+rule cc
+  command = g++-13 -std=c++20 -I ../src/stage1/lexer -I ../src/stage1/parser -g -c -o $out $in
+  description = CXX $out
+
+rule link
+  command = g++-13 -o $out $in
+  description = LINK $out
+
+build main.o: cc ../src/main/cpp/main.cpp
+build lexer.o: cc ../src/stage1/lexer/lexer.cpp
+build parser.o: cc ../src/stage1/parser/parser.cpp
+build cpp2: link main.o lexer.o parser.o
+
+default cpp2

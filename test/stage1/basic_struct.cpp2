@@ -1,0 +1,11 @@
+// Minimal @struct test
+@struct type Point {
+    i32 x = 0;
+    i32 y = 0;
+}
+
+auto main() -> i32 {
+    Point p{3, 4};
+    // Should compile to: struct Point { i32 x = 0; i32 y = 0; }; int main() { Point p{3, 4}; return 0; }
+    return p.x + p.y;
+}

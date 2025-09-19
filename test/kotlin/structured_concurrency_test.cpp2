@@ -1,0 +1,124 @@
+// Kotlin Structured Concurrency Test
+// This demonstrates EXACT Kotlin concurrency expressions in cppfort
+
+#include "../src/main/cpp2/stage1/kotlin_structured_concurrency.h"
+#include <iostream>
+#include <string>
+
+main: () = {
+    std::cout << "=== Kotlin Structured Concurrency Test ===\n";
+
+    // 1. runBlocking { } - Main entry point
+    result := runBlocking([]() {
+        std::cout << "Inside runBlocking block\n";
+        return "Blocking result";
+    });
+    std::cout << "runBlocking result: " << result << "\n";
+
+    // 2. launch { } - Fire-and-forget coroutine
+    job := launch([]() {
+        std::cout << "Launch coroutine started\n";
+        delay(std::chrono::milliseconds(100));
+        std::cout << "Launch coroutine completed\n";
+    });
+    job.wait(); // Wait for completion
+
+    // 3. async { } - Returns Deferred value
+    deferred := async([]() {
+        std::cout << "Async coroutine computing...\n";
+        delay(std::chrono::milliseconds(50));
+        return 42;
+    });
+    async_result := deferred.get();
+    std::cout << "Async result: " << async_result << "\n";
+
+    // 4. withContext(Dispatcher) { } - Context switching
+    io_result := withContext(Dispatcher::IO, []() {
+        std::cout << "Running in IO context\n";
+        return "IO operation complete";
+    });
+    std::cout << "withContext result: " << io_result << "\n";
+
+    // 5. Channel<T> - Thread-safe communication
+    std::cout << "\n--- Channel Communication ---\n";
+    channel: Channel<std::string> = Channel<std::string>(2); // Buffered channel
+
+    // Producer coroutine
+    producer := launch([&channel]() {
+        channel.send("Message 1");
+        channel.send("Message 2");
+        channel.send("Message 3");
+        channel.close();
+        std::cout << "Producer finished\n";
+    });
+
+    // Consumer coroutine
+    consumer := launch([&channel]() {
+        while (true) {
+            auto message = channel.receive();
+            if (!message.has_value()) {
+                break; // Channel closed
+            }
+            std::cout << "Received: " << message.value() << "\n";
+        }
+        std::cout << "Consumer finished\n";
+    });
+
+    producer.wait();
+    consumer.wait();
+
+    // 6. Flow<T> - Cold stream processing
+    std::cout << "\n--- Flow Processing ---\n";
+
+    // flowOf(...) - Simple flow creation
+    numbers := flowOf(1, 2, 3, 4, 5);
+
+    // Flow transformation pipeline (exactly like Kotlin)
+    numbers
+        .map([](int x) { return x * 2; })          // Transform each element
+        .filter([](int x) { return x > 4; })       // Filter elements
+        .collect([](int x) {                       // Terminal operation
+            std::cout << "Flow result: " << x << "\n";
+        });
+
+    // 7. flow { emit(...) } - Flow builder
+    std::cout << "\n--- Flow Builder ---\n";
+    custom_flow := flow([](auto emit) {
+        emit(10);
+        emit(20);
+        emit(30);
+    });
+
+    custom_flow.collect([](int value) {
+        std::cout << "Custom flow emitted: " << value << "\n";
+    });
+
+    // 8. GlobalScope.launch { } - Global coroutine scope
+    std::cout << "\n--- GlobalScope ---\n";
+    global_job := GlobalScope::launch([]() {
+        std::cout << "GlobalScope coroutine running\n";
+        delay(std::chrono::milliseconds(10));
+        std::cout << "GlobalScope coroutine done\n";
+    });
+    global_job.wait();
+
+    // 9. CoroutineScope usage
+    std::cout << "\n--- CoroutineScope ---\n";
+    scope: CoroutineScope = CoroutineScope();
+    scope_job := scope.launch([]() {
+        std::cout << "CoroutineScope job executed\n";
+    });
+    scope_job.wait();
+
+    // 10. Cooperative cancellation with yield()
+    cancellable_job := launch([]() {
+        for (int i = 0; i < 5; ++i) {
+            std::cout << "Work item " << i << "\n";
+            yield(); // Yield to other coroutines
+            delay(std::chrono::milliseconds(10));
+        }
+    });
+    cancellable_job.wait();
+
+    std::cout << "\n=== All Kotlin Structured Concurrency Tests Complete ===\n";
+}
