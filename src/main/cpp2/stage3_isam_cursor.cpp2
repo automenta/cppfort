@@ -1,12 +1,18 @@
+#include <chrono>  // for timestamp
+#include <fcntl.h>
 #include <fstream>
+#include <iomanip>   // for binary packing if needed
 #include <mutex>
 #include <optional>
 #include <string>
+#include <sys/mman.h>  // for future mmap
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>  // macOS posix
 #include <vector>
 #include <atomic>
 #include <cstdio>
 #include <openssl/sha.h>
-#include <thread>
 
 #include "stage3_isam_cursor.h2"
 
@@ -46,59 +52,113 @@ str ISAMCursor::hex_sha256(const str& input) const {
     return hex;
 }
 
-void ISAMCursor::append_to_file(const str& level_prefix, const str& line) {
-    str fname = level_prefix + ".log";
-    std::ofstream out(fname, std::ios::app);
-    if (out.is_open()) { out << line << '\n'; }
+// Update append_to_file to binary for headers
+void ISAMCursor::append_to_file(const str& level_prefix, const EventRecordHeader& header) {
+    str header_fname = level_prefix + ".header";
+    std::ofstream out(header_fname, std::ios::binary | std::ios::app);
+    if (out.is_open()) {
+        out.write(reinterpret_cast<const char*>(&header), sizeof(EventRecordHeader));
+    }
+
+    // Stub for variable data: later append module|type|data|merkle to .data
+    str data_fname = level_prefix + ".data";
+    std::ofstream out_data(data_fname, std::ios::binary | std::ios::app);
+    if (out_data.is_open()) {
+        // TODO: write variable strings here, update header.data_offset and lens
+        // For now, write empty
+    }
+}
+
+ISAMCursor::~ISAMCursor() {
+    for (auto& lvl : levels_) {
+        if (lvl.data_buffer) {
+            munmap(lvl.data_buffer, lvl.data_size);
+        }
+    }
 }
 
 void ISAMCursor::load_from_file() {
     std::lock_guard<std::mutex> lock(mtx_);
 
-    // Load existing levels
-    for (u64 lvl = 0; lvl < levels_.size(); ++lvl) {
-        str fname = "level" + std::to_string(lvl) + ".log";
-        std::ifstream in(fname);
-        if (!in.is_open()) continue;
-        auto& level = levels_[lvl];
-        str line;
-        while (std::getline(in, line)) {
-            if (line.empty()) continue;
-            // Parse: id|merkle|module|type|data
-            size_t p1 = line.find('|');
-            if (p1 == str::npos) continue;
-            u64 id = std::stoull(line.substr(0, p1));
-            size_t p2 = line.find('|', p1 + 1);
-            if (p2 == str::npos) continue;
-            str merkle = line.substr(p1 + 1, p2 - p1 - 1);
-            size_t p3 = line.find('|', p2 + 1);
-            if (p3 == str::npos) continue;
-            str module = line.substr(p2 + 1, p3 - p2 - 1);
-            size_t p4 = line.find('|', p3 + 1);
-            if (p4 == str::npos) continue;
-            str type = line.substr(p3 + 1, p4 - p3 - 1);
-            str data = line.substr(p4 + 1);
-            level.records.push_back(EventRecord{id, module, type, data, merkle});
-            if (id >= next_id_) next_id_ = id + 1;
-            total_entries_++;
-            // Chain merkle for level
-            level.merkle_root = hex_sha256(level.merkle_root + merkle);
+    const int max_levels = 10;  // Reasonable max
+    levels_.clear();
+    levels_.reserve(max_levels);
+
+    u64 max_id = 0;
+    usize total = 0;
+
+    for (int lvl = 0; lvl < max_levels; ++lvl) {
+        str header_fname = "level" + std::to_string(lvl) + ".header";
+        str data_fname = "level" + std::to_string(lvl) + ".data";
+
+        // Stat header file
+        struct stat st_header;
+        if (stat(header_fname.c_str(), &st_header) != 0) continue;  // No file, skip
+
+        usize header_size = static_cast<usize>(st_header.st_size);
+        usize num_records = header_size / sizeof(EventRecordHeader);
+        if (num_records == 0) continue;
+
+        // Read headers
+        std::ifstream in_header(header_fname, std::ios::binary);
+        if (!in_header.is_open()) continue;
+
+        Level level;
+        level.records.resize(num_records);
+        in_header.read(reinterpret_cast<char*>(level.records.data()), header_size);
+
+        // Stat and mmap data
+        struct stat st_data;
+        if (stat(data_fname.c_str(), &st_data) == 0) {
+            int fd = open(data_fname.c_str(), O_RDONLY);
+            if (fd != -1) {
+                level.data_size = static_cast<usize>(st_data.st_size);
+                level.data_buffer = static_cast<char*>(mmap(nullptr, level.data_size, PROT_READ, MAP_PRIVATE, fd, 0));
+                if (level.data_buffer == MAP_FAILED) {
+                    level.data_buffer = nullptr;
+                    close(fd);
+                } else {
+                    close(fd);
+                }
+            }
         }
-        // Sort levels by id descending for recent-first (L0 highest ids)
-        std::sort(level.records.begin(), level.records.end(), [](const EventRecord& a, const EventRecord& b) {
+
+        // Update max_id, total
+        for (const auto& h : level.records) {
+            if (h.id > max_id) max_id = h.id;
+            total++;
+            // Chain merkle: reconstruct merkle_str and hash
+            if (level.data_buffer && h.merkle_len > 0 && h.data_offset + (h.module_len + h.type_len + h.data_len) < level.data_size) {
+                const char* merk_start = level.data_buffer + h.data_offset + h.module_len + h.type_len + h.data_len;
+                str merk_str(merk_start, h.merkle_len);
+                level.merkle_root = hex_sha256(level.merkle_root + merk_str);
+            }
+        }
+
+        // Sort records by id desc
+        std::sort(level.records.begin(), level.records.end(), [](const EventRecordHeader& a, const EventRecordHeader& b) {
             return a.id > b.id;
         });
+
+        level.max_size = num_records;  // Or set based on capacity
+
+        levels_.push_back(std::move(level));
     }
 
-    // If no levels loaded, create L0
+    next_id_ = max_id + 1;
+    total_entries_ = total;
+    this->total_entries = total;
+
     if (levels_.empty()) {
         levels_.emplace_back();
         levels_[0].max_size = capacity_ / 2;
     }
 
-    // Rebuild overall root from highest level
-    if (!levels_.empty() && !levels_.back().records.empty()) {
+    // Overall merkle from last level
+    if (!levels_.empty()) {
         merkle_root_ = levels_.back().merkle_root;
+    } else {
+        merkle_root_ = "genesis";
     }
 }
 
@@ -107,14 +167,14 @@ bool ISAMCursor::append(const str& data) {
 
     // Parse module|type|data (fallbacks allowed)
     str module = "orbit";
-    str type = "event";
+    str type_ = "event";
     str payload = data;
     size_t p1 = data.find('|');
     if (p1 != str::npos) {
         module = data.substr(0, p1);
         size_t p2 = data.find('|', p1 + 1);
         if (p2 != str::npos) {
-            type = data.substr(p1 + 1, p2 - p1 - 1);
+            type_ = data.substr(p1 + 1, p2 - p1 - 1);
             payload = data.substr(p2 + 1);
         } else {
             payload = data.substr(p1 + 1);
@@ -122,20 +182,61 @@ bool ISAMCursor::append(const str& data) {
     }
 
     u64 id = next_id_++;
-    // Leaf = id|module|type|payload
-    str leaf = std::to_string(id) + "|" + module + "|" + type + "|" + payload;
-    str leaf_hex = hex_sha256(leaf);
+    str leaf = std::to_string(id) + "|" + module + "|" + type_ + "|" + payload;
+    str merkle_str = hex_sha256(leaf);
+
+    u32 module_len = static_cast<u32>(module.size());
+    u32 type_len = static_cast<u32>(type_.size());
+    u32 data_len = static_cast<u32>(payload.size());
+    u32 merkle_len = static_cast<u32>(merkle_str.size());  // 64
+
+    u64 partition_key = hash_u64(module);
+    u64 doc_id = hash_u64(std::to_string(id) + module);
+    u32 revision = 1;  // Stub: increment per doc later
+    u64 timestamp = get_timestamp();
+
+    // Update: After merkle_str, generate rev
+    str rev_id = generate_rev(doc_id, revision, timestamp);
+    u32 rev_len_ = static_cast<u32>(rev_id.size());
+
+    str var_block = module + "|" + type_ + "|" + payload + "|" + merkle_str + "|" + rev_id;  // Pipe-delim for parse
+
+    // Append to level0.data
+    str data_prefix = "level0";
+    std::ofstream out_data(data_prefix + ".data", std::ios::binary | std::ios::app);
+    u64 data_offset = 0;
+    if (out_data.is_open()) {
+        auto pos = out_data.tellp();
+        if (pos != static_cast<std::streampos>(-1)) {
+            data_offset = static_cast<u64>(pos);
+        }
+        out_data.write(var_block.data(), var_block.size());
+    }
+
+    // Create header
+    EventRecordHeader header{};
+    header.id = id;
+    header.partition_key = partition_key;
+    header.doc_id = doc_id;
+    header.revision = revision;
+    header.timestamp = timestamp;
+    header.module_len = module_len;
+    header.type_len = type_len;
+    header.data_len = data_len;
+    header.merkle_len = merkle_len;
+    header.rev_len = rev_len_;  // New
+    header.data_offset = data_offset;
+    // padding zeroed
+
+    // Append header to level0.header
+    append_to_file(data_prefix, header);
 
     // Add to L0
     auto& l0 = levels_[0];
-    l0.records.push_back(EventRecord{id, module, type, payload, leaf_hex});
+    l0.records.push_back(header);
 
-    // Update L0 merkle: chain root = H(prev_root + leaf_hex)
-    l0.merkle_root = hex_sha256(l0.merkle_root + leaf_hex);
-
-    // Persist L0 line: id|leaf_hex|module|type|payload to level0.log
-    str line = std::to_string(id) + "|" + leaf_hex + "|" + module + "|" + type + "|" + payload;
-    append_to_file("level0", line);  // Modified to take level prefix
+    // Chain L0 merkle_root
+    l0.merkle_root = hex_sha256(l0.merkle_root + merkle_str);
 
     total_entries_++;
     this->total_entries = total_entries_.load();
@@ -144,29 +245,67 @@ bool ISAMCursor::append(const str& data) {
     if (l0.records.size() >= l0.max_size) {
         if (levels_.size() < 2) {
             levels_.emplace_back();
-            levels_[1].max_size = l0.max_size * 2;  // Grow exponentially
+            levels_[1].max_size = l0.max_size * 2;
         }
         auto& l1 = levels_[1];
-        // Simple flush: move all from L0 to L1 (no compaction yet)
-        l1.records.insert(l1.records.end(), std::make_move_iterator(l0.records.begin()), std::make_move_iterator(l0.records.end()));
-        // Update L1 merkle: chain new leaves
-        for (const auto& rec : l0.records) {
-            str l1_leaf = std::to_string(rec.id) + "|" + rec.merkle + "|" + rec.module + "|" + rec.type + "|" + rec.data;
-            l1.merkle_root = hex_sha256(l1.merkle_root + hex_sha256(l1_leaf));
+
+        // Read from level0.data and append to level1.data/header
+        std::ifstream in_data("level0.data", std::ios::binary);
+        if (in_data.is_open()) {
+            std::ofstream out1_data("level1.data", std::ios::binary | std::ios::app);
+            std::string header_prefix = "level1";
+            if (out1_data.is_open()) {
+                for (auto h : l0.records) {
+                    // Read var parts
+                    str mod = read_var_part(in_data, h.data_offset, h.module_len);
+                    u64 type_start = h.data_offset + h.module_len;
+                    str typ = read_var_part(in_data, type_start, h.type_len);
+                    u64 dat_start = type_start + h.type_len;
+                    str dat = read_var_part(in_data, dat_start, h.data_len);
+                    u64 merk_start = dat_start + h.data_len;
+                    str merk = read_var_part(in_data, merk_start, h.merkle_len);
+                    u64 rev_start = merk_start + h.merkle_len;
+                    str rev = read_var_part(in_data, rev_start, h.rev_len);
+
+                    str new_var = mod + typ + dat + merk + rev;
+
+                    // Get new offset
+                    auto new_pos = out1_data.tellp();
+                    u64 new_offset = 0;
+                    if (new_pos != static_cast<std::streampos>(-1)) {
+                        new_offset = static_cast<u64>(new_pos);
+                    }
+                    out1_data.write(new_var.data(), new_var.size());
+
+                    // Update header offset
+                    h.data_offset = new_offset;
+
+                    // Append updated header to level1.header
+                    append_to_file(header_prefix, h);
+
+                    // Chain L1 merkle
+                    l1.merkle_root = hex_sha256(l1.merkle_root + merk);
+
+                    l1.records.push_back(h);
+                }
+            }
         }
+
+        // Clear L0
         l0.records.clear();
         l0.merkle_root = "genesis";
-        // Persist L1 changes (stub: full dump or incremental)
+
+        // Persist L1
         persist_level(1);
     }
 
-    // Capacity-limited: evict oldest from L0 if over (but max_size handles)
+    // Evict if over (rare)
     if (l0.records.size() > l0.max_size) {
         l0.records.erase(l0.records.begin());
     }
 
-    merkle_root_ = levels_.back().merkle_root;  // Overall root from highest level
-    compact();  // Sync call after flush for minimalism (async optional later)
+    merkle_root_ = levels_.back().merkle_root;
+    compact();  // existing
     return true;
 }
 
@@ -174,72 +313,238 @@ void ISAMCursor::compact() {
     std::lock_guard<std::mutex> lock(mtx_);
     if (levels_.size() < 2 || levels_[0].records.empty()) return;
 
-    // Merge L0 and L1
     auto& l0 = levels_[0];
     auto& l1 = levels_[1];
-    std::vector<EventRecord> merged;
-    merged.reserve(l0.records.size() + l1.records.size());
-    merged.insert(merged.end(), l0.records.begin(), l0.records.end());
-    merged.insert(merged.end(), l1.records.begin(), l1.records.end());
 
-    // Sort by id descending (recent first)
-    std::sort(merged.begin(), merged.end(), [](const EventRecord& a, const EventRecord& b) {
-        return a.id > b.id;
+    // Merge with source level
+    std::vector<std::pair<EventRecordHeader, int>> merged;
+    merged.reserve(l0.records.size() + l1.records.size());
+    for (const auto& h : l0.records) merged.emplace_back(h, 0);
+    for (const auto& h : l1.records) merged.emplace_back(h, 1);
+
+    // Sort by id desc
+    std::sort(merged.begin(), merged.end(), [](const auto& a, const auto& b) {
+        return a.first.id > b.first.id;
     });
 
-    // Remove duplicates: keep latest per (module, type, data) key (simple hash or compare)
-    std::vector<EventRecord> unique;
+    // Dedup: keep latest revision per partition_key + doc_id
+    std::vector<std::pair<EventRecordHeader, int>> unique;
     if (!merged.empty()) {
         unique.push_back(merged[0]);
         for (size_t i = 1; i < merged.size(); ++i) {
-            const auto& curr = merged[i];
-            const auto& last = unique.back();
-            // Key: module + type + data (stub simple; real: hash)
-            str key_curr = curr.module + "|" + curr.type + "|" + curr.data;
-            str key_last = last.module + "|" + last.type + "|" + last.data;
-            if (key_curr != key_last || curr.id > last.id) {
-                unique.push_back(curr);
+            const auto& curr = merged[i].first;
+            const auto& last = unique.back().first;
+            u64 key_curr = (curr.partition_key << 32) | curr.doc_id;
+            u64 key_last = (last.partition_key << 32) | last.doc_id;
+            // Update to prefer latest rev
+            if (key_curr != key_last || (curr.revision > last.revision && curr.rev_len > 0)) {  // Tiebreak on rev if num equal
+                unique.push_back(merged[i]);
             }
         }
     }
 
-    // Replace L1 with compacted (move to L1, clear L0)
-    l1.records = std::move(unique);
-    l1.merkle_root = "genesis";  // Re-chain
-    for (const auto& rec : l1.records) {
-        str leaf_hex = hex_sha256(std::to_string(rec.id) + "|" + rec.module + "|" + rec.type + "|" + rec.data);
-        l1.merkle_root = hex_sha256(l1.merkle_root + leaf_hex);
+    // Copy var data to new l1.data, update offsets
+    std::ofstream new_data("level1.data", std::ios::binary | std::ios::trunc);
+    u64 new_offset = 0;
+    if (new_data.is_open()) {
+        for (auto& pair : unique) {
+            auto& h = pair.first;
+            int src_lvl = pair.second;
+            const auto& src_level = levels_[src_lvl];
+            if (src_level.data_buffer && h.data_offset < src_level.data_size) {
+                usize var_len = h.module_len + h.type_len + h.data_len + h.merkle_len + h.rev_len;
+                if (h.data_offset + var_len <= src_level.data_size) {
+                    const char* src_ptr = src_level.data_buffer + h.data_offset;
+                    new_data.write(src_ptr, var_len);
+                    h.data_offset = new_offset;  // Update to new position
+                    new_offset += var_len;
+                }
+            }
+        }
+        new_data.close();
     }
+
+    // Extract headers to l1.records
+    std::vector<EventRecordHeader> new_headers;
+    new_headers.reserve(unique.size());
+    for (const auto& p : unique) new_headers.push_back(p.first);
+    l1.records = std::move(new_headers);
+
+    // Rechain merkle
+    l1.merkle_root = "genesis";
+    for (const auto& h : l1.records) {
+        // Reconstruct merkle_str
+        if (l1.data_buffer && h.data_offset + (h.module_len + h.type_len + h.data_len) < l1.data_size) {  // Assume remmap later
+            const char* merk_start = l1.data_buffer + h.data_offset + h.module_len + h.type_len + h.data_len;
+            str merk_str(merk_start, h.merkle_len);
+            l1.merkle_root = hex_sha256(l1.merkle_root + merk_str);
+        } else {
+            // Fallback
+            str leaf_hex = hex_sha256(std::to_string(h.id));
+            l1.merkle_root = hex_sha256(l1.merkle_root + leaf_hex);
+        }
+    }
+
+    // Clear L0
     l0.records.clear();
     l0.merkle_root = "genesis";
 
     merkle_root_ = l1.merkle_root;
 
-    // Persist compacted L1
+    // Persist L1 (will remmap)
     persist_level(1);
 }
 
-// Add helper: void persist_level(u64 lvl) { ... } stub: append all records to level${lvl}.log
-void ISAMCursor::persist_level(u64 lvl) {
-    str fname = "level" + std::to_string(lvl) + ".log";
-    std::ofstream out(fname, std::ios::app);
-    if (out.is_open()) {
-        for (const auto& rec : levels_[lvl].records) {
-            str line = std::to_string(rec.id) + "|" + rec.merkle + "|" + rec.module + "|" + rec.type + "|" + rec.data + "\n";
-            out << line;
-        }
+// Move reconstruct to free function, add to h2 but impl here
+// In h2: EventRecord reconstruct(const EventRecordHeader& header, const char* data_buffer, usize data_offset, usize data_size);
+
+// Impl
+EventRecord reconstruct(const EventRecordHeader& header, const char* data_buffer, usize data_size) {
+    EventRecord rec;
+    rec.id = header.id;
+    usize off = header.data_offset;
+    if (data_buffer && off + (header.module_len + header.type_len + header.data_len + header.merkle_len + header.rev_len) <= data_size) {
+        rec.module.assign(data_buffer + off, header.module_len);
+        off += header.module_len;
+        rec.type.assign(data_buffer + off, header.type_len);
+        off += header.type_len;
+        rec.data.assign(data_buffer + off, header.data_len);
+        off += header.data_len;
+        rec.merkle.assign(data_buffer + off, header.merkle_len);
+        off += header.merkle_len;
+        rec.rev.assign(data_buffer + off, header.rev_len);  // New
     }
+    return rec;
 }
 
+// Update get
 std::optional<std::pair<u64, str>> ISAMCursor::get(u64 id) const {
     std::lock_guard<std::mutex> lock(mtx_);
-    // Scan L0 first (recent)
     for (const auto& lvl : levels_) {
-        for (const auto& r : lvl.records) {
-            if (r.id == id) return {{id, r.data}};
+        for (const auto& h : lvl.records) {
+            if (h.id == id) {
+                EventRecord rec = reconstruct(h, lvl.data_buffer, lvl.data_size);
+                return {{id, rec.data}};
+            }
         }
     }
     return std::nullopt;
+}
+
+// Update find_by_module
+std::vector<EventRecord> ISAMCursor::find_by_module(const str& module) const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    std::vector<EventRecord> out;
+    for (const auto& lvl : levels_) {
+        for (const auto& h : lvl.records) {
+            // Optimize: reconstruct only module
+            if (lvl.data_buffer && h.data_offset < lvl.data_size && h.module_len <= lvl.data_size - h.data_offset) {
+                str mod(lvl.data_buffer + h.data_offset, h.module_len);
+                if (mod == module) {
+                    out.push_back(reconstruct(h, lvl.data_buffer, lvl.data_size));
+                }
+            }
+        }
+    }
+    // Sort recent first (id desc, using timestamp or id)
+    std::sort(out.begin(), out.end(), [](const EventRecord& a, const EventRecord& b) {
+        return a.id > b.id;
+    });
+    return out;
+}
+
+// Update find_by_event_type (similar, extract type)
+std::vector<EventRecord> ISAMCursor::find_by_event_type(const str& type_) const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    std::vector<EventRecord> out;
+    for (const auto& lvl : levels_) {
+        for (const auto& h : lvl.records) {
+            if (lvl.data_buffer && h.data_offset + h.module_len < lvl.data_size && h.type_len <= lvl.data_size - (h.data_offset + h.module_len)) {
+                str typ(lvl.data_buffer + h.data_offset + h.module_len, h.type_len);
+                if (typ == type_) {
+                    out.push_back(reconstruct(h, lvl.data_buffer, lvl.data_size));
+                }
+            }
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const EventRecord& a, const EventRecord& b) {
+        return a.id > b.id;
+    });
+    return out;
+}
+
+// Update get_recent
+std::vector<EventRecord> ISAMCursor::get_recent(usize n) const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    std::vector<EventRecord> out;
+    // L0 full (recent)
+    for (const auto& h : levels_[0].records) {
+        out.push_back(reconstruct(h, levels_[0].data_buffer, levels_[0].data_size));
+    }
+    // If need more, add from L1 top (assume sorted desc id)
+    if (out.size() < n && levels_.size() > 1) {
+        usize add = std::min(n - out.size(), levels_[1].records.size());
+        for (usize i = 0; i < add; ++i) {
+            const auto& h = levels_[1].records[i];
+            out.push_back(reconstruct(h, levels_[1].data_buffer, levels_[1].data_size));
+        }
+    }
+    if (out.size() > n) out.resize(n);
+    return out;
+}
+
+// Update get_level
+std::vector<EventRecord> ISAMCursor::get_level(u64 level) const {
+    if (level >= levels_.size()) return {};
+    std::lock_guard<std::mutex> lock(mtx_);
+    std::vector<EventRecord> out;
+    const auto& lvl = levels_[level];
+    for (const auto& h : lvl.records) {
+        out.push_back(reconstruct(h, lvl.data_buffer, lvl.data_size));
+    }
+    return out;
+}
+
+// Update persist_level to binary rewrite
+void ISAMCursor::persist_level(u64 lvl) {
+    if (lvl >= levels_.size()) return;
+    const auto& level = levels_[lvl];
+    str prefix = "level" + std::to_string(lvl);
+    str header_fname = prefix + ".header";
+
+    // Unmap old data if any
+    if (levels_[lvl].data_buffer) {
+        munmap(levels_[lvl].data_buffer, levels_[lvl].data_size);
+        levels_[lvl].data_buffer = nullptr;
+    }
+
+    // Rewrite .header
+    std::ofstream out_header(header_fname, std::ios::binary | std::ios::trunc);
+    if (out_header.is_open()) {
+        out_header.write(reinterpret_cast<const char*>(level.records.data()), level.records.size() * sizeof(EventRecordHeader));
+    }
+
+    // Rewrite .data (copy from old data_buffer if exists, but since per level, assume data_buffer valid)
+    str data_fname = prefix + ".data";
+    std::ofstream out_data(data_fname, std::ios::binary | std::ios::trunc);
+    if (out_data.is_open() && level.data_buffer && level.data_size > 0) {
+        out_data.write(level.data_buffer, level.data_size);
+    }
+    out_data.close();
+
+    // Remmap .data after rewrite
+    int fd = open(data_fname.c_str(), O_RDONLY);
+    if (fd != -1) {
+        struct stat st;
+        if (fstat(fd, &st) == 0) {
+            levels_[lvl].data_size = static_cast<usize>(st.st_size);
+            levels_[lvl].data_buffer = static_cast<char*>(mmap(nullptr, levels_[lvl].data_size, PROT_READ, MAP_PRIVATE, fd, 0));
+            if (levels_[lvl].data_buffer == MAP_FAILED) {
+                levels_[lvl].data_buffer = nullptr;
+            }
+        }
+        close(fd);
+    }
 }
 
 usize ISAMCursor::total_entries_count() const { return total_entries_.load(); }
@@ -249,50 +554,62 @@ str ISAMCursor::get_last_root() const {
     return merkle_root_;
 }
 
-std::vector<EventRecord> ISAMCursor::find_by_module(const str& module) const {
-    std::lock_guard<std::mutex> lock(mtx_);
-    std::vector<EventRecord> out;
-    for (const auto& lvl : levels_) {
-        for (const auto& r : lvl.records) {
-            if (r.module == module) out.push_back(r);
-        }
-    }
-    // Sort recent first (id desc)
-    std::sort(out.begin(), out.end(), [](const EventRecord& a, const EventRecord& b) { return a.id > b.id; });
-    return out;
+// Add helpers
+u64 ISAMCursor::hash_u64(const str& input) const {
+    str h = hex_sha256(input);
+    return std::stoull(h.substr(0, 16), nullptr, 16);
 }
 
-std::vector<EventRecord> ISAMCursor::find_by_event_type(const str& type) const {
-    std::lock_guard<std::mutex> lock(mtx_);
-    std::vector<EventRecord> out;
-    for (const auto& lvl : levels_) {
-        for (const auto& r : lvl.records) {
-            if (r.type == type) out.push_back(r);
-        }
-    }
-    std::sort(out.begin(), out.end(), [](const EventRecord& a, const EventRecord& b) { return a.id > b.id; });
-    return out;
+u64 ISAMCursor::get_timestamp() const {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()
+    ).count();
 }
 
-std::vector<EventRecord> ISAMCursor::get_recent(usize n) const {
-    std::lock_guard<std::mutex> lock(mtx_);
-    std::vector<EventRecord> out;
-    // L0 full (recent)
-    out.insert(out.end(), levels_[0].records.begin(), levels_[0].records.end());
-    // If need more, add from L1 top
-    if (out.size() < n && levels_.size() > 1) {
-        auto& l1 = levels_[1].records;
-        usize add = std::min(n - out.size(), l1.size());
-        // Assume L1 sorted desc id
-        out.insert(out.end(), l1.end() - add, l1.end());
-    }
-    // Truncate to n
-    if (out.size() > n) out.resize(n);
-    return out;
+// Helper to read part from data file (used in flush)
+str ISAMCursor::read_var_part(std::ifstream& in_data, u64 offset, u32 len) {
+    in_data.seekg(offset);
+    str buf(len, '\0');
+    in_data.read(&buf[0], len);
+    return buf;
 }
 
-std::vector<EventRecord> ISAMCursor::get_level(u64 level) const {
-    if (level >= levels_.size()) return {};
-    std::lock_guard<std::mutex> lock(mtx_);
-    return levels_[level].records;
+// Update EventRecordHeader padding in struct def (if needed, but binary compatible via lens)
+
+// In append: After merkle_str, generate rev
+str ISAMCursor::generate_rev(u64 doc_id, u32 rev_num, u64 ts) const {
+    str ts_hex = hex_sha256(std::to_string(ts)).substr(0, 8);  // Short sha8
+    return std::to_string(rev_num) + "-" + ts_hex;
 }
+
+// In append: After merkle_str calc
+u32 rev_num = 1;  // Fetch latest for doc_id (stub: always 1, later query max rev)
+str rev_id = generate_rev(doc_id, rev_num, timestamp);
+u32 rev_len_ = static_cast<u32>(rev_id.size());
+
+str var_block = module + "|" + type_ + "|" + payload + "|" + merkle_str + "|" + rev_id;  // Pipe-delim for parse
+
+// Update lens
+header.module_len = static_cast<u32>(module.size());
+header.type_len = static_cast<u32>(type_.size());
+header.data_len = static_cast<u32>(payload.size());
+header.merkle_len = static_cast<u32>(merkle_str.size());
+header.rev_len = rev_len_;  // New
+
+// In out_data.write: use var_block (includes rev)
+
+// After append header: emit_feed_event(header);
+
+// Add emit_feed_event stub
+void ISAMCursor::emit_feed_event(const EventRecordHeader& header) {
+    // Stub: Later, channel to reactor for _changes stream (e.g., std::cout << "Event: id=" << header.id << std::endl;)
+    // For WAL: Log to feed file or broadcast
+}
+
+// In compact: Update to prefer latest rev
+// In dedup loop:
+if (key_curr != key_last || (curr.revision > last.revision && curr.rev_len > 0)) {  // Tiebreak on rev if num equal
+    unique.push_back(merged[i]);
+}
+
+// In get/find_by_module/find_by_event_type: Use updated reconstruct (includes rev)

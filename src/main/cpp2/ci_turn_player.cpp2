@@ -1,0 +1,206 @@
+#include "ci_turn_player.h2"
+
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <sys/select.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <cstring>
+#include <sstream>
+#include <iomanip>
+
+// Helper: escape newlines for ISAM one-line entries
+static std::string one_line(const std::string& s, size_t max_len = 4096) {
+    std::string out;
+    out.reserve(std::min(max_len, s.size()*2));
+    for (char c : s) {
+        if (out.size() >= max_len) break;
+        if (c == '\n') { out += "\\n"; }
+        else if (c == '\r') { out += "\\r"; }
+        else if ((unsigned char)c < 32) {
+            out += '?';
+        } else {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
+CITurnPlayer::CITurnPlayer(ISAMCursor& isam) : isam_(isam) {}
+
+CITurnPlayer::~CITurnPlayer() { stop(); }
+
+bool CITurnPlayer::start(const str& exe, const vec_str& args) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (is_running()) return true;
+    return spawn_child_(exe, args);
+}
+
+bool CITurnPlayer::stop() {
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (!is_running()) return true;
+    if (child_stdin_ >= 0) close(child_stdin_);
+    if (child_stdout_ >= 0) close(child_stdout_);
+    if (child_stderr_ >= 0) close(child_stderr_);
+    int status = 0;
+    if (child_pid_ > 0) {
+        waitpid(child_pid_, &status, 0);
+    }
+    child_stdin_ = child_stdout_ = child_stderr_ = -1;
+    child_pid_ = -1;
+    return true;
+}
+
+bool CITurnPlayer::is_running() const {
+    return child_pid_ > 0 && child_stdin_ >= 0 && child_stdout_ >= 0;
+}
+
+std::optional<CITurnRecord> CITurnPlayer::send_turn(const str& line, int idle_ms, int max_ms) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (!is_running()) return std::nullopt;
+
+    CITurnRecord rec;
+    rec.id = next_id_++;
+    rec.t_start = std::chrono::steady_clock::now();
+
+    std::string payload = line;
+    payload.push_back('\n');
+    if (write_all_(child_stdin_, payload.data(), payload.size()) < 0) {
+        return std::nullopt;
+    }
+
+    rec.output = read_until_idle_(child_stdout_, idle_ms, max_ms);
+    rec.t_end = std::chrono::steady_clock::now();
+    rec.input = line;
+
+    turns_.push_back(rec);
+    persist_turn_(rec);
+    return rec;
+}
+
+std::vector<CITurnRecord> CITurnPlayer::window(u64 start_id, u64 count) const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    std::vector<CITurnRecord> out;
+    for (const auto& r : turns_) {
+        if (r.id >= start_id && out.size() < count) out.push_back(r);
+    }
+    return out;
+}
+
+u64 CITurnPlayer::last_id() const {
+    std::lock_guard<std::mutex> lock(mtx_);
+    return next_id_ ? (next_id_ - 1) : 0;
+}
+
+void CITurnPlayer::bookmark(u64 id, const str& label) {
+    std::ostringstream oss;
+    oss << "ci_turn|bookmark|id=" << id << "|label=" << one_line(label, 256);
+    isam_.append(oss.str());
+}
+
+bool CITurnPlayer::spawn_child_(const str& exe, const vec_str& args) {
+    int in_pipe[2];
+    int out_pipe[2];
+    int err_pipe[2];
+    if (pipe(in_pipe) < 0) return false;
+    if (pipe(out_pipe) < 0) { close(in_pipe[0]); close(in_pipe[1]); return false; }
+    if (pipe(err_pipe) < 0) { close(in_pipe[0]); close(in_pipe[1]); close(out_pipe[0]); close(out_pipe[1]); return false; }
+
+    pid_t pid = fork();
+    if (pid == 0) {
+        // Child
+        dup2(in_pipe[0], STDIN_FILENO);
+        dup2(out_pipe[1], STDOUT_FILENO);
+        dup2(err_pipe[1], STDERR_FILENO);
+        close(in_pipe[1]); close(out_pipe[0]); close(err_pipe[0]);
+        // Build argv
+        std::vector<char*> argv;
+        argv.push_back(const_cast<char*>(exe.c_str()));
+        for (auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+        argv.push_back(nullptr);
+        execve(exe.c_str(), argv.data(), nullptr);
+        _exit(127);
+    }
+    if (pid < 0) {
+        close(in_pipe[0]); close(in_pipe[1]);
+        close(out_pipe[0]); close(out_pipe[1]);
+        close(err_pipe[0]); close(err_pipe[1]);
+        return false;
+    }
+    // Parent
+    close(in_pipe[0]);
+    close(out_pipe[1]);
+    close(err_pipe[1]);
+
+    child_pid_ = pid;
+    child_stdin_ = in_pipe[1];
+    child_stdout_ = out_pipe[0];
+    child_stderr_ = err_pipe[0];
+
+    // Non-blocking stdout for idle-framed reads
+    int flags = fcntl(child_stdout_, F_GETFL, 0);
+    fcntl(child_stdout_, F_SETFL, flags | O_NONBLOCK);
+    return true;
+}
+
+void CITurnPlayer::close_pipes_() {
+    if (child_stdin_ >= 0) close(child_stdin_);
+    if (child_stdout_ >= 0) close(child_stdout_);
+    if (child_stderr_ >= 0) close(child_stderr_);
+    child_stdin_ = child_stdout_ = child_stderr_ = -1;
+}
+
+ssize_t CITurnPlayer::write_all_(int fd, const char* data, size_t len) {
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = write(fd, data + off, len - off);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        off += (size_t)n;
+    }
+    return (ssize_t)off;
+}
+
+str CITurnPlayer::read_until_idle_(int fd, int idle_ms, int max_ms) {
+    std::string out;
+    char buf[4096];
+
+    auto t0 = std::chrono::steady_clock::now();
+    auto last = t0;
+
+    while (true) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(fd, &rfds);
+        struct timeval tv;
+        tv.tv_sec = idle_ms / 1000;
+        tv.tv_usec = (idle_ms % 1000) * 1000;
+        int rv = select(fd + 1, &rfds, nullptr, nullptr, &tv);
+        if (rv > 0 && FD_ISSET(fd, &rfds)) {
+            ssize_t n = read(fd, buf, sizeof(buf));
+            if (n > 0) {
+                out.append(buf, buf + n);
+                last = std::chrono::steady_clock::now();
+                continue;
+            }
+        }
+        auto now = std::chrono::steady_clock::now();
+        auto idle = std::chrono::duration_cast<std::chrono::milliseconds>(now - last).count();
+        auto total = std::chrono::duration_cast<std::chrono::milliseconds>(now - t0).count();
+        if (idle >= idle_ms) break;
+        if (total >= max_ms) break;
+    }
+    return out;
+}
+
+void CITurnPlayer::persist_turn_(const CITurnRecord& rec) {
+    std::ostringstream oss;
+    oss << "ci_turn|id=" << rec.id
+        << "|dt_ms=" << rec.duration_ms()
+        << "|in=" << one_line(rec.input, 512)
+        << "|out=" << one_line(rec.output, 1024);
+    isam_.append(oss.str());
+}
+
