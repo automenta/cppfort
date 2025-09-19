@@ -1,0 +1,123 @@
+#include <string>
+#include <vector>
+#include <iostream>
+#include <sstream>
+#include <memory>
+
+// Assume tokenizer from previous parts; placeholder full lexer
+namespace syntax {
+TokenKind: enum class { Identifier, Keyword, Punct, Operator, Number, String, End };
+Token: struct = { kind: TokenKind; text: std::string; };
+std::vector<Token> lex(std::string_view source) { /* Placeholder: return tokens */ return {}; }
+}
+
+namespace stage1::ast {
+
+Decl: abstract class = {};
+
+NamespaceDecl: struct : Decl = {
+    name: std::string;
+    body: std::vector<std::unique_ptr<Decl>> = {};
+    line: std::size_t = 0;
+    column: std::size_t = 0;
+};
+
+} // namespace stage1::ast
+
+// Brace containment logic
+brace_depth: (tokens: std::vector<syntax::Token> const&, start: std::size_t) -> std::pair<std::size_t, int> = {
+    depth: int = 0;
+    i: std::size_t = start;
+    while (i < tokens.size()) {
+        tok := tokens[i];
+        if (tok.kind == syntax::TokenKind::Punct) {
+            if (tok.text == "{") {
+                ++depth;
+            } else if (tok.text == "}") {
+                --depth;
+                if (depth <= 0) {
+                    return {i, depth};
+                }
+            }
+        }
+        ++i;
+    }
+    return {i, depth};  // Unbalanced if depth > 0
+};
+
+// Recursive namespace parsing
+parse_namespace: (tokens: std::vector<syntax::Token> const&, i: std::size_t&) -> std::unique_ptr<stage1::ast::NamespaceDecl> = {
+    if (i >= tokens.size() || tokens[*i].text != "namespace") {
+        return nullptr;
+    }
+
+    ns: std::unique_ptr<stage1::ast::NamespaceDecl> = std::make_unique<stage1::ast::NamespaceDecl>();
+    ns->line = tokens[*i].line;
+    ns->column = tokens[*i].column;
+    ++(*i);  // Skip 'namespace'
+
+    if (*i < tokens.size() && tokens[*i].kind == syntax::TokenKind::Identifier) {
+        ns->name = tokens[*i].text;
+        ++(*i);
+    } else {
+        ns->name = "";  // Anonymous
+    }
+
+    // Expect {
+    if (*i >= tokens.size() || tokens[*i].text != "{") {
+        return nullptr;
+    }
+    ++(*i);  // Skip {
+
+    // Parse body recursively
+    start := *i;
+    end, depth := brace_depth(tokens, *i);
+    if (depth != 0) {
+        std::cerr << "Unbalanced braces in namespace\n";
+        return nullptr;
+    }
+
+    // Parse inner decls (placeholder: collect tokens for body)
+    // In real, recursive parse for decls
+    for (j: std::size_t = start; j < end; ++j) {
+        // Parse inner namespace or other decl
+        if (inner_ns := parse_namespace(tokens, j)) {
+            ns->body.push_back(std::move(inner_ns));
+        } else {
+            // Other decl placeholder
+            // ns->body.push_back(parse_decl(tokens, j));
+        }
+    }
+    *i = end + 1;  // Skip }
+
+    return ns;
+};
+
+// Test
+test_brace_containment: () -> bool = {
+    // Sample input tokens (placeholder, in real lex a string)
+    // Assume tokens for "namespace Outer { namespace Inner { int x; } struct S; }"
+    // Simulate parsing
+    tokens: std::vector<syntax::Token> = {};  // Placeholder
+
+    i: std::size_t = 0;
+    outer := parse_namespace(tokens, i);
+    if (!outer || outer->name != "Outer") {
+        return false;
+    }
+
+    if (outer->body.size() < 1 || outer->body[0]->name != "Inner") {  // Assume first is inner ns
+        return false;
+    }
+
+    return true;
+};
+
+main: (argc: int, argv: char**) -> int = {
+    if (!test_brace_containment()) {
+        std::cerr << "Recursive brace containment test failed\n";
+        return 1;
+    }
+    std::cout << "Recursive brace containment test passed\n";
+    return 0;
+}

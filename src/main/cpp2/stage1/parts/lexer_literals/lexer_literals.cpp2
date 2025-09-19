@@ -1,0 +1,205 @@
+#include <unordered_map>
+#include <string>
+#include <vector>
+#include <cctype>
+#include <iostream>
+
+namespace syntax {
+
+TokenKind: enum class {
+    End,
+    Identifier,
+    Number,
+    String,
+    Punct,
+    Operator,
+    Keyword,
+    Directive
+};
+
+Token: struct = {
+    kind: TokenKind = TokenKind::End;
+    text: std::string;
+    line: std::size_t = 0;
+    column: std::size_t = 0;
+};
+
+kKeywordMap: static const std::unordered_map<std::string, TokenKind> = {
+    {"namespace", TokenKind::Keyword},
+    {"struct", TokenKind::Keyword},
+    {"enum", TokenKind::Keyword},
+    {"class", TokenKind::Keyword},
+    {"template", TokenKind::Keyword},
+    {"requires", TokenKind::Keyword},
+    {"inspect", TokenKind::Keyword},
+    {"if", TokenKind::Keyword},
+    {"else", TokenKind::Keyword},
+    {"for", TokenKind::Keyword},
+    {"while", TokenKind::Keyword},
+    {"return", TokenKind::Keyword},
+    {"in", TokenKind::Keyword},
+    {"inout", TokenKind::Keyword},
+    {"move", TokenKind::Keyword},
+    {"forward", TokenKind::Keyword},
+    {"copy", TokenKind::Keyword},
+    {"out", TokenKind::Keyword},
+    {"unsafe", TokenKind::Keyword}
+};
+
+Tokenizer: class = {
+    source_: std::string_view;
+    pos_: std::size_t = 0;
+    line_: std::size_t = 1;
+    column_: std::size_t = 1;
+};
+
+Tokenizer:: (source: std::string_view) = {
+    source_ = source;
+}
+
+// Extended next for idents, keywords, numbers, strings
+next: (this: &Tokenizer) -> std::optional<Token> = {
+    // Skip whitespace
+    while (pos_ < source_.size()) {
+        ch := source_[pos_];
+        if (std::isspace(static_cast<unsigned char>(ch))) {
+            if (ch == '\n') {
+                ++line_;
+                column_ = 1;
+            } else {
+                ++column_;
+            }
+            ++pos_;
+            continue;
+        }
+        break;
+    }
+
+    if (pos_ >= source_.size()) {
+        return Token{TokenKind::End, "", line_, column_};
+    }
+
+    line_start := line_;
+    column_start := column_;
+    ch := source_[pos_];
+
+    // Identifier/Keyword
+    if (std::isalpha(static_cast<unsigned char>(ch)) || ch == '_' || ch == '@') {
+        ident: std::string = {};
+        ident += ch;
+        ++pos_;
+        ++column_;
+        while (pos_ < source_.size()) {
+            c := source_[pos_];
+            if (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == ':' || c == '.') {
+                ident += c;
+                ++pos_;
+                ++column_;
+            } else {
+                break;
+            }
+        }
+        if (it := kKeywordMap.find(ident); it != kKeywordMap.end()) {
+            return Token{TokenKind::Keyword, ident, line_start, column_start};
+        }
+        return Token{TokenKind::Identifier, ident, line_start, column_start};
+    }
+
+    // Number literal
+    if (std::isdigit(static_cast<unsigned char>(ch))) {
+        number: std::string = {};
+        number += ch;
+        ++pos_;
+        ++column_;
+        while (pos_ < source_.size()) {
+            c := source_[pos_];
+            if (std::isdigit(static_cast<unsigned char>(c)) || c == '.') {
+                number += c;
+                ++pos_;
+                ++column_;
+            } else {
+                break;
+            }
+        }
+        return Token{TokenKind::Number, number, line_start, column_start};
+    }
+
+    // String literal
+    if (ch == '"' || ch == '\'') {
+        quote := ch;
+        literal: std::string = {};
+        literal += quote;
+        ++pos_;
+        ++column_;
+        while (pos_ < source_.size()) {
+            c := source_[pos_];
+            literal += c;
+            ++pos_;
+            if (c == '\\' && pos_ < source_.size()) {
+                literal += source_[pos_];  // Escape next
+                ++pos_;
+                ++column_;
+                continue;
+            }
+            if (c == quote) {
+                ++column_;
+                break;
+            }
+            ++column_;
+        }
+        return Token{TokenKind::String, literal, line_start, column_start};
+    }
+
+    // Skip non-handled for this subpart
+    ++pos_;
+    ++column_;
+    return std::nullopt;
+}
+
+lex_literals: (source: std::string_view) -> std::vector<Token> = {
+    tokenizer: Tokenizer = {source};
+    tokens: std::vector<Token> = {};
+    while (tok := next(&tokenizer)) {
+        if (tok.has_value()) {
+            tokens.push_back(tok.value());
+            if (tok->kind == TokenKind::End) {
+                break;
+            }
+        } else {
+            break;
+        }
+    }
+    return tokens;
+}
+
+// Unit tests for numbers and strings
+test_literals: () -> bool = {
+    tests: std::vector<std::pair<std::string_view, std::pair<TokenKind, std::string>>> = {
+        {"123;", {TokenKind::Number, "123"}},
+        {"3.14;", {TokenKind::Number, "3.14"}},
+        {"\"hello world\";", {TokenKind::String, "\"hello world\""}},
+        {"'c';", {TokenKind::String, "'c'"}},
+        {"\"escaped\\\" quote\";", {TokenKind::String, "\"escaped\\\" quote\""}},
+        {"42.0;", {TokenKind::Number, "42.0"}}
+    };
+
+    for (const auto& test : tests) {
+        tokens := lex_literals(test.first);
+        if (tokens.empty() || tokens[0].kind != test.second.first || tokens[0].text != test.second.second) {
+            std::cerr << "Failed: " << test.first << " got " << static_cast<int>(tokens[0].kind) << " '" << tokens[0].text << "'\n";
+            return false;
+        }
+    }
+    return true;
+}
+
+main: (argc: int, argv: char**) -> int = {
+    if (!test_literals()) {
+        std::cerr << "Lexer literals tests failed\n";
+        return 1;
+    }
+    std::cout << "Lexer literals tests passed\n";
+    return 0;
+}
+
+} // namespace syntax

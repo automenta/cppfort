@@ -1,0 +1,33 @@
+# Ninja build file for alias_inject: i32/type aliases with <cstdint> injection
+
+# Variables
+cpp2_files = alias_inject.cpp2
+cpp_files = alias_inject.cpp
+binaries = alias_inject
+builddir = .
+stage1_bin = ../../../build/stage1_transpiler  # Relative path to stage1 binary
+cxx = g++-13
+cxxflags = -std=c++20 -pedantic -Wall -Wextra
+
+# Rules
+rule transpile_cpp2
+  description = Transpiling $in -> $out
+  command = $stage1_bin --forward $in $out
+
+rule cxx
+  description = Compiling $in -> $out
+  command = $cxx $cxxflags -I../../../src/main/cpp2 $in -o $out
+  depfile = $out.d
+  deps = gcc
+
+# Build statements
+build alias_inject.cpp: transpile_cpp2 alias_inject.cpp2
+
+build alias_inject: cxx alias_inject.cpp
+
+# Default target
+default alias_inject
+
+# Clean
+build clean: phony
+  command = rm -f $cpp_files $binaries

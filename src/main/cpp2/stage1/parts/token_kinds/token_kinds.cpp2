@@ -1,0 +1,57 @@
+#include <unordered_map>
+#include <string>
+
+namespace syntax {
+
+TokenKind: enum class {
+    End,
+    Identifier,
+    Number,
+    String,
+    Punct,
+    Operator,
+    Keyword,
+    Directive
+};
+
+kKeywordMap: static const std::unordered_map<std::string, TokenKind> = {
+    {"namespace", TokenKind::Keyword},
+    {"struct", TokenKind::Keyword},
+    {"enum", TokenKind::Keyword},
+    {"class", TokenKind::Keyword},
+    {"template", TokenKind::Keyword},
+    {"requires", TokenKind::Keyword},
+    {"inspect", TokenKind::Keyword},
+    {"if", TokenKind::Keyword},
+    {"else", TokenKind::Keyword},
+    {"for", TokenKind::Keyword},
+    {"while", TokenKind::Keyword},
+    {"return", TokenKind::Keyword},
+    {"in", TokenKind::Keyword},
+    {"inout", TokenKind::Keyword},
+    {"move", TokenKind::Keyword},
+    {"forward", TokenKind::Keyword},
+    {"copy", TokenKind::Keyword},
+    {"out", TokenKind::Keyword},
+    {"unsafe", TokenKind::Keyword}
+};
+
+// Test function to validate enum and map
+test_keywords: () -> bool = {
+    if (kKeywordMap.at("namespace") != TokenKind::Keyword) {
+        return false;
+    }
+    if (kKeywordMap.find("invalid") != kKeywordMap.end()) {
+        return false;
+    }
+    return true;
+}
+
+main: (argc: int, argv: char**) -> int = {
+    if (!test_keywords()) {
+        return 1;
+    }
+    return 0;
+}
+
+} // namespace syntax

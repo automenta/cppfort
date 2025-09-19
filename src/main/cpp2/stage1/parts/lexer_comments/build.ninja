@@ -1,0 +1,33 @@
+# Ninja build file for lexer_comments: Comments and whitespace skipping with unit tests
+
+# Variables
+cpp2_files = lexer_comments.cpp2
+cpp_files = lexer_comments.cpp
+binaries = lexer_comments
+builddir = .
+stage1_bin = ../../../build/stage1_transpiler  # Relative path to stage1 binary
+cxx = g++-13
+cxxflags = -std=c++20 -pedantic -Wall -Wextra
+
+# Rules
+rule transpile_cpp2
+  description = Transpiling $in -> $out
+  command = $stage1_bin --forward $in $out
+
+rule cxx
+  description = Compiling $in -> $out
+  command = $cxx $cxxflags -I../../../src/main/cpp2 $in -o $out
+  depfile = $out.d
+  deps = gcc
+
+# Build statements
+build lexer_comments.cpp: transpile_cpp2 lexer_comments.cpp2
+
+build lexer_comments: cxx lexer_comments.cpp
+
+# Default target
+default lexer_comments
+
+# Clean
+build clean: phony
+  command = rm -f $cpp_files $binaries

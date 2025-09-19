@@ -1,0 +1,263 @@
+#include <unordered_map>
+#include <string>
+#include <vector>
+#include <cctype>
+#include <iostream>
+
+namespace syntax {
+
+TokenKind: enum class {
+    End,
+    Identifier,
+    Number,
+    String,
+    Punct,
+    Operator,
+    Keyword,
+    Directive
+};
+
+Token: struct = {
+    kind: TokenKind = TokenKind::End;
+    text: std::string;
+    line: std::size_t = 0;
+    column: std::size_t = 0;
+};
+
+kKeywordMap: static const std::unordered_map<std::string, TokenKind> = {
+    {"namespace", TokenKind::Keyword},
+    {"struct", TokenKind::Keyword},
+    {"enum", TokenKind::Keyword},
+    {"class", TokenKind::Keyword},
+    {"template", TokenKind::Keyword},
+    {"requires", TokenKind::Keyword},
+    {"inspect", TokenKind::Keyword},
+    {"if", TokenKind::Keyword},
+    {"else", TokenKind::Keyword},
+    {"for", TokenKind::Keyword},
+    {"while", TokenKind::Keyword},
+    {"return", TokenKind::Keyword},
+    {"in", TokenKind::Keyword},
+    {"inout", TokenKind::Keyword},
+    {"move", TokenKind::Keyword},
+    {"forward", TokenKind::Keyword},
+    {"copy", TokenKind::Keyword},
+    {"out", TokenKind::Keyword},
+    {"unsafe", TokenKind::Keyword}
+};
+
+Tokenizer: class = {
+    source_: std::string_view;
+    pos_: std::size_t = 0;
+    line_: std::size_t = 1;
+    column_: std::size_t = 1;
+};
+
+Tokenizer:: (source: std::string_view) = {
+    source_ = source;
+};
+
+// Helper to check if char is punctuation
+is_punct: (ch: char) -> bool = {
+    switch (ch) {
+    case '(': case ')': case '{': case '}': case '[': case ']':
+    case ',': case ';': case '<': case '>':
+        return true;
+    default:
+        return false;
+    }
+};
+
+// Extended next for idents, keywords, numbers, strings, punct, operators
+next: (this: &Tokenizer) -> std::optional<Token> = {
+    // Skip whitespace
+    while (pos_ < source_.size()) {
+        ch := source_[pos_];
+        if (std::isspace(static_cast<unsigned char>(ch))) {
+            if (ch == '\n') {
+                ++line_;
+                column_ = 1;
+            } else {
+                ++column_;
+            }
+            ++pos_;
+            continue;
+        }
+        break;
+    }
+
+    if (pos_ >= source_.size()) {
+        return Token{TokenKind::End, "", line_, column_};
+    }
+
+    line_start := line_;
+    column_start := column_;
+    ch := source_[pos_];
+
+    // Identifier/Keyword
+    if (std::isalpha(static_cast<unsigned char>(ch)) || ch == '_' || ch == '@') {
+        ident: std::string = {};
+        ident += ch;
+        ++pos_;
+        ++column_;
+        while (pos_ < source_.size()) {
+            c := source_[pos_];
+            if (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == ':' || c == '.') {
+                ident += c;
+                ++pos_;
+                ++column_;
+            } else {
+                break;
+            }
+        }
+        if (it := kKeywordMap.find(ident); it != kKeywordMap.end()) {
+            return Token{TokenKind::Keyword, ident, line_start, column_start};
+        }
+        return Token{TokenKind::Identifier, ident, line_start, column_start};
+    }
+
+    // Number literal
+    if (std::isdigit(static_cast<unsigned char>(ch))) {
+        number: std::string = {};
+        number += ch;
+        ++pos_;
+        ++column_;
+        while (pos_ < source_.size()) {
+            c := source_[pos_];
+            if (std::isdigit(static_cast<unsigned char>(c)) || c == '.') {
+                number += c;
+                ++pos_;
+                ++column_;
+            } else {
+                break;
+            }
+        }
+        return Token{TokenKind::Number, number, line_start, column_start};
+    }
+
+    // String literal
+    if (ch == '"' || ch == '\'') {
+        quote := ch;
+        literal: std::string = {};
+        literal += quote;
+        ++pos_;
+        ++column_;
+        while (pos_ < source_.size()) {
+            c := source_[pos_];
+            literal += c;
+            ++pos_;
+            if (c == '\\' && pos_ < source_.size()) {
+                literal += source_[pos_];
+                ++pos_;
+                ++column_;
+                continue;
+            }
+            if (c == quote) {
+                ++column_;
+                break;
+            }
+            ++column_;
+        }
+        return Token{TokenKind::String, literal, line_start, column_start};
+    }
+
+    // Punctuation
+    if (is_punct(ch)) {
+        punct: std::string = {};
+        punct += ch;
+        ++pos_;
+        ++column_;
+        return Token{TokenKind::Punct, punct, line_start, column_start};
+    }
+
+    // Operators (single or multi-char)
+    op: std::string = {};
+    op += ch;
+    ++pos_;
+    ++column_;
+    if (pos_ < source_.size()) {
+        next_ch := source_[pos_];
+        if ((ch == ':' && next_ch == ':') ||
+            (ch == ':' && next_ch == '=') ||
+            (ch == '-' && next_ch == '>') ||
+            (ch == '=' && next_ch == '>') ||
+            (ch == '<' && next_ch == '<') ||
+            (ch == '>' && next_ch == '>') ||
+            (ch == '=' && next_ch == '=') ||
+            (ch == '!' && next_ch == '=') ||
+            (ch == '&' && next_ch == '&') ||
+            (ch == '|' && next_ch == '|')) {
+            op += next_ch;
+            ++pos_;
+            ++column_;
+        }
+    }
+    return Token{TokenKind::Operator, op, line_start, column_start};
+}
+
+lex_punct: (source: std::string_view) -> std::vector<Token> = {
+    tokenizer: Tokenizer = {source};
+    tokens: std::vector<Token> = {};
+    while (tok := next(&tokenizer)) {
+        if (tok.has_value()) {
+            tokens.push_back(tok.value());
+            if (tok->kind == TokenKind::End) {
+                break;
+            }
+        } else {
+            break;
+        }
+    }
+    return tokens;
+};
+
+// Unit tests for punctuation and operators
+test_punct_ops: () -> bool = {
+    // Test cases: expected first token kind and text, but check full stream for accuracy
+    test_cases: std::vector<std::pair<std::string_view, std::string>> = {
+        {"int x = 5;", "Operator ="},
+        {"func(a, b);", "Punct ("},
+        {"a -> b;", "Operator ->"},
+        {"if (cond) {", "Keyword if"},
+        {"x < y > z;", "Operator <"},
+        {"x == y;", "Operator =="},
+        {"x + y - z;", "Operator +"},
+        {"[array];", "Punct ["},
+        {"{ block };", "Punct {"},
+        {"ns::func();", "Operator ::"}
+    };
+
+    for (const auto& tc : test_cases) {
+        tokens := lex_punct(tc.first);
+        if (tokens.empty()) {
+            std::cerr << "No tokens for: " << tc.first << "\n";
+            return false;
+        }
+        // Check if the expected punct/op is present
+        found := false;
+        for (const Token& tok : tokens) {
+            if (tok.kind == TokenKind::Operator || tok.kind == TokenKind::Punct) {
+                if (tok.text == tc.second.substr(tc.second.find(' ') + 1)) {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found) {
+            std::cerr << "Expected punct/op not found in: " << tc.first << "\n";
+            return false;
+        }
+    }
+    return true;
+}
+
+main: (argc: int, argv: char**) -> int = {
+    if (!test_punct_ops()) {
+        std::cerr << "Lexer punct/op tests failed\n";
+        return 1;
+    }
+    std::cout << "Lexer punct/op tests passed\n";
+    return 0;
+}
+
+} // namespace syntax

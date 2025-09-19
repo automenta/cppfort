@@ -1,0 +1,130 @@
+#include <string>
+#include <vector>
+#include <memory>
+#include <iostream>
+#include <sstream>
+
+// Placeholder lexer
+namespace syntax {
+TokenKind: enum class { Identifier, Keyword, Punct, Operator, Number, String, End };
+Token: struct = { kind: TokenKind; text: std::string; line: std::size_t; column: std::size_t; };
+std::vector<Token> lex(std::string_view source) { /* Placeholder */ return {}; }
+}
+
+namespace stage1::ast {
+
+Decl: abstract class = {};
+
+NamespaceDecl: struct : Decl = {
+    name: std::string;
+    body: std::vector<std::unique_ptr<Decl>> = {};
+    line: std::size_t = 0;
+    column: std::size_t = 0;
+};
+
+TranslationUnit: struct = {
+    decls: std::vector<std::unique_ptr<Decl>> = {};
+    namespaces: std::vector<std::unique_ptr<NamespaceDecl>> = {};
+
+    // Recursive build from tokens (placeholder)
+    build: (tokens: std::vector<syntax::Token> const&, i: std::size_t&) -> void = {
+        while (*i < tokens.size()) {
+            if (tokens[*i].text == "namespace") {
+                ns := parse_namespace(tokens, *i);
+                if (ns) {
+                    namespaces.push_back(std::move(ns));
+                }
+            } else {
+                // Parse other decl, placeholder
+                // decl := parse_decl(tokens, *i);
+                // decls.push_back(std::move(decl));
+            }
+            ++(*i);
+        }
+    };
+};
+
+parse_namespace: (tokens: std::vector<syntax::Token> const&, i: std::size_t&) -> std::unique_ptr<NamespaceDecl> = {
+    if (*i >= tokens.size() || tokens[*i].text != "namespace") {
+        return nullptr;
+    }
+
+    ns: std::unique_ptr<NamespaceDecl> = std::make_unique<NamespaceDecl>();
+    ns->line = tokens[*i].line;
+    ns->column = tokens[*i].column;
+    ++(*i);
+
+    if (*i < tokens.size() && tokens[*i].kind == syntax::TokenKind::Identifier) {
+        ns->name = tokens[*i].text;
+        ++(*i);
+    }
+
+    // { 
+    if (*i >= tokens.size() || tokens[*i].text != "{") {
+        return nullptr;
+    }
+    ++(*i);
+
+    // Parse inner decls recursively
+    start := *i;
+    while (*i < tokens.size() && tokens[*i].text != "}") {
+        if (tokens[*i].text == "namespace") {
+            inner_ns := parse_namespace(tokens, *i);
+            if (inner_ns) {
+                ns->body.push_back(std::move(inner_ns));
+            }
+        } else {
+            // Parse other inner decls (e.g., struct, var)
+            // inner_decl := parse_inner_decl(tokens, *i);
+            // ns->body.push_back(std::move(inner_decl));
+            ++(*i);  // Skip placeholder
+        }
+    }
+
+    if (*i < tokens.size() && tokens[*i].text == "}") {
+        ++(*i);
+    }
+
+    return ns;
+};
+
+// Placeholder for inner decl parse
+// parse_inner_decl: (tokens, i) -> unique_ptr<Decl>
+
+} // namespace stage1::ast
+
+// Test recursive TranslationUnit
+test_inner_parsing: () -> bool = {
+    // Simulate tokens for "namespace Outer { struct S {}; namespace Inner { int x; } }"
+    // Assume lex returns appropriate tokens
+    tokens: std::vector<syntax::Token> = {};  // Placeholder
+
+    tu: stage1::ast::TranslationUnit = {};
+    i: std::size_t = 0;
+    tu.build(tokens, i);
+
+    if (tu.namespaces.empty()) {
+        return false;
+    }
+
+    outer := &tu.namespaces[0];
+    if (outer->name != "Outer" || outer->body.empty()) {
+        return false;
+    }
+
+    inner := dynamic_cast<stage1::ast::NamespaceDecl*>(outer->body[0].get());
+    if (!inner || inner->name != "Inner") {
+        return false;
+    }
+
+    return true;
+};
+
+main: (argc: int, argv: char**) -> int = {
+    if (!test_inner_parsing()) {
+        std::cerr << "Inner declaration parsing test failed\n";
+        return 1;
+    }
+    std::cout << "Inner declaration parsing test passed\n";
+    return 0;
+}
