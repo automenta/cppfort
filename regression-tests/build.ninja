@@ -1,0 +1,38 @@
+# Cppfront Stage Progression Ninja Build
+
+cxx = g++
+cxxflags = -std=c++20 -O2
+
+rule transpile
+    command = stage0/cppfront $in -o $out
+
+rule compile
+    command = $cxx $cxxflags $in -o $out
+
+rule test
+    command = $in > $out
+
+# Test Cases
+tests = pure2-hello.cpp2 mixed-hello.cpp2
+
+# Transpilation
+build stage1/pure2-hello.cpp: transpile stage0/regression-tests/pure2-hello.cpp2
+build stage1/mixed-hello.cpp: transpile stage0/regression-tests/mixed-hello.cpp2
+
+# Compilation
+build stage1/pure2-hello: compile stage1/pure2-hello.cpp
+build stage1/mixed-hello: compile stage1/mixed-hello.cpp
+
+# Test Execution
+build stage1/pure2-hello.out: test stage1/pure2-hello
+build stage1/mixed-hello.out: test stage1/mixed-hello
+
+# Comparison
+rule compare
+    command = diff stage0/regression-tests/pure2-hello.cpp2.output stage1/pure2-hello.out
+
+build regression_tests: phony stage1/pure2-hello.out stage1/mixed-hello.out
+
+build compare: compare stage1/pure2-hello.out
+
+default regression_tests

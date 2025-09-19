@@ -1,0 +1,482 @@
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <regex>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace stage1 {
+
+// TranslationMode (important): toggles regex direction between forward CPP2->C++
+// and reverse C++->CPP2 conversions.
+enum class TranslationMode {
+    Forward,
+    Reverse
+};
+
+whitespace_chars: constexpr std::string_view = " \t\f\r\n";
+
+trim: (text: std::string_view) -> std::string = {
+    begin := text.find_first_not_of(whitespace_chars);
+    if (begin == std::string_view::npos) {
+        return {};
+    }
+    end := text.find_last_not_of(whitespace_chars);
+    return std::string{text.substr(begin, end - begin + 1)};
+}
+
+ends_with_semicolon: (text: std::string_view) -> bool = {
+    trimmed := trim(text);
+    if (trimmed.empty()) {
+        return false;
+    }
+    return trimmed.back() == ';';
+}
+
+split_parameters: (params: std::string_view) -> std::vector<std::string> = {
+    result: std::vector<std::string> = {};
+    current: std::string = {};
+    paren_depth := 0;
+    angle_depth := 0;
+    brace_depth := 0;
+
+    for (char ch : params) {
+        switch (ch) {
+        case '<': ++angle_depth; break;
+        case '>': if (angle_depth > 0) --angle_depth; break;
+        case '(': ++paren_depth; break;
+        case ')': if (paren_depth > 0) --paren_depth; break;
+        case '[': ++brace_depth; break;
+        case ']': if (brace_depth > 0) --brace_depth; break;
+        case ',':
+            if (paren_depth == 0 && angle_depth == 0 && brace_depth == 0) {
+                result.push_back(trim(current));
+                current.clear();
+                continue;
+            }
+            break;
+        default:
+            break;
+        }
+        current.push_back(ch);
+    }
+
+    if (!current.empty()) {
+        result.push_back(trim(current));
+    }
+    return result;
+}
+
+convert_parameter: (param_text: std::string_view) -> std::string = {
+    param := trim(param_text);
+    if (param.empty()) {
+        return {};
+    }
+
+    default_value: std::string = {};
+    equals_pos := param.find('=');
+    if (equals_pos != std::string::npos) {
+        default_value = trim(param.substr(equals_pos + 1));
+        param = trim(param.substr(0, equals_pos));
+    }
+
+    colon_pos := param.find(':');
+    if (colon_pos == std::string::npos) {
+        converted: std::string = "auto " + std::string{param};
+        if (!default_value.empty()) {
+            converted += " = " + default_value;
+        }
+        return converted;
+    }
+
+    name_part := trim(param.substr(0, colon_pos));
+    type_part := trim(param.substr(colon_pos + 1));
+
+    name: std::string = {};
+    last_space := name_part.find_last_of(" \t");
+    if (last_space == std::string::npos) {
+        name = std::string{name_part};
+    } else {
+        name = std::string{trim(name_part.substr(last_space + 1))};
+    }
+    if (name.empty()) {
+        name = "param";
+    }
+
+    type := type_part.empty() ? std::string{"auto"} : std::string{type_part};
+    converted: std::string = type + " " + name;
+    if (!default_value.empty()) {
+        converted += " = " + default_value;
+    }
+    return converted;
+}
+
+convert_parameters: (params: std::string_view) -> std::string = {
+    pieces := split_parameters(params);
+    converted: std::vector<std::string> = {};
+    converted.reserve(pieces.size());
+    for (const std::string& piece : pieces) {
+        converted_piece := convert_parameter(piece);
+        if (!converted_piece.empty()) {
+            converted.push_back(converted_piece);
+        }
+    }
+
+    joined: std::ostringstream = {};
+    for (std::size_t i = 0; i < converted.size(); ++i) {
+        if (i > 0) {
+            joined << ", ";
+        }
+        joined << converted[i];
+    }
+    return joined.str();
+}
+
+convert_parameter_to_cpp2: (param_text: std::string_view) -> std::string = {
+    param := trim(param_text);
+    if (param.empty()) {
+        return {};
+    }
+
+    default_value: std::string = {};
+    equals_pos := param.find('=');
+    if (equals_pos != std::string::npos) {
+        default_value = trim(param.substr(equals_pos + 1));
+        param = trim(param.substr(0, equals_pos));
+    }
+
+    last_space := param.find_last_of(" \t");
+    type: std::string = {};
+    name: std::string = {};
+    if (last_space == std::string::npos) {
+        name = std::string{param};
+    } else {
+        type = std::string{trim(param.substr(0, last_space))};
+        name = std::string{trim(param.substr(last_space + 1))};
+    }
+    if (name.empty()) {
+        name = "param";
+    }
+
+    builder: std::ostringstream = {};
+    builder << name;
+    if (!type.empty()) {
+        builder << ": " << type;
+    }
+    if (!default_value.empty()) {
+        builder << " = " << default_value;
+    }
+    return builder.str();
+}
+
+convert_parameters_to_cpp2: (params: std::string_view) -> std::string = {
+    pieces := split_parameters(params);
+    converted: std::vector<std::string> = {};
+    converted.reserve(pieces.size());
+    for (const std::string& piece : pieces) {
+        converted_piece := convert_parameter_to_cpp2(piece);
+        if (!converted_piece.empty()) {
+            converted.push_back(converted_piece);
+        }
+    }
+
+    joined: std::ostringstream = {};
+    for (std::size_t i = 0; i < converted.size(); ++i) {
+        if (i > 0) {
+            joined << ", ";
+        }
+        joined << converted[i];
+    }
+    return joined.str();
+}
+
+default_return_type: (name: std::string const&, explicit_return: std::string const&) -> std::string = {
+    trimmed := trim(explicit_return);
+    if (!trimmed.empty()) {
+        return trimmed;
+    }
+    if (name == "main") {
+        return "int";
+    }
+    return "void";
+}
+
+make_function_signature: (indent: std::string const&, name: std::string const&, params: std::string_view, return_type: std::string const&) -> std::string = {
+    converted_params := convert_parameters(params);
+    if (name == "main" && return_type == "int") {
+        return indent + "int " + name + "(" + converted_params + ")";
+    }
+    return indent + "auto " + name + "(" + converted_params + ") -> " + return_type;
+}
+
+handle_function_expression: (match: std::smatch const&) -> std::string = {
+    indent := match.str(1);
+    name := match.str(2);
+    params := match.str(3);
+    explicit_return := match.str(4);
+    expression := trim(match.str(5));
+
+    return_type := default_return_type(name, explicit_return);
+    signature := make_function_signature(indent, name, params, return_type);
+
+    builder: std::ostringstream = {};
+    builder << signature << "\n" << indent << "{\n";
+    if (return_type == "void") {
+        builder << indent << "    " << expression;
+        if (!ends_with_semicolon(expression)) {
+            builder << ';';
+        }
+        builder << "\n";
+    } else if (expression.rfind("return", 0) == 0) {
+        builder << indent << "    " << expression;
+        if (!ends_with_semicolon(expression)) {
+            builder << ';';
+        }
+        builder << "\n";
+    } else if (name == "main" && return_type == "int") {
+        builder << indent << "    " << expression;
+        if (!ends_with_semicolon(expression)) {
+            builder << ';';
+        }
+        builder << "\n" << indent << "    return 0;\n";
+    } else {
+        builder << indent << "    return " << expression;
+        if (!ends_with_semicolon(expression)) {
+            builder << ';';
+        }
+        builder << "\n";
+    }
+    builder << indent << "}";
+    return builder.str();
+}
+
+handle_function_block: (match: std::smatch const&) -> std::string = {
+    indent := match.str(1);
+    name := match.str(2);
+    params := match.str(3);
+    explicit_return := match.str(4);
+
+    return_type := default_return_type(name, explicit_return);
+    signature := make_function_signature(indent, name, params, return_type);
+    return signature + " {";
+}
+
+handle_variable_with_type: (match: std::smatch const&) -> std::string = {
+    indent := match.str(1);
+    name := match.str(2);
+    type := trim(match.str(3));
+    expression := trim(match.str(4));
+    if (type.empty()) {
+        type = "auto";
+    }
+    builder: std::ostringstream = {};
+    builder << indent << type << ' ' << name << " = " << expression;
+    if (!ends_with_semicolon(expression)) {
+        builder << ';';
+    }
+    return builder.str();
+}
+
+handle_variable_auto: (match: std::smatch const&) -> std::string = {
+    indent := match.str(1);
+    name := match.str(2);
+    expression := trim(match.str(3));
+    builder: std::ostringstream = {};
+    builder << indent << "auto " << name << " = " << expression;
+    if (!ends_with_semicolon(expression)) {
+        builder << ';';
+    }
+    return builder.str();
+}
+
+transform_line_forward: (line: std::string const&) -> std::string = {
+    function_block_regex: static const std::regex = std::regex(R"(^([ \t]*)([A-Za-z_]\w*)\s*:\s*\(([^)]*)\)\s*(?:->\s*([^=\{]+))?\s*=\s*\{\s*$)");
+    function_expr_regex: static const std::regex = std::regex(R"(^([ \t]*)([A-Za-z_]\w*)\s*:\s*\(([^)]*)\)\s*(?:->\s*([^=]+))?\s*=\s*(.+)\s*;\s*$)");
+    var_with_type_regex: static const std::regex = std::regex(R"(^([ \t]*)([A-Za-z_]\w*)\s*:\s*([^=]+?)\s*=\s*(.+)\s*;\s*$)");
+    var_auto_regex: static const std::regex = std::regex(R"(^([ \t]*)([A-Za-z_]\w*)\s*:=\s*(.+)\s*;\s*$)");
+    var_keyword_regex: static const std::regex = std::regex(R"(^([ \t]*)var\s+([A-Za-z_]\w*)\s*=\s*(.+)\s*;\s*$)");
+
+    match: std::smatch = {};
+    if (std::regex_match(line, match, function_block_regex)) {
+        return handle_function_block(match);
+    }
+    if (std::regex_match(line, match, function_expr_regex)) {
+        return handle_function_expression(match);
+    }
+    if (std::regex_match(line, match, var_with_type_regex)) {
+        return handle_variable_with_type(match);
+    }
+    if (std::regex_match(line, match, var_auto_regex)) {
+        return handle_variable_auto(match);
+    }
+    if (std::regex_match(line, match, var_keyword_regex)) {
+        return handle_variable_auto(match);
+    }
+    return line;
+}
+
+transform_line_reverse: (line: std::string const&) -> std::string = {
+    auto_var_regex: static const std::regex = std::regex(R"(^([ \t]*)auto\s+([A-Za-z_]\w*)\s*=\s*(.+)\s*;\s*$)");
+    typed_var_regex: static const std::regex = std::regex(R"(^([ \t]*)([^=\{]+?)\s+([A-Za-z_]\w*)\s*=\s*(.+)\s*;\s*$)");
+    auto_function_regex: static const std::regex = std::regex(R"(^([ \t]*)auto\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*(?:->\s*([^\{]+))?\s*\{\s*$)");
+    main_function_regex: static const std::regex = std::regex(R"(^([ \t]*)int\s+main\s*\(([^)]*)\)\s*\{\s*$)");
+
+    match: std::smatch = {};
+    if (std::regex_match(line, match, auto_var_regex)) {
+        indent := match.str(1);
+        name := match.str(2);
+        expression := trim(match.str(3));
+        builder: std::ostringstream = {};
+        builder << indent << name << " := " << expression;
+        if (!ends_with_semicolon(expression)) {
+            builder << ';';
+        }
+        return builder.str();
+    }
+    if (std::regex_match(line, match, typed_var_regex)) {
+        type := trim(match.str(2));
+        if (type.empty()) {
+            return line;
+        }
+        if (type == "auto") {
+            return line;
+        }
+        indent := match.str(1);
+        name := match.str(3);
+        expression := trim(match.str(4));
+        builder: std::ostringstream = {};
+        builder << indent << name << ": " << type << " = " << expression;
+        if (!ends_with_semicolon(expression)) {
+            builder << ';';
+        }
+        return builder.str();
+    }
+    if (std::regex_match(line, match, auto_function_regex)) {
+        indent := match.str(1);
+        name := match.str(2);
+        params := match.str(3);
+        return_type := trim(match.str(4));
+        cpp2_params := convert_parameters_to_cpp2(params);
+        builder: std::ostringstream = {};
+        builder << indent << name << ": (" << cpp2_params << ")";
+        if (!return_type.empty() && return_type != "void") {
+            builder << " -> " << return_type;
+        }
+        builder << " = {";
+        return builder.str();
+    }
+    if (std::regex_match(line, match, main_function_regex)) {
+        indent := match.str(1);
+        params := match.str(2);
+        cpp2_params := convert_parameters_to_cpp2(params);
+        builder: std::ostringstream = {};
+        builder << indent << "main: (" << cpp2_params << ") -> int = {";
+        return builder.str();
+    }
+    return line;
+}
+
+transpile_text: (input: std::string const&, mode: TranslationMode) -> std::string = {
+    reader: std::istringstream = std::istringstream{input};
+    line: std::string = {};
+    lines: std::vector<std::string> = {};
+    lines.reserve(128);
+    while (std::getline(reader, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (mode == TranslationMode::Forward) {
+            lines.push_back(transform_line_forward(line));
+        } else {
+            lines.push_back(transform_line_reverse(line));
+        }
+    }
+
+    output: std::ostringstream = {};
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        if (i > 0) {
+            output << '\n';
+        }
+        output << lines[i];
+    }
+    if (!input.empty() && input.back() == '\n') {
+        output << '\n';
+    }
+    return output.str();
+}
+
+transpile_file: (input: std::filesystem::path const&, output: std::filesystem::path const&, mode: TranslationMode, error_message: std::string&) -> bool = {
+    source: std::ifstream = std::ifstream{input, std::ios::binary};
+    if (!source) {
+        error_message = "Failed to open input file: " + input.string();
+        return false;
+    }
+
+    buffer: std::ostringstream = {};
+    buffer << source.rdbuf();
+    if (!source.good() && !source.eof()) {
+        error_message = "Failed to read input file: " + input.string();
+        return false;
+    }
+
+    transpiled := transpile_text(buffer.str(), mode);
+
+    parent := output.parent_path();
+    if (!parent.empty()) {
+        ec: std::error_code = {};
+        std::filesystem::create_directories(parent, ec);
+        if (ec) {
+            error_message = "Failed to create output directories: " + parent.string();
+            return false;
+        }
+    }
+
+    out_file: std::ofstream = std::ofstream{output, std::ios::binary};
+    if (!out_file) {
+        error_message = "Failed to open output file: " + output.string();
+        return false;
+    }
+    out_file << transpiled;
+    if (!out_file) {
+        error_message = "Failed to write output file: " + output.string();
+        return false;
+    }
+    return true;
+}
+
+transpiler_main: (argc: int, argv: char**) -> int = {
+    mode := TranslationMode::Forward;
+    arg_index := 1;
+    if (arg_index < argc) {
+        option := std::string_view{argv[arg_index]};
+        if (option == "--reverse") {
+            mode = TranslationMode::Reverse;
+            ++arg_index;
+        } else if (option == "--forward") {
+            ++arg_index;
+        }
+    }
+
+    if (argc - arg_index != 2) {
+        std::cerr << "Usage: stage1_transpiler [--forward|--reverse] <input> <output>\n";
+        return 1;
+    }
+
+    input_path := std::filesystem::path{argv[arg_index]};
+    output_path := std::filesystem::path{argv[arg_index + 1]};
+
+    error_message: std::string = {};
+    if (!transpile_file(input_path, output_path, mode, error_message)) {
+        std::cerr << error_message << '\n';
+        return 1;
+    }
+    return 0;
+}
+
+} // namespace stage1
+
+main: (argc: int, argv: char**) -> int = {
+    return stage1::transpiler_main(argc, argv);
+}

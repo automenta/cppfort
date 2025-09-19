@@ -1,0 +1,5 @@
+Undefined symbols for architecture arm64:
+  "std::__1::__hash_memory(void const*, unsigned long)", referenced from:
+      unsigned long std::__1::__do_string_hash[abi:ne210100]<char const*>(char const*, char const*) in pure2-hashable-6440d1.o
+ld: symbol(s) not found for architecture arm64
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)

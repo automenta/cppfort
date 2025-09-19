@@ -1,0 +1,3263 @@
+
+diff --git a/regression-tests/test-results/mixed-allcpp1-hello.cpp2.output b/regression-tests/test-results/mixed-allcpp1-hello.cpp2.output
+index 4a8ce1e..e69de29 100644
+--- a/regression-tests/test-results/mixed-allcpp1-hello.cpp2.output
++++ b/regression-tests/test-results/mixed-allcpp1-hello.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-allcpp1-hello.cpp2... ok (all Cpp1)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-as-for-variant-20-types.cpp2.output b/regression-tests/test-results/mixed-as-for-variant-20-types.cpp2.output
+index 14caf1f..e69de29 100644
+--- a/regression-tests/test-results/mixed-as-for-variant-20-types.cpp2.output
++++ b/regression-tests/test-results/mixed-as-for-variant-20-types.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-as-for-variant-20-types.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-bounds-check.cpp2.output b/regression-tests/test-results/mixed-bounds-check.cpp2.output
+index 74916bc..e69de29 100644
+--- a/regression-tests/test-results/mixed-bounds-check.cpp2.output
++++ b/regression-tests/test-results/mixed-bounds-check.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-bounds-check.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-bounds-safety-with-assert-2.cpp2.output b/regression-tests/test-results/mixed-bounds-safety-with-assert-2.cpp2.output
+index 1661e79..e69de29 100644
+--- a/regression-tests/test-results/mixed-bounds-safety-with-assert-2.cpp2.output
++++ b/regression-tests/test-results/mixed-bounds-safety-with-assert-2.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-bounds-safety-with-assert-2.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-bounds-safety-with-assert.cpp2.output b/regression-tests/test-results/mixed-bounds-safety-with-assert.cpp2.output
+index a7779ef..e69de29 100644
+--- a/regression-tests/test-results/mixed-bounds-safety-with-assert.cpp2.output
++++ b/regression-tests/test-results/mixed-bounds-safety-with-assert.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-bounds-safety-with-assert.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-bugfix-for-cpp2-comment-cpp1-sequence.cpp2.output b/regression-tests/test-results/mixed-bugfix-for-cpp2-comment-cpp1-sequence.cpp2.output
+index 3c20b2a..e69de29 100644
+--- a/regression-tests/test-results/mixed-bugfix-for-cpp2-comment-cpp1-sequence.cpp2.output
++++ b/regression-tests/test-results/mixed-bugfix-for-cpp2-comment-cpp1-sequence.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-bugfix-for-cpp2-comment-cpp1-sequence.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-bugfix-for-double-pound-else-error.cpp2.output b/regression-tests/test-results/mixed-bugfix-for-double-pound-else-error.cpp2.output
+index 43daeb6..e69de29 100644
+--- a/regression-tests/test-results/mixed-bugfix-for-double-pound-else-error.cpp2.output
++++ b/regression-tests/test-results/mixed-bugfix-for-double-pound-else-error.cpp2.output
+@@ -1,5 +0,0 @@
+-mixed-bugfix-for-double-pound-else-error.cpp2...
+-mixed-bugfix-for-double-pound-else-error.cpp2(2,1): error: #else does not match a prior #if
+-mixed-bugfix-for-double-pound-else-error.cpp2(3,1): error: #else does not match a prior #if
+-mixed-bugfix-for-double-pound-else-error.cpp2(3,1): error: #else already encountered for this #if
+-
+
+
+diff --git a/regression-tests/test-results/mixed-bugfix-for-literal-as-nttp.cpp2.output b/regression-tests/test-results/mixed-bugfix-for-literal-as-nttp.cpp2.output
+index 9e30e2f..e69de29 100644
+--- a/regression-tests/test-results/mixed-bugfix-for-literal-as-nttp.cpp2.output
++++ b/regression-tests/test-results/mixed-bugfix-for-literal-as-nttp.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-bugfix-for-literal-as-nttp.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-bugfix-for-ufcs-non-local.cpp2.output b/regression-tests/test-results/mixed-bugfix-for-ufcs-non-local.cpp2.output
+index 560fb3c..e69de29 100644
+--- a/regression-tests/test-results/mixed-bugfix-for-ufcs-non-local.cpp2.output
++++ b/regression-tests/test-results/mixed-bugfix-for-ufcs-non-local.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-bugfix-for-ufcs-non-local.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-captures-in-expressions-and-postconditions.cpp2.output b/regression-tests/test-results/mixed-captures-in-expressions-and-postconditions.cpp2.output
+index 0306a19..e69de29 100644
+--- a/regression-tests/test-results/mixed-captures-in-expressions-and-postconditions.cpp2.output
++++ b/regression-tests/test-results/mixed-captures-in-expressions-and-postconditions.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-captures-in-expressions-and-postconditions.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-default-arguments.cpp2.output b/regression-tests/test-results/mixed-default-arguments.cpp2.output
+index 0946217..e69de29 100644
+--- a/regression-tests/test-results/mixed-default-arguments.cpp2.output
++++ b/regression-tests/test-results/mixed-default-arguments.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-default-arguments.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-fixed-type-aliases.cpp2.output b/regression-tests/test-results/mixed-fixed-type-aliases.cpp2.output
+index 5444252..e69de29 100644
+--- a/regression-tests/test-results/mixed-fixed-type-aliases.cpp2.output
++++ b/regression-tests/test-results/mixed-fixed-type-aliases.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-fixed-type-aliases.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-float-literals.cpp2.output b/regression-tests/test-results/mixed-float-literals.cpp2.output
+index b94f675..e69de29 100644
+--- a/regression-tests/test-results/mixed-float-literals.cpp2.output
++++ b/regression-tests/test-results/mixed-float-literals.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-float-literals.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-forwarding.cpp2.output b/regression-tests/test-results/mixed-forwarding.cpp2.output
+index 28b0f18..e69de29 100644
+--- a/regression-tests/test-results/mixed-forwarding.cpp2.output
++++ b/regression-tests/test-results/mixed-forwarding.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-forwarding.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-function-expression-and-std-for-each.cpp2.output b/regression-tests/test-results/mixed-function-expression-and-std-for-each.cpp2.output
+index abd065c..e69de29 100644
+--- a/regression-tests/test-results/mixed-function-expression-and-std-for-each.cpp2.output
++++ b/regression-tests/test-results/mixed-function-expression-and-std-for-each.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-function-expression-and-std-for-each.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-function-expression-and-std-ranges-for-each-with-capture.cpp2.output b/regression-tests/test-results/mixed-function-expression-and-std-ranges-for-each-with-capture.cpp2.output
+index 955a4f3..e69de29 100644
+--- a/regression-tests/test-results/mixed-function-expression-and-std-ranges-for-each-with-capture.cpp2.output
++++ b/regression-tests/test-results/mixed-function-expression-and-std-ranges-for-each-with-capture.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-function-expression-and-std-ranges-for-each-with-capture.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-function-expression-and-std-ranges-for-each.cpp2.output b/regression-tests/test-results/mixed-function-expression-and-std-ranges-for-each.cpp2.output
+index d8c68af..e69de29 100644
+--- a/regression-tests/test-results/mixed-function-expression-and-std-ranges-for-each.cpp2.output
++++ b/regression-tests/test-results/mixed-function-expression-and-std-ranges-for-each.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-function-expression-and-std-ranges-for-each.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-function-expression-with-pointer-capture.cpp2.output b/regression-tests/test-results/mixed-function-expression-with-pointer-capture.cpp2.output
+index eff499a..e69de29 100644
+--- a/regression-tests/test-results/mixed-function-expression-with-pointer-capture.cpp2.output
++++ b/regression-tests/test-results/mixed-function-expression-with-pointer-capture.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-function-expression-with-pointer-capture.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-function-expression-with-repeated-capture.cpp2.output b/regression-tests/test-results/mixed-function-expression-with-repeated-capture.cpp2.output
+index 2d7fdd7..e69de29 100644
+--- a/regression-tests/test-results/mixed-function-expression-with-repeated-capture.cpp2.output
++++ b/regression-tests/test-results/mixed-function-expression-with-repeated-capture.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-function-expression-with-repeated-capture.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-hello.cpp2.output b/regression-tests/test-results/mixed-hello.cpp2.output
+index e156014..e69de29 100644
+--- a/regression-tests/test-results/mixed-hello.cpp2.output
++++ b/regression-tests/test-results/mixed-hello.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-hello.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-increment-decrement.cpp2.output b/regression-tests/test-results/mixed-increment-decrement.cpp2.output
+index b0e80a9..e69de29 100644
+--- a/regression-tests/test-results/mixed-increment-decrement.cpp2.output
++++ b/regression-tests/test-results/mixed-increment-decrement.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-increment-decrement.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-initialization-safety-1-error.cpp2.output b/regression-tests/test-results/mixed-initialization-safety-1-error.cpp2.output
+index c3582b6..e69de29 100644
+--- a/regression-tests/test-results/mixed-initialization-safety-1-error.cpp2.output
++++ b/regression-tests/test-results/mixed-initialization-safety-1-error.cpp2.output
+@@ -1,4 +0,0 @@
+-mixed-initialization-safety-1-error.cpp2...
+-mixed-initialization-safety-1-error.cpp2(30,21): error: local variable x is used before it was initialized
+-  ==> program violates initialization safety guarantee - see previous errors
+-
+
+
+diff --git a/regression-tests/test-results/mixed-initialization-safety-2-error.cpp2.output b/regression-tests/test-results/mixed-initialization-safety-2-error.cpp2.output
+index 8ab7cb3..e69de29 100644
+--- a/regression-tests/test-results/mixed-initialization-safety-2-error.cpp2.output
++++ b/regression-tests/test-results/mixed-initialization-safety-2-error.cpp2.output
+@@ -1,8 +0,0 @@
+-mixed-initialization-safety-2-error.cpp2...
+-mixed-initialization-safety-2-error.cpp2(21,5): error: local variable x must be initialized on both branches or neither branch
+-mixed-initialization-safety-2-error.cpp2(23,5): error: "if" initializes x on:
+-  branch starting at line 23
+-but not on:
+-  branch starting at line 26
+-  ==> program violates initialization safety guarantee - see previous errors
+-
+
+
+diff --git a/regression-tests/test-results/mixed-initialization-safety-3-contract-violation.cpp2.output b/regression-tests/test-results/mixed-initialization-safety-3-contract-violation.cpp2.output
+index eb3ee06..e69de29 100644
+--- a/regression-tests/test-results/mixed-initialization-safety-3-contract-violation.cpp2.output
++++ b/regression-tests/test-results/mixed-initialization-safety-3-contract-violation.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-initialization-safety-3-contract-violation.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-initialization-safety-3.cpp2.output b/regression-tests/test-results/mixed-initialization-safety-3.cpp2.output
+index 82d4f73..e69de29 100644
+--- a/regression-tests/test-results/mixed-initialization-safety-3.cpp2.output
++++ b/regression-tests/test-results/mixed-initialization-safety-3.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-initialization-safety-3.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-inspect-templates.cpp2.output b/regression-tests/test-results/mixed-inspect-templates.cpp2.output
+index 11eac7b..e69de29 100644
+--- a/regression-tests/test-results/mixed-inspect-templates.cpp2.output
++++ b/regression-tests/test-results/mixed-inspect-templates.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-inspect-templates.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-inspect-values-2.cpp2.output b/regression-tests/test-results/mixed-inspect-values-2.cpp2.output
+index aca00d7..e69de29 100644
+--- a/regression-tests/test-results/mixed-inspect-values-2.cpp2.output
++++ b/regression-tests/test-results/mixed-inspect-values-2.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-inspect-values-2.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-inspect-values.cpp2.output b/regression-tests/test-results/mixed-inspect-values.cpp2.output
+index 8662cd7..e69de29 100644
+--- a/regression-tests/test-results/mixed-inspect-values.cpp2.output
++++ b/regression-tests/test-results/mixed-inspect-values.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-inspect-values.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-inspect-with-typeof-of-template-arg-list.cpp2.output b/regression-tests/test-results/mixed-inspect-with-typeof-of-template-arg-list.cpp2.output
+index 6c4c568..e69de29 100644
+--- a/regression-tests/test-results/mixed-inspect-with-typeof-of-template-arg-list.cpp2.output
++++ b/regression-tests/test-results/mixed-inspect-with-typeof-of-template-arg-list.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-inspect-with-typeof-of-template-arg-list.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-intro-example-three-loops.cpp2.output b/regression-tests/test-results/mixed-intro-example-three-loops.cpp2.output
+index 601596d..e69de29 100644
+--- a/regression-tests/test-results/mixed-intro-example-three-loops.cpp2.output
++++ b/regression-tests/test-results/mixed-intro-example-three-loops.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-intro-example-three-loops.cpp2... ok (all Cpp1)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-intro-for-with-counter-include-last.cpp2.output b/regression-tests/test-results/mixed-intro-for-with-counter-include-last.cpp2.output
+index 4aa2fd6..e69de29 100644
+--- a/regression-tests/test-results/mixed-intro-for-with-counter-include-last.cpp2.output
++++ b/regression-tests/test-results/mixed-intro-for-with-counter-include-last.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-intro-for-with-counter-include-last.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-is-as-value-with-variant.cpp2.output b/regression-tests/test-results/mixed-is-as-value-with-variant.cpp2.output
+index 20ca411..e69de29 100644
+--- a/regression-tests/test-results/mixed-is-as-value-with-variant.cpp2.output
++++ b/regression-tests/test-results/mixed-is-as-value-with-variant.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-is-as-value-with-variant.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-is-as-variant.cpp2.output b/regression-tests/test-results/mixed-is-as-variant.cpp2.output
+index 9b27359..e69de29 100644
+--- a/regression-tests/test-results/mixed-is-as-variant.cpp2.output
++++ b/regression-tests/test-results/mixed-is-as-variant.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-is-as-variant.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/clang-19-c++20/mixed-is-as-variant.cpp.execution b/regression-tests/test-results/clang-19-c++20/mixed-is-as-variant.cpp.execution
+index bfa0bda..1dcf1c3 100644
+--- a/regression-tests/test-results/clang-19-c++20/mixed-is-as-variant.cpp.execution
++++ b/regression-tests/test-results/clang-19-c++20/mixed-is-as-variant.cpp.execution
+@@ -4,28 +4,28 @@
+ 
+ v is empty = true
+ v is std::monostate = true
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
+-v is X<20> = false,	(v as X<20>) = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ ## v as const lvalue reference
+ 
+ v is empty = true
+ v is std::monostate = true
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
+-v is X<20> = false,	(v as X<20>) = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ ## v as rvalue reference
+ 
+ v is empty = true
+ v is std::monostate = true
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
+-v is X<20> = false,	(v as X<20>) = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ # X<1>
+ 
+@@ -33,28 +33,28 @@ v is X<20> = false,	(v as X<20>) = bad variant access
+ 
+ v is empty = false
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
+ v is X< 1> = true,	(v as X< 1>).to_string() = X<1>
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
+-v is X<20> = false,	(v as X<20>) = bad variant access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ ## v as const lvalue reference
+ 
+ v is empty = false
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
+ v is X< 1> = true,	(v as X< 1>).to_string() = X<1>
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
+-v is X<20> = false,	(v as X<20>) = bad variant access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ ## v as rvalue reference
+ 
+ v is empty = false
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
+ v is X< 1> = true,	(v as X< 1>).to_string() = X<1>
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
+-v is X<20> = false,	(v as X<20>) = bad variant access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ # X<19>
+ 
+@@ -62,28 +62,28 @@ v is X<20> = false,	(v as X<20>) = bad variant access
+ 
+ v is empty = false
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
+ v is X<19> = true,	(v as X<19>).to_string() = X<19>
+-v is X<20> = false,	(v as X<20>) = bad variant access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ ## v as const lvalue reference
+ 
+ v is empty = false
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
+ v is X<19> = true,	(v as X<19>).to_string() = X<19>
+-v is X<20> = false,	(v as X<20>) = bad variant access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ ## v as rvalue reference
+ 
+ v is empty = false
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
+ v is X<19> = true,	(v as X<19>).to_string() = X<19>
+-v is X<20> = false,	(v as X<20>) = bad variant access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ # X<20>
+ 
+@@ -91,55 +91,55 @@ v is X<20> = false,	(v as X<20>) = bad variant access
+ 
+ v is empty = false
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
+ v is X<20> = true,	(v as X<20>) = works!
+ 
+ ## v as const lvalue reference
+ 
+ v is empty = false
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
+ v is X<20> = true,	(v as X<20>) = works!
+ 
+ ## v as rvalue reference
+ 
+ v is empty = false
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
+ v is X<20> = true,	(v as X<20>) = works!
+ 
+ # X<10>(std::exception)
+ 
+ ## v as lvalue reference
+ 
+-v is empty = false
++v is empty = true
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
+-v is X<20> = true,	(v as X<20>) = works!
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ ## v as const lvalue reference
+ 
+-v is empty = false
++v is empty = true
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
+-v is X<20> = true,	(v as X<20>) = works!
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+ ## v as rvalue reference
+ 
+-v is empty = false
++v is empty = true
+ v is std::monostate = false
+-v is X< 0> = false,	(v as X< 1>) = bad variant access
+-v is X< 1> = false,	(v as X< 1>).to_string() = bad variant access
+-v is X<19> = false,	(v as X<19>).to_string() = bad variant access
+-v is X<20> = true,	(v as X<20>) = works!
++v is X< 0> = false,	(v as X< 1>) = bad_variant_access
++v is X< 1> = false,	(v as X< 1>).to_string() = bad_variant_access
++v is X<19> = false,	(v as X<19>).to_string() = bad_variant_access
++v is X<20> = false,	(v as X<20>) = bad_variant_access
+ 
+
+
+diff --git a/regression-tests/test-results/mixed-lifetime-safety-and-null-contracts.cpp2.output b/regression-tests/test-results/mixed-lifetime-safety-and-null-contracts.cpp2.output
+index 70ee468..e69de29 100644
+--- a/regression-tests/test-results/mixed-lifetime-safety-and-null-contracts.cpp2.output
++++ b/regression-tests/test-results/mixed-lifetime-safety-and-null-contracts.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-lifetime-safety-and-null-contracts.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-lifetime-safety-pointer-init-1-error.cpp2.output b/regression-tests/test-results/mixed-lifetime-safety-pointer-init-1-error.cpp2.output
+index 9093133..e69de29 100644
+--- a/regression-tests/test-results/mixed-lifetime-safety-pointer-init-1-error.cpp2.output
++++ b/regression-tests/test-results/mixed-lifetime-safety-pointer-init-1-error.cpp2.output
+@@ -1,4 +0,0 @@
+-mixed-lifetime-safety-pointer-init-1-error.cpp2...
+-mixed-lifetime-safety-pointer-init-1-error.cpp2(17,25): error: local variable p is used before it was initialized
+-  ==> program violates initialization safety guarantee - see previous errors
+-
+
+
+diff --git a/regression-tests/test-results/mixed-lifetime-safety-pointer-init-2-error.cpp2.output b/regression-tests/test-results/mixed-lifetime-safety-pointer-init-2-error.cpp2.output
+index 0265424..e69de29 100644
+--- a/regression-tests/test-results/mixed-lifetime-safety-pointer-init-2-error.cpp2.output
++++ b/regression-tests/test-results/mixed-lifetime-safety-pointer-init-2-error.cpp2.output
+@@ -1,8 +0,0 @@
+-mixed-lifetime-safety-pointer-init-2-error.cpp2...
+-mixed-lifetime-safety-pointer-init-2-error.cpp2(7,5): error: local variable p must be initialized on both branches or neither branch
+-mixed-lifetime-safety-pointer-init-2-error.cpp2(10,5): error: "if" initializes p on:
+-  branch starting at line 13
+-but not on:
+-  branch starting at line 10
+-  ==> program violates initialization safety guarantee - see previous errors
+-
+
+
+diff --git a/regression-tests/test-results/mixed-lifetime-safety-pointer-init-3-error.cpp2.output b/regression-tests/test-results/mixed-lifetime-safety-pointer-init-3-error.cpp2.output
+index 1f51a14..e69de29 100644
+--- a/regression-tests/test-results/mixed-lifetime-safety-pointer-init-3-error.cpp2.output
++++ b/regression-tests/test-results/mixed-lifetime-safety-pointer-init-3-error.cpp2.output
+@@ -1,4 +0,0 @@
+-mixed-lifetime-safety-pointer-init-3-error.cpp2...
+-mixed-lifetime-safety-pointer-init-3-error.cpp2(11,11): error: = - pointer assignment from null or integer is illegal
+-  ==> program violates lifetime safety guarantee - see previous errors
+-
+
+
+diff --git a/regression-tests/test-results/mixed-lifetime-safety-pointer-init-4.cpp2.output b/regression-tests/test-results/mixed-lifetime-safety-pointer-init-4.cpp2.output
+index b32d2cc..e69de29 100644
+--- a/regression-tests/test-results/mixed-lifetime-safety-pointer-init-4.cpp2.output
++++ b/regression-tests/test-results/mixed-lifetime-safety-pointer-init-4.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-lifetime-safety-pointer-init-4.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-multiple-return-values.cpp2.output b/regression-tests/test-results/mixed-multiple-return-values.cpp2.output
+index ccda581..e69de29 100644
+--- a/regression-tests/test-results/mixed-multiple-return-values.cpp2.output
++++ b/regression-tests/test-results/mixed-multiple-return-values.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-multiple-return-values.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-out-destruction.cpp2.output b/regression-tests/test-results/mixed-out-destruction.cpp2.output
+index 417cc36..e69de29 100644
+--- a/regression-tests/test-results/mixed-out-destruction.cpp2.output
++++ b/regression-tests/test-results/mixed-out-destruction.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-out-destruction.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-parameter-passing-generic-out.cpp2.output b/regression-tests/test-results/mixed-parameter-passing-generic-out.cpp2.output
+index 64968c0..e69de29 100644
+--- a/regression-tests/test-results/mixed-parameter-passing-generic-out.cpp2.output
++++ b/regression-tests/test-results/mixed-parameter-passing-generic-out.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-parameter-passing-generic-out.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-parameter-passing-with-forward.cpp2.output b/regression-tests/test-results/mixed-parameter-passing-with-forward.cpp2.output
+index 45571e5..e69de29 100644
+--- a/regression-tests/test-results/mixed-parameter-passing-with-forward.cpp2.output
++++ b/regression-tests/test-results/mixed-parameter-passing-with-forward.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-parameter-passing-with-forward.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-parameter-passing.cpp2.output b/regression-tests/test-results/mixed-parameter-passing.cpp2.output
+index bb5c5a4..e69de29 100644
+--- a/regression-tests/test-results/mixed-parameter-passing.cpp2.output
++++ b/regression-tests/test-results/mixed-parameter-passing.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-parameter-passing.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-postexpression-with-capture.cpp2.output b/regression-tests/test-results/mixed-postexpression-with-capture.cpp2.output
+index 3fa5e1e..e69de29 100644
+--- a/regression-tests/test-results/mixed-postexpression-with-capture.cpp2.output
++++ b/regression-tests/test-results/mixed-postexpression-with-capture.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-postexpression-with-capture.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-postfix-expression-custom-formatting.cpp2.output b/regression-tests/test-results/mixed-postfix-expression-custom-formatting.cpp2.output
+index f16774b..e69de29 100644
+--- a/regression-tests/test-results/mixed-postfix-expression-custom-formatting.cpp2.output
++++ b/regression-tests/test-results/mixed-postfix-expression-custom-formatting.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-postfix-expression-custom-formatting.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-string-interpolation.cpp2.output b/regression-tests/test-results/mixed-string-interpolation.cpp2.output
+index 3bd9b93..e69de29 100644
+--- a/regression-tests/test-results/mixed-string-interpolation.cpp2.output
++++ b/regression-tests/test-results/mixed-string-interpolation.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-string-interpolation.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-test-parens.cpp2.output b/regression-tests/test-results/mixed-test-parens.cpp2.output
+index f950306..e69de29 100644
+--- a/regression-tests/test-results/mixed-test-parens.cpp2.output
++++ b/regression-tests/test-results/mixed-test-parens.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-test-parens.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-type-safety-1.cpp2.output b/regression-tests/test-results/mixed-type-safety-1.cpp2.output
+index d8f9ec9..e69de29 100644
+--- a/regression-tests/test-results/mixed-type-safety-1.cpp2.output
++++ b/regression-tests/test-results/mixed-type-safety-1.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-type-safety-1.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/mixed-ufcs-multiple-template-arguments.cpp2.output b/regression-tests/test-results/mixed-ufcs-multiple-template-arguments.cpp2.output
+index 9c2c112..e69de29 100644
+--- a/regression-tests/test-results/mixed-ufcs-multiple-template-arguments.cpp2.output
++++ b/regression-tests/test-results/mixed-ufcs-multiple-template-arguments.cpp2.output
+@@ -1,2 +0,0 @@
+-mixed-ufcs-multiple-template-arguments.cpp2... ok (mixed Cpp1/Cpp2, Cpp2 code passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-assert-expected-not-null.cpp2.output b/regression-tests/test-results/pure2-assert-expected-not-null.cpp2.output
+index 36d2cfe..e69de29 100644
+--- a/regression-tests/test-results/pure2-assert-expected-not-null.cpp2.output
++++ b/regression-tests/test-results/pure2-assert-expected-not-null.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-assert-expected-not-null.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/clang-19-c++20/pure2-assert-expected-not-null.cpp.output b/regression-tests/test-results/clang-19-c++20/pure2-assert-expected-not-null.cpp.output
+index 3ac2f43..b2c94d6 100644
+--- a/regression-tests/test-results/clang-19-c++20/pure2-assert-expected-not-null.cpp.output
++++ b/regression-tests/test-results/clang-19-c++20/pure2-assert-expected-not-null.cpp.output
+@@ -1,27 +1,19 @@
++pure2-assert-expected-not-null.cpp2:7:10: error: no member named 'expected' in namespace 'std'
++    7 |     std::expected<int,bool> ex {4}; 
++      |          ^~~~~~~~
+ pure2-assert-expected-not-null.cpp2:7:22: error: expected '(' for function-style cast or type construction
+     7 |     std::expected<int,bool> ex {4}; 
+       |                   ~~~^
+-pure2-assert-expected-not-null.cpp2:7:10: error: no member named 'expected' in namespace 'std'; did you mean 'unexpected'?
+-    7 |     std::expected<int,bool> ex {4}; 
+-      |     ~~~~~^~~~~~~~
+-      |          unexpected
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/exception:110:8: note: 'unexpected' declared here
+-  110 |   void unexpected() __attribute__ ((__noreturn__,__cold__));
+-      |        ^
+ pure2-assert-expected-not-null.cpp2:9:193: error: use of undeclared identifier 'ex'
+     9 |     return *cpp2::impl::assert_not_null(cpp2::move(up)) + *cpp2::impl::assert_not_null(cpp2::move(sp)) + *cpp2::impl::assert_not_null(cpp2::move(op)) + *cpp2::impl::assert_not_null(cpp2::move(ex)); 
+-      |                                                                                                                                                                                                 ^
++      |                                                                                                                                                                                                 ^~
++pure2-assert-expected-not-null.cpp2:14:10: error: no member named 'expected' in namespace 'std'
++   14 |     std::expected<int,bool> ex {std::unexpected(false)}; 
++      |          ^~~~~~~~
+ pure2-assert-expected-not-null.cpp2:14:22: error: expected '(' for function-style cast or type construction
+    14 |     std::expected<int,bool> ex {std::unexpected(false)}; 
+       |                   ~~~^
+-pure2-assert-expected-not-null.cpp2:14:10: error: no member named 'expected' in namespace 'std'; did you mean 'unexpected'?
+-   14 |     std::expected<int,bool> ex {std::unexpected(false)}; 
+-      |     ~~~~~^~~~~~~~
+-      |          unexpected
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/exception:110:8: note: 'unexpected' declared here
+-  110 |   void unexpected() __attribute__ ((__noreturn__,__cold__));
+-      |        ^
+ pure2-assert-expected-not-null.cpp2:15:52: error: use of undeclared identifier 'ex'
+    15 |     return *cpp2::impl::assert_not_null(cpp2::move(ex)); 
+-      |                                                    ^
++      |                                                    ^~
+ 6 errors generated.
+
+
+diff --git a/regression-tests/test-results/pure2-assert-optional-not-null.cpp2.output b/regression-tests/test-results/pure2-assert-optional-not-null.cpp2.output
+index dfa7158..e69de29 100644
+--- a/regression-tests/test-results/pure2-assert-optional-not-null.cpp2.output
++++ b/regression-tests/test-results/pure2-assert-optional-not-null.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-assert-optional-not-null.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-assert-shared-ptr-not-null.cpp2.output b/regression-tests/test-results/pure2-assert-shared-ptr-not-null.cpp2.output
+index 1afa39c..e69de29 100644
+--- a/regression-tests/test-results/pure2-assert-shared-ptr-not-null.cpp2.output
++++ b/regression-tests/test-results/pure2-assert-shared-ptr-not-null.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-assert-shared-ptr-not-null.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-assert-unique-ptr-not-null.cpp2.output b/regression-tests/test-results/pure2-assert-unique-ptr-not-null.cpp2.output
+index b7cd96d..e69de29 100644
+--- a/regression-tests/test-results/pure2-assert-unique-ptr-not-null.cpp2.output
++++ b/regression-tests/test-results/pure2-assert-unique-ptr-not-null.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-assert-unique-ptr-not-null.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bounds-safety-pointer-arithmetic-error.cpp2.output b/regression-tests/test-results/pure2-bounds-safety-pointer-arithmetic-error.cpp2.output
+index 54b5e05..e69de29 100644
+--- a/regression-tests/test-results/pure2-bounds-safety-pointer-arithmetic-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bounds-safety-pointer-arithmetic-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-bounds-safety-pointer-arithmetic-error.cpp2...
+-pure2-bounds-safety-pointer-arithmetic-error.cpp2(15,13): error: 'delete' and owning raw pointers are not supported in Cpp2 - use unique.new<T> or shared.new<T> instead in that order (or, in the future, gc.new<T>, but that is not yet implemented)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bounds-safety-span.cpp2.output b/regression-tests/test-results/pure2-bounds-safety-span.cpp2.output
+index fa6a7ce..e69de29 100644
+--- a/regression-tests/test-results/pure2-bounds-safety-span.cpp2.output
++++ b/regression-tests/test-results/pure2-bounds-safety-span.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bounds-safety-span.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-break-continue.cpp2.output b/regression-tests/test-results/pure2-break-continue.cpp2.output
+index 255498e..e69de29 100644
+--- a/regression-tests/test-results/pure2-break-continue.cpp2.output
++++ b/regression-tests/test-results/pure2-break-continue.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-break-continue.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-assert-capture-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-assert-capture-error.cpp2.output
+index cf29d86..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-assert-capture-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-assert-capture-error.cpp2.output
+@@ -1,4 +0,0 @@
+-pure2-bugfix-for-assert-capture-error.cpp2...
+-pure2-bugfix-for-assert-capture-error.cpp2(2,29): error: $ (capture) cannot appear here - it must appear in an anonymous expression function, a postcondition, or an interpolated string literal (at '$')
+-pure2-bugfix-for-assert-capture-error.cpp2(2,23): error: expected ')' at the end of the contract (at '==')
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-assign-expression-list.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-assign-expression-list.cpp2.output
+index 00ff9b2..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-assign-expression-list.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-assign-expression-list.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-assign-expression-list.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-bad-capture-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-bad-capture-error.cpp2.output
+index 5ba08c5..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-bad-capture-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-bad-capture-error.cpp2.output
+@@ -1,4 +0,0 @@
+-pure2-bugfix-for-bad-capture-error.cpp2...
+-pure2-bugfix-for-bad-capture-error.cpp2(2,29): error: $ (capture) cannot appear here - it must appear in an anonymous expression function, a postcondition, or an interpolated string literal (at '$')
+-pure2-bugfix-for-bad-capture-error.cpp2(2,23): error: expected ')' at the end of the contract (at '==')
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-bad-decltype-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-bad-decltype-error.cpp2.output
+index 57a22f0..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-bad-decltype-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-bad-decltype-error.cpp2.output
+@@ -1,6 +0,0 @@
+-pure2-bugfix-for-bad-decltype-error.cpp2...
+-pure2-bugfix-for-bad-decltype-error.cpp2(3,14): error: 'decltype' must be followed by a single parenthesized expression
+-pure2-bugfix-for-bad-decltype-error.cpp2(3,24): error: 'is' must be followed by a type-id or an expression
+-pure2-bugfix-for-bad-decltype-error.cpp2(3,14): error: 'decltype' must be followed by a single parenthesized expression
+-pure2-bugfix-for-bad-decltype-error.cpp2(3,24): error: 'is' must be followed by a type-id or an expression
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-bad-parameter-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-bad-parameter-error.cpp2.output
+index d52f980..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-bad-parameter-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-bad-parameter-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-bugfix-for-bad-parameter-error.cpp2...
+-pure2-bugfix-for-bad-parameter-error.cpp2(1,50): error: parameter must be initialized with an expression (at ')')
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-bad-using-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-bad-using-error.cpp2.output
+index 539bfa6..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-bad-using-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-bad-using-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-bugfix-for-bad-using-error.cpp2...
+-pure2-bugfix-for-bad-using-error.cpp2(3,1): error: expected valid id-expression after 'using' (at '}')
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-declaration-equal-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-declaration-equal-error.cpp2.output
+index 73e0c57..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-declaration-equal-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-declaration-equal-error.cpp2.output
+@@ -1,5 +0,0 @@
+-pure2-bugfix-for-declaration-equal-error.cpp2...
+-pure2-bugfix-for-declaration-equal-error.cpp2(1,10): error: expected '=' before '{' - did you mean '= {' ? (at '{')
+-pure2-bugfix-for-declaration-equal-error.cpp2(1,1): error: unexpected text at end of Cpp2 code section (at 'main')
+-pure2-bugfix-for-declaration-equal-error.cpp2(1,0): error: parse failed for section starting here
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-discard-precedence.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-discard-precedence.cpp2.output
+index 6974494..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-discard-precedence.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-discard-precedence.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-discard-precedence.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-functions-before-superclasses-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-functions-before-superclasses-error.cpp2.output
+index d423e88..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-functions-before-superclasses-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-functions-before-superclasses-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-bugfix-for-functions-before-superclasses-error.cpp2...
+-pure2-bugfix-for-functions-before-superclasses-error.cpp2(7,3): error: a type cannot declare a parent after defining a function
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-indexed-call.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-indexed-call.cpp2.output
+index 4d69c49..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-indexed-call.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-indexed-call.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-indexed-call.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-invalid-alias-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-invalid-alias-error.cpp2.output
+index b3dc73e..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-invalid-alias-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-invalid-alias-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-bugfix-for-invalid-alias-error.cpp2...
+-pure2-bugfix-for-invalid-alias-error.cpp2(2,25): error: invalid alias declaration - expected 'type', 'namespace', or a type-id after ':'
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-late-comments.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-late-comments.cpp2.output
+index a44b6fa..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-late-comments.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-late-comments.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-late-comments.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-max-munch.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-max-munch.cpp2.output
+index fc6594c..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-max-munch.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-max-munch.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-max-munch.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-memberwise-base-assignment.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-memberwise-base-assignment.cpp2.output
+index 551cca1..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-memberwise-base-assignment.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-memberwise-base-assignment.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-memberwise-base-assignment.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-naked-unsigned-char-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-naked-unsigned-char-error.cpp2.output
+index c1b5ace..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-naked-unsigned-char-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-naked-unsigned-char-error.cpp2.output
+@@ -1,8 +0,0 @@
+-pure2-bugfix-for-naked-unsigned-char-error.cpp2...
+-pure2-bugfix-for-naked-unsigned-char-error.cpp2(2,8): error: 'unsigned char' - did you mean 'u8' (usually best) or 'cpp2::_uchar'?
+-pure2-bugfix-for-naked-unsigned-char-error.cpp2(2,8): error: 'unsigned char' is an old-style C/C++ multi-word keyword type
+-    - most such types should be used only for interoperability with older code
+-    - using those when you need them is fine, but name them with these short names instead:
+-        short, ushort, int, uint, long, ulong, longlong, ulonglong, longdouble, _schar, _uchar
+-    - see also cpp2util.h > "Convenience names for integer types"
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-name-lookup-and-value-decoration.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-name-lookup-and-value-decoration.cpp2.output
+index d3f0a95..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-name-lookup-and-value-decoration.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-name-lookup-and-value-decoration.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-name-lookup-and-value-decoration.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-namespace-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-namespace-error.cpp2.output
+index 0c5ed25..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-namespace-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-namespace-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-bugfix-for-namespace-error.cpp2...
+-pure2-bugfix-for-namespace-error.cpp2(2,22): error: types cannot contain namespaces (at 'namespace')
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-non-local-function-expression.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-non-local-function-expression.cpp2.output
+index 574555d..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-non-local-function-expression.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-non-local-function-expression.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-non-local-function-expression.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-non-local-initialization.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-non-local-initialization.cpp2.output
+index 1645583..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-non-local-initialization.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-non-local-initialization.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-non-local-initialization.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-optional-template-argument-list.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-optional-template-argument-list.cpp2.output
+index cd793f1..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-optional-template-argument-list.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-optional-template-argument-list.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-optional-template-argument-list.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-out-this-nonconstructor-error.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-out-this-nonconstructor-error.cpp2.output
+index 0d5527d..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-out-this-nonconstructor-error.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-out-this-nonconstructor-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-bugfix-for-out-this-nonconstructor-error.cpp2...
+-pure2-bugfix-for-out-this-nonconstructor-error.cpp2(3,16): error: a function with an 'out this' parameter must be a constructor
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-requires-clause-in-forward-declaration.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-requires-clause-in-forward-declaration.cpp2.output
+index 496e7bc..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-requires-clause-in-forward-declaration.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-requires-clause-in-forward-declaration.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-requires-clause-in-forward-declaration.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-requires-clause-unbraced-function-initializer.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-requires-clause-unbraced-function-initializer.cpp2.output
+index f849c57..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-requires-clause-unbraced-function-initializer.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-requires-clause-unbraced-function-initializer.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-requires-clause-unbraced-function-initializer.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-template-argument.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-template-argument.cpp2.output
+index f25ea87..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-template-argument.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-template-argument.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-template-argument.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-ufcs-arguments.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-ufcs-arguments.cpp2.output
+index e230534..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-ufcs-arguments.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-ufcs-arguments.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-ufcs-arguments.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-ufcs-name-lookup.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-ufcs-name-lookup.cpp2.output
+index 3b1880c..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-ufcs-name-lookup.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-ufcs-name-lookup.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-ufcs-name-lookup.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-ufcs-noexcept.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-ufcs-noexcept.cpp2.output
+index 6ff4d0e..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-ufcs-noexcept.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-ufcs-noexcept.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-ufcs-noexcept.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-ufcs-sfinae.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-ufcs-sfinae.cpp2.output
+index 9d817f3..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-ufcs-sfinae.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-ufcs-sfinae.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-ufcs-sfinae.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-unbraced-function-expression.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-unbraced-function-expression.cpp2.output
+index 5fb1a97..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-unbraced-function-expression.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-unbraced-function-expression.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-unbraced-function-expression.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-bugfix-for-variable-template.cpp2.output b/regression-tests/test-results/pure2-bugfix-for-variable-template.cpp2.output
+index 4f19481..e69de29 100644
+--- a/regression-tests/test-results/pure2-bugfix-for-variable-template.cpp2.output
++++ b/regression-tests/test-results/pure2-bugfix-for-variable-template.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-bugfix-for-variable-template.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-chained-comparisons.cpp2.output b/regression-tests/test-results/pure2-chained-comparisons.cpp2.output
+index 12cee42..e69de29 100644
+--- a/regression-tests/test-results/pure2-chained-comparisons.cpp2.output
++++ b/regression-tests/test-results/pure2-chained-comparisons.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-chained-comparisons.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-concept-definition.cpp2.output b/regression-tests/test-results/pure2-concept-definition.cpp2.output
+index 512c80c..e69de29 100644
+--- a/regression-tests/test-results/pure2-concept-definition.cpp2.output
++++ b/regression-tests/test-results/pure2-concept-definition.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-concept-definition.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-contracts.cpp2.output b/regression-tests/test-results/pure2-contracts.cpp2.output
+index 7475d7d..e69de29 100644
+--- a/regression-tests/test-results/pure2-contracts.cpp2.output
++++ b/regression-tests/test-results/pure2-contracts.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-contracts.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-cpp1-multitoken-fundamental-types-error.cpp2.output b/regression-tests/test-results/pure2-cpp1-multitoken-fundamental-types-error.cpp2.output
+index 193409d..e69de29 100644
+--- a/regression-tests/test-results/pure2-cpp1-multitoken-fundamental-types-error.cpp2.output
++++ b/regression-tests/test-results/pure2-cpp1-multitoken-fundamental-types-error.cpp2.output
+@@ -1,32 +0,0 @@
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2...
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2(3,8): error: 'signed short int' - did you mean 'short'?
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2(3,8): error: 'signed short int' is an old-style C/C++ multi-word keyword type
+-    - most such types should be used only for interoperability with older code
+-    - using those when you need them is fine, but name them with these short names instead:
+-        short, ushort, int, uint, long, ulong, longlong, ulonglong, longdouble, _schar, _uchar
+-    - see also cpp2util.h > "Convenience names for integer types"
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2(4,8): error: 'short int signed' - did you mean 'short'?
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2(4,8): error: 'short int signed' is an old-style C/C++ multi-word keyword type
+-    - most such types should be used only for interoperability with older code
+-    - using those when you need them is fine, but name them with these short names instead:
+-        short, ushort, int, uint, long, ulong, longlong, ulonglong, longdouble, _schar, _uchar
+-    - see also cpp2util.h > "Convenience names for integer types"
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2(5,8): error: 'long long unsigned int' - did you mean 'ulonglong'?
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2(5,8): error: 'long long unsigned int' is an old-style C/C++ multi-word keyword type
+-    - most such types should be used only for interoperability with older code
+-    - using those when you need them is fine, but name them with these short names instead:
+-        short, ushort, int, uint, long, ulong, longlong, ulonglong, longdouble, _schar, _uchar
+-    - see also cpp2util.h > "Convenience names for integer types"
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2(6,8): error: 'long double' - did you mean 'long'?
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2(6,8): error: 'long double' is an old-style C/C++ multi-word keyword type
+-    - most such types should be used only for interoperability with older code
+-    - using those when you need them is fine, but name them with these short names instead:
+-        short, ushort, int, uint, long, ulong, longlong, ulonglong, longdouble, _schar, _uchar
+-    - see also cpp2util.h > "Convenience names for integer types"
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2(7,8): error: 'unsigned char' - did you mean 'u8' (usually best) or 'cpp2::_uchar'?
+-pure2-cpp1-multitoken-fundamental-types-error.cpp2(7,8): error: 'unsigned char' is an old-style C/C++ multi-word keyword type
+-    - most such types should be used only for interoperability with older code
+-    - using those when you need them is fine, but name them with these short names instead:
+-        short, ushort, int, uint, long, ulong, longlong, ulonglong, longdouble, _schar, _uchar
+-    - see also cpp2util.h > "Convenience names for integer types"
+-
+
+
+diff --git a/regression-tests/test-results/pure2-cpp1-prefix-expression-error.cpp2.output b/regression-tests/test-results/pure2-cpp1-prefix-expression-error.cpp2.output
+index a32b10a..e69de29 100644
+--- a/regression-tests/test-results/pure2-cpp1-prefix-expression-error.cpp2.output
++++ b/regression-tests/test-results/pure2-cpp1-prefix-expression-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-cpp1-prefix-expression-error.cpp2...
+-pure2-cpp1-prefix-expression-error.cpp2(4,10): error: prefix '&var' address-of is not valid Cpp2; use postfix 'var&' instead
+-
+
+
+diff --git a/regression-tests/test-results/pure2-deducing-pointers-error.cpp2.output b/regression-tests/test-results/pure2-deducing-pointers-error.cpp2.output
+index f8f68b1..e69de29 100644
+--- a/regression-tests/test-results/pure2-deducing-pointers-error.cpp2.output
++++ b/regression-tests/test-results/pure2-deducing-pointers-error.cpp2.output
+@@ -1,12 +0,0 @@
+-pure2-deducing-pointers-error.cpp2...
+-pure2-deducing-pointers-error.cpp2(14,8): error: = - pointer assignment from null or integer is illegal
+-pure2-deducing-pointers-error.cpp2(17,9): error: = - pointer assignment from null or integer is illegal
+-pure2-deducing-pointers-error.cpp2(20,9): error: = - pointer assignment from null or integer is illegal
+-pure2-deducing-pointers-error.cpp2(21,9): error: += - pointer assignment from null or integer is illegal
+-pure2-deducing-pointers-error.cpp2(25,9): error: = - pointer assignment from null or integer is illegal
+-pure2-deducing-pointers-error.cpp2(29,9): error: = - pointer assignment from null or integer is illegal
+-pure2-deducing-pointers-error.cpp2(31,11): error: ++ - pointer arithmetic is illegal - use std::span or gsl::span instead
+-pure2-deducing-pointers-error.cpp2(33,8): error: = - pointer assignment from null or integer is illegal
+-  ==> program violates lifetime safety guarantee - see previous errors
+-  ==> program violates bounds safety guarantee - see previous errors
+-
+
+
+diff --git a/regression-tests/test-results/pure2-deduction-1-error.cpp2.output b/regression-tests/test-results/pure2-deduction-1-error.cpp2.output
+index f9e8a07..e69de29 100644
+--- a/regression-tests/test-results/pure2-deduction-1-error.cpp2.output
++++ b/regression-tests/test-results/pure2-deduction-1-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-deduction-1-error.cpp2...
+-pure2-deduction-1-error.cpp2(1,10): error: decltype(auto) is not needed in Cpp2 - for return types, use '-> forward _' instead
+-
+
+
+diff --git a/regression-tests/test-results/pure2-deduction-2-error.cpp2.output b/regression-tests/test-results/pure2-deduction-2-error.cpp2.output
+index 552c1f3..e69de29 100644
+--- a/regression-tests/test-results/pure2-deduction-2-error.cpp2.output
++++ b/regression-tests/test-results/pure2-deduction-2-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-deduction-2-error.cpp2...
+-pure2-deduction-2-error.cpp2(1,4): error: decltype(auto) is not needed in Cpp2 - for return types, use '-> forward _' instead
+-
+
+
+diff --git a/regression-tests/test-results/pure2-default-arguments.cpp2.output b/regression-tests/test-results/pure2-default-arguments.cpp2.output
+index 905239d..e69de29 100644
+--- a/regression-tests/test-results/pure2-default-arguments.cpp2.output
++++ b/regression-tests/test-results/pure2-default-arguments.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-default-arguments.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-defaulted-comparisons-and-final-types.cpp2.output b/regression-tests/test-results/pure2-defaulted-comparisons-and-final-types.cpp2.output
+index e406c7a..e69de29 100644
+--- a/regression-tests/test-results/pure2-defaulted-comparisons-and-final-types.cpp2.output
++++ b/regression-tests/test-results/pure2-defaulted-comparisons-and-final-types.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-defaulted-comparisons-and-final-types.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-enum.cpp2.output b/regression-tests/test-results/pure2-enum.cpp2.output
+index ab3b1be..e69de29 100644
+--- a/regression-tests/test-results/pure2-enum.cpp2.output
++++ b/regression-tests/test-results/pure2-enum.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-enum.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-expected-is-as.cpp2.output b/regression-tests/test-results/pure2-expected-is-as.cpp2.output
+index a63d2c2..e69de29 100644
+--- a/regression-tests/test-results/pure2-expected-is-as.cpp2.output
++++ b/regression-tests/test-results/pure2-expected-is-as.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-expected-is-as.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/clang-19-c++20/pure2-expected-is-as.cpp.output b/regression-tests/test-results/clang-19-c++20/pure2-expected-is-as.cpp.output
+index f50a444..c139319 100644
+--- a/regression-tests/test-results/clang-19-c++20/pure2-expected-is-as.cpp.output
++++ b/regression-tests/test-results/clang-19-c++20/pure2-expected-is-as.cpp.output
+@@ -1,245 +1,248 @@
++pure2-expected-is-as.cpp2:7:10: error: no member named 'expected' in namespace 'std'
++    7 |     std::expected<int,int> ex1 {123}; 
++      |          ^~~~~~~~
+ pure2-expected-is-as.cpp2:7:22: error: expected '(' for function-style cast or type construction
+     7 |     std::expected<int,int> ex1 {123}; 
+       |                   ~~~^
+-pure2-expected-is-as.cpp2:7:10: error: no member named 'expected' in namespace 'std'; did you mean 'unexpected'?
+-    7 |     std::expected<int,int> ex1 {123}; 
+-      |     ~~~~~^~~~~~~~
+-      |          unexpected
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/exception:110:8: note: 'unexpected' declared here
+-  110 |   void unexpected() __attribute__ ((__noreturn__,__cold__));
+-      |        ^
++pure2-expected-is-as.cpp2:8:10: error: no member named 'expected' in namespace 'std'
++    8 |     std::expected<int,int> ex2 {std::unexpected(-1)}; 
++      |          ^~~~~~~~
+ pure2-expected-is-as.cpp2:8:22: error: expected '(' for function-style cast or type construction
+     8 |     std::expected<int,int> ex2 {std::unexpected(-1)}; 
+       |                   ~~~^
+-pure2-expected-is-as.cpp2:8:10: error: no member named 'expected' in namespace 'std'; did you mean 'unexpected'?
+-    8 |     std::expected<int,int> ex2 {std::unexpected(-1)}; 
+-      |     ~~~~~^~~~~~~~
+-      |          unexpected
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/exception:110:8: note: 'unexpected' declared here
+-  110 |   void unexpected() __attribute__ ((__noreturn__,__cold__));
+-      |        ^
++pure2-expected-is-as.cpp2:9:10: error: no member named 'expected' in namespace 'std'
++    9 |     std::expected<std::string,size_t> ex3 {"Expect the unexpected"}; 
++      |          ^~~~~~~~
+ pure2-expected-is-as.cpp2:9:30: error: expected '(' for function-style cast or type construction
+     9 |     std::expected<std::string,size_t> ex3 {"Expect the unexpected"}; 
+       |                   ~~~~~~~~~~~^
+-pure2-expected-is-as.cpp2:9:10: error: no member named 'expected' in namespace 'std'; did you mean 'unexpected'?
+-    9 |     std::expected<std::string,size_t> ex3 {"Expect the unexpected"}; 
+-      |     ~~~~~^~~~~~~~
+-      |          unexpected
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/exception:110:8: note: 'unexpected' declared here
+-  110 |   void unexpected() __attribute__ ((__noreturn__,__cold__));
+-      |        ^
+ pure2-expected-is-as.cpp2:11:29: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+    11 |     if (cpp2::impl::is<int>(ex1)) {
+       |                             ^~~
+       |                             exp
+-/usr/include/x86_64-linux-gnu/bits/mathcalls.h:95:17: note: 'exp' declared here
+-   95 | __MATHCALL_VEC (exp,, (_Mdouble_ __x));
+-      |                 ^
++/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
++  452 | using std::__math::exp;
++      |                    ^
++pure2-expected-is-as.cpp2:11:9: error: no matching function for call to 'is'
++   11 |     if (cpp2::impl::is<int>(ex1)) {
++      |         ^~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:1765:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 1765 | constexpr auto is( X const& x ) -> auto {
++      |                ^
++../../../include/cpp2util.h:2001:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2001 | constexpr auto is( X const& x ) -> auto
++      |                ^
++../../../include/cpp2util.h:2064:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2064 | constexpr auto is( X const& x ) -> bool{
++      |                ^
++../../../include/cpp2util.h:2107:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2107 | constexpr auto is( X const& x ) -> bool { 
++      |                ^
++../../../include/cpp2util.h:1743:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
++ 1743 | constexpr auto is( X&& ) {
++      |                ^
++../../../include/cpp2util.h:1753:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
++ 1753 | constexpr auto is( X&& ) {
++      |                ^
++../../../include/cpp2util.h:1808:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 1808 | constexpr auto is( auto const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:1839:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 1839 | constexpr auto is( X const& x, bool (*value)(X const&) ) -> bool {
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:2031:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 2031 | constexpr auto is( X const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:2073:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 2073 | constexpr auto is( std::any const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:2118:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 2118 | constexpr auto is( std::optional<T> const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ pure2-expected-is-as.cpp2:15:30: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+    15 |     if (cpp2::impl::is<bool>(ex1)) {
+       |                              ^~~
+       |                              exp
+-/usr/include/x86_64-linux-gnu/bits/mathcalls.h:95:17: note: 'exp' declared here
+-   95 | __MATHCALL_VEC (exp,, (_Mdouble_ __x));
+-      |                 ^
++/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
++  452 | using std::__math::exp;
++      |                    ^
++pure2-expected-is-as.cpp2:15:9: error: no matching function for call to 'is'
++   15 |     if (cpp2::impl::is<bool>(ex1)) {
++      |         ^~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:1765:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 1765 | constexpr auto is( X const& x ) -> auto {
++      |                ^
++../../../include/cpp2util.h:2001:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2001 | constexpr auto is( X const& x ) -> auto
++      |                ^
++../../../include/cpp2util.h:2064:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2064 | constexpr auto is( X const& x ) -> bool{
++      |                ^
++../../../include/cpp2util.h:2107:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2107 | constexpr auto is( X const& x ) -> bool { 
++      |                ^
++../../../include/cpp2util.h:1743:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
++ 1743 | constexpr auto is( X&& ) {
++      |                ^
++../../../include/cpp2util.h:1753:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
++ 1753 | constexpr auto is( X&& ) {
++      |                ^
++../../../include/cpp2util.h:1808:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 1808 | constexpr auto is( auto const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:1839:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 1839 | constexpr auto is( X const& x, bool (*value)(X const&) ) -> bool {
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:2031:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 2031 | constexpr auto is( X const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:2073:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 2073 | constexpr auto is( std::any const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:2118:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 2118 | constexpr auto is( std::optional<T> const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ pure2-expected-is-as.cpp2:20:30: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+    20 |     if (cpp2::impl::is<void>(ex1)) {
+       |                              ^~~
+       |                              exp
+-/usr/include/x86_64-linux-gnu/bits/mathcalls.h:95:17: note: 'exp' declared here
+-   95 | __MATHCALL_VEC (exp,, (_Mdouble_ __x));
+-      |                 ^
+-pure2-expected-is-as.cpp2:25:29: warning: 'unexpected' is deprecated [-Wdeprecated-declarations]
++/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
++  452 | using std::__math::exp;
++      |                    ^
++pure2-expected-is-as.cpp2:20:9: error: no matching function for call to 'is'
++   20 |     if (cpp2::impl::is<void>(ex1)) {
++      |         ^~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:1765:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 1765 | constexpr auto is( X const& x ) -> auto {
++      |                ^
++../../../include/cpp2util.h:2001:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2001 | constexpr auto is( X const& x ) -> auto
++      |                ^
++../../../include/cpp2util.h:2064:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2064 | constexpr auto is( X const& x ) -> bool{
++      |                ^
++../../../include/cpp2util.h:2107:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2107 | constexpr auto is( X const& x ) -> bool { 
++      |                ^
++../../../include/cpp2util.h:1743:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
++ 1743 | constexpr auto is( X&& ) {
++      |                ^
++../../../include/cpp2util.h:1753:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
++ 1753 | constexpr auto is( X&& ) {
++      |                ^
++../../../include/cpp2util.h:1808:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 1808 | constexpr auto is( auto const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:1839:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 1839 | constexpr auto is( X const& x, bool (*value)(X const&) ) -> bool {
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:2031:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 2031 | constexpr auto is( X const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:2073:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 2073 | constexpr auto is( std::any const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:2118:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
++ 2118 | constexpr auto is( std::optional<T> const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
++pure2-expected-is-as.cpp2:25:29: error: no member named 'unexpected' in namespace 'std'
+    25 |     if (cpp2::impl::is<std::unexpected<int>>(ex1)) {
+-      |                             ^
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/exception:109:3: note: 'unexpected' has been explicitly marked deprecated here
+-  109 |   _GLIBCXX11_DEPRECATED
+-      |   ^
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/x86_64-linux-gnu/c++/14/bits/c++config.h:107:32: note: expanded from macro '_GLIBCXX11_DEPRECATED'
+-  107 | # define _GLIBCXX11_DEPRECATED _GLIBCXX_DEPRECATED
+-      |                                ^
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/x86_64-linux-gnu/c++/14/bits/c++config.h:98:46: note: expanded from macro '_GLIBCXX_DEPRECATED'
+-   98 | # define _GLIBCXX_DEPRECATED __attribute__ ((__deprecated__))
+-      |                                              ^
+-pure2-expected-is-as.cpp2:25:29: error: 'unexpected' does not name a template but is followed by template arguments
++      |                             ^~~~~~~~~~
++pure2-expected-is-as.cpp2:25:43: error: expected '(' for function-style cast or type construction
+    25 |     if (cpp2::impl::is<std::unexpected<int>>(ex1)) {
+-      |                             ^         ~~~~~
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/exception:110:8: note: non-template declaration found by name lookup
+-  110 |   void unexpected() __attribute__ ((__noreturn__,__cold__));
+-      |        ^
++      |                                        ~~~^
+ pure2-expected-is-as.cpp2:25:46: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+    25 |     if (cpp2::impl::is<std::unexpected<int>>(ex1)) {
+       |                                              ^~~
+       |                                              exp
+-/usr/include/x86_64-linux-gnu/bits/mathcalls.h:95:17: note: 'exp' declared here
+-   95 | __MATHCALL_VEC (exp,, (_Mdouble_ __x));
+-      |                 ^
++/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
++  452 | using std::__math::exp;
++      |                    ^
+ pure2-expected-is-as.cpp2:30:24: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+    30 |     if (cpp2::impl::is(ex1, 123)) {
+       |                        ^~~
+       |                        exp
+-/usr/include/x86_64-linux-gnu/bits/mathcalls.h:95:17: note: 'exp' declared here
+-   95 | __MATHCALL_VEC (exp,, (_Mdouble_ __x));
+-      |                 ^
++/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
++  452 | using std::__math::exp;
++      |                    ^
++pure2-expected-is-as.cpp2:30:9: error: no matching function for call to 'is'
++   30 |     if (cpp2::impl::is(ex1, 123)) {
++      |         ^~~~~~~~~~~~~~
++../../../include/cpp2util.h:2073:16: note: candidate function template not viable: no overload of 'exp' matching 'const std::any' for 1st argument
++ 2073 | constexpr auto is( std::any const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:1808:16: note: candidate template ignored: couldn't infer template argument 'x:auto'
++ 1808 | constexpr auto is( auto const& x, auto&& value ) -> bool
++      |                ^
++../../../include/cpp2util.h:2031:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2031 | constexpr auto is( X const& x, auto&& value ) -> bool
++      |                ^
++../../../include/cpp2util.h:2118:16: note: candidate template ignored: couldn't infer template argument 'T'
++ 2118 | constexpr auto is( std::optional<T> const& x, auto&& value ) -> bool
++      |                ^
++../../../include/cpp2util.h:1839:16: note: candidate template ignored: could not match 'bool (*)(const X &)' against 'int'
++ 1839 | constexpr auto is( X const& x, bool (*value)(X const&) ) -> bool {
++      |                ^
++../../../include/cpp2util.h:1743:16: note: candidate function template not viable: requires 1 argument, but 2 were provided
++ 1743 | constexpr auto is( X&& ) {
++      |                ^   ~~~
++../../../include/cpp2util.h:1753:16: note: candidate function template not viable: requires 1 argument, but 2 were provided
++ 1753 | constexpr auto is( X&& ) {
++      |                ^   ~~~
++../../../include/cpp2util.h:1765:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
++ 1765 | constexpr auto is( X const& x ) -> auto {
++      |                ^   ~~~~~~~~~~
++../../../include/cpp2util.h:2001:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
++ 2001 | constexpr auto is( X const& x ) -> auto
++      |                ^   ~~~~~~~~~~
++../../../include/cpp2util.h:2064:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
++ 2064 | constexpr auto is( X const& x ) -> bool{
++      |                ^   ~~~~~~~~~~
++../../../include/cpp2util.h:2107:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
++ 2107 | constexpr auto is( X const& x ) -> bool { 
++      |                ^   ~~~~~~~~~~
+ pure2-expected-is-as.cpp2:34:24: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+    34 |     if (cpp2::impl::is(ex1, 100)) {
+       |                        ^~~
+       |                        exp
+-/usr/include/x86_64-linux-gnu/bits/mathcalls.h:95:17: note: 'exp' declared here
+-   95 | __MATHCALL_VEC (exp,, (_Mdouble_ __x));
+-      |                 ^
+-In file included from pure2-expected-is-as.cpp:7:
+-../../../include/cpp2util.h:475:72: error: invalid application of 'sizeof' to a function type
+-  475 |     (std::is_floating_point_v<From> && std::is_floating_point_v<To> && sizeof(From) > sizeof(To)) || // NOLINT(misc-redundant-expression)
+-      |                                                                        ^~~~~~~~~~~~
+-../../../include/cpp2util.h:2929:19: note: in instantiation of variable template specialization 'cpp2::impl::is_narrowing_v' requested here
+- 2929 |     if constexpr (is_narrowing_v<C, CPP2_TYPEOF(x)>) {
+-      |                   ^
+-pure2-expected-is-as.cpp2:39:28: note: in instantiation of function template specialization 'cpp2::impl::as_<int, double (&)(double) noexcept>' requested here
+-   39 |     auto val1 {cpp2::impl::as_<int>(ex1)}; 
+-      |                            ^
+-In file included from pure2-expected-is-as.cpp:7:
+-../../../include/cpp2util.h:2931:13: error: static assertion failed due to requirement 'program_violates_type_safety_guarantee<int, double (double) noexcept>': 'as' does not allow unsafe possibly-lossy narrowing conversions - if you're sure you want this, use 'unchecked_narrow<T>' to explicitly force the conversion and possibly lose information
+- 2931 |             program_violates_type_safety_guarantee<C, CPP2_TYPEOF(x)>,
+-      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-pure2-expected-is-as.cpp2:39:28: note: in instantiation of function template specialization 'cpp2::impl::as_<int, double (&)(double) noexcept>' requested here
+-   39 |     auto val1 {cpp2::impl::as_<int>(ex1)}; 
+-      |                            ^
+-In file included from pure2-expected-is-as.cpp:7:
+-../../../include/cpp2util.h:2942:52: error: no matching function for call to 'as'
+- 2942 |     else if constexpr( std::is_same_v< CPP2_TYPEOF(as<C>(CPP2_FORWARD(x))), nonesuch_ > ) {
+-      |                                                    ^~~~~
+-../../../include/cpp2util.h:323:66: note: expanded from macro 'CPP2_TYPEOF'
+-  323 | #define CPP2_TYPEOF(x)              std::remove_cvref_t<decltype(x)>
+-      |                                                                  ^
+-../../../include/cpp2util.h:1907:16: note: candidate template ignored: constraints not satisfied [with C = int, x:auto = double (&)(double) noexcept]
+- 1907 | constexpr auto as(auto&& x CPP2_SOURCE_LOCATION_PARAM_WITH_DEFAULT_AS) -> decltype(auto)
+-      |                ^
+-../../../include/cpp2util.h:1913:18: note: because 'std::is_scalar_v<std::remove_cvref_t<decltype(x)> >' evaluated to false
+- 1913 |                 (std::is_scalar_v<CPP2_TYPEOF(x)> && !std::is_enum_v<CPP2_TYPEOF(x)>)
+-      |                  ^
+-../../../include/cpp2util.h:1914:17: note: and 'std::is_floating_point_v<std::remove_cvref_t<decltype(x)> >' evaluated to false
+- 1914 |             ||  std::is_floating_point_v<CPP2_TYPEOF(x)>
+-      |                 ^
+-../../../include/cpp2util.h:1915:17: note: and 'std::is_base_of_v<int, std::remove_cvref_t<decltype(x)> >' evaluated to false
+- 1915 |             ||  std::is_base_of_v<C, CPP2_TYPEOF(x)>
+-      |                 ^
+-../../../include/cpp2util.h:1916:17: note: and 'std::is_base_of_v<std::remove_cvref_t<decltype(x)>, int>' evaluated to false
+- 1916 |             ||  std::is_base_of_v<CPP2_TYPEOF(x), C>
+-      |                 ^
+-../../../include/cpp2util.h:1917:30: note: and 'C{std::forward<decltype(x)>(x)}' would be invalid: cannot initialize a value of type 'int' with an lvalue of type 'double (double) noexcept'
+- 1917 |             ||  requires { C{CPP2_FORWARD(x)}; }
+-      |                              ^
+-../../../include/cpp2util.h:333:37: note: expanded from macro 'CPP2_FORWARD'
+-  333 | #define CPP2_FORWARD(x)             std::forward<decltype(x)>(x)
+-      |                                     ^
+-../../../include/cpp2util.h:2046:6: note: candidate template ignored: constraints not satisfied [with C = int, X = double (&)(double) noexcept]
+- 2046 | auto as(X&& x CPP2_SOURCE_LOCATION_PARAM_WITH_DEFAULT_AS) -> decltype(auto)
+-      |      ^
+-../../../include/cpp2util.h:2045:23: note: because 'specialization_of_template<double (&)(double) noexcept, std::variant>' evaluated to false
+- 2045 | template< typename C, specialization_of_template<std::variant> X >
+-      |                       ^
+-../../../include/cpp2util.h:897:7: note: because 'specialization_of_template_helper<C>(std::forward<X>(x))' would be invalid: no matching function for call to 'specialization_of_template_helper'
+-  897 |     { specialization_of_template_helper<C>(std::forward<X>(x)) } -> std::same_as<std::true_type>;
+-      |       ^
+-../../../include/cpp2util.h:2093:16: note: candidate template ignored: constraints not satisfied [with T = int, X = double (&)(double) noexcept]
+- 2093 | constexpr auto as( X && x ) -> decltype(auto) {
+-      |                ^
+-../../../include/cpp2util.h:2092:22: note: because 'same_type_as<double (&)(double) noexcept, std::any>' evaluated to false
+- 2092 | template<typename T, same_type_as<std::any> X>
+-      |                      ^
+-../../../include/cpp2util.h:927:24: note: because 'std::same_as<std::remove_cvref_t<double (&)(double) noexcept>, std::remove_cvref_t<any> >' evaluated to false
+-  927 | concept same_type_as = std::same_as<std::remove_cvref_t<X>, std::remove_cvref_t<C>>;
+-      |                        ^
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/concepts:63:9: note: because '__detail::__same_as<double (double) noexcept, std::any>' evaluated to false
+-   63 |       = __detail::__same_as<_Tp, _Up> && __detail::__same_as<_Up, _Tp>;
+-      |         ^
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/concepts:57:27: note: because 'std::is_same_v<double (double) noexcept, std::any>' evaluated to false
+-   57 |       concept __same_as = std::is_same_v<_Tp, _Up>;
+-      |                           ^
+-../../../include/cpp2util.h:2136:16: note: candidate template ignored: constraints not satisfied [with T = int, X = double (&)(double) noexcept]
+- 2136 | constexpr auto as( X&& x ) -> decltype(auto) { 
+-      |                ^
+-../../../include/cpp2util.h:2135:22: note: because 'specialization_of_template<double (&)(double) noexcept, std::optional>' evaluated to false
+- 2135 | template<typename T, specialization_of_template<std::optional> X>
+-      |                      ^
+-../../../include/cpp2util.h:897:7: note: because 'specialization_of_template_helper<C>(std::forward<X>(x))' would be invalid: no matching function for call to 'specialization_of_template_helper'
+-  897 |     { specialization_of_template_helper<C>(std::forward<X>(x)) } -> std::same_as<std::true_type>;
+-      |       ^
+-../../../include/cpp2util.h:1882:16: note: candidate function template not viable: requires 0 arguments, but 1 was provided
+- 1882 | constexpr auto as() -> auto
+-      |                ^
+-../../../include/cpp2util.h:1893:16: note: candidate function template not viable: requires 0 arguments, but 1 was provided
+- 1893 | constexpr auto as() -> auto
+-      |                ^
+-../../../include/cpp2util.h:2944:13: error: static assertion failed due to requirement 'program_violates_type_safety_guarantee<int, double (double) noexcept>': No safe 'as' cast available - please check your cast
+- 2944 |             program_violates_type_safety_guarantee<C, CPP2_TYPEOF(x)>,
+-      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-../../../include/cpp2util.h:2949:12: error: no matching function for call to 'as'
+- 2949 |     return as<C>(CPP2_FORWARD(x));
+-      |            ^~~~~
+-../../../include/cpp2util.h:1907:16: note: candidate template ignored: constraints not satisfied [with C = int, x:auto = double (&)(double) noexcept]
+- 1907 | constexpr auto as(auto&& x CPP2_SOURCE_LOCATION_PARAM_WITH_DEFAULT_AS) -> decltype(auto)
+-      |                ^
+-../../../include/cpp2util.h:1913:18: note: because 'std::is_scalar_v<std::remove_cvref_t<decltype(x)> >' evaluated to false
+- 1913 |                 (std::is_scalar_v<CPP2_TYPEOF(x)> && !std::is_enum_v<CPP2_TYPEOF(x)>)
+-      |                  ^
+-../../../include/cpp2util.h:1914:17: note: and 'std::is_floating_point_v<std::remove_cvref_t<decltype(x)> >' evaluated to false
+- 1914 |             ||  std::is_floating_point_v<CPP2_TYPEOF(x)>
+-      |                 ^
+-../../../include/cpp2util.h:1915:17: note: and 'std::is_base_of_v<int, std::remove_cvref_t<decltype(x)> >' evaluated to false
+- 1915 |             ||  std::is_base_of_v<C, CPP2_TYPEOF(x)>
+-      |                 ^
+-../../../include/cpp2util.h:1916:17: note: and 'std::is_base_of_v<std::remove_cvref_t<decltype(x)>, int>' evaluated to false
+- 1916 |             ||  std::is_base_of_v<CPP2_TYPEOF(x), C>
+-      |                 ^
+-../../../include/cpp2util.h:1917:30: note: and 'C{std::forward<decltype(x)>(x)}' would be invalid: cannot initialize a value of type 'int' with an lvalue of type 'double (double) noexcept'
+- 1917 |             ||  requires { C{CPP2_FORWARD(x)}; }
+-      |                              ^
+-../../../include/cpp2util.h:333:37: note: expanded from macro 'CPP2_FORWARD'
+-  333 | #define CPP2_FORWARD(x)             std::forward<decltype(x)>(x)
+-      |                                     ^
+-../../../include/cpp2util.h:2046:6: note: candidate template ignored: constraints not satisfied [with C = int, X = double (&)(double) noexcept]
+- 2046 | auto as(X&& x CPP2_SOURCE_LOCATION_PARAM_WITH_DEFAULT_AS) -> decltype(auto)
+-      |      ^
+-../../../include/cpp2util.h:2045:23: note: because 'specialization_of_template<double (&)(double) noexcept, std::variant>' evaluated to false
+- 2045 | template< typename C, specialization_of_template<std::variant> X >
+-      |                       ^
+-../../../include/cpp2util.h:897:7: note: because 'specialization_of_template_helper<C>(std::forward<X>(x))' would be invalid: no matching function for call to 'specialization_of_template_helper'
+-  897 |     { specialization_of_template_helper<C>(std::forward<X>(x)) } -> std::same_as<std::true_type>;
+-      |       ^
+-../../../include/cpp2util.h:2093:16: note: candidate template ignored: constraints not satisfied [with T = int, X = double (&)(double) noexcept]
+- 2093 | constexpr auto as( X && x ) -> decltype(auto) {
+-      |                ^
+-../../../include/cpp2util.h:2092:22: note: because 'same_type_as<double (&)(double) noexcept, std::any>' evaluated to false
+- 2092 | template<typename T, same_type_as<std::any> X>
+-      |                      ^
+-../../../include/cpp2util.h:927:24: note: because 'std::same_as<std::remove_cvref_t<double (&)(double) noexcept>, std::remove_cvref_t<any> >' evaluated to false
+-  927 | concept same_type_as = std::same_as<std::remove_cvref_t<X>, std::remove_cvref_t<C>>;
+-      |                        ^
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/concepts:63:9: note: because '__detail::__same_as<double (double) noexcept, std::any>' evaluated to false
+-   63 |       = __detail::__same_as<_Tp, _Up> && __detail::__same_as<_Up, _Tp>;
+-      |         ^
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/concepts:57:27: note: because 'std::is_same_v<double (double) noexcept, std::any>' evaluated to false
+-   57 |       concept __same_as = std::is_same_v<_Tp, _Up>;
+-      |                           ^
+-../../../include/cpp2util.h:2136:16: note: candidate template ignored: constraints not satisfied [with T = int, X = double (&)(double) noexcept]
+- 2136 | constexpr auto as( X&& x ) -> decltype(auto) { 
+-      |                ^
+-../../../include/cpp2util.h:2135:22: note: because 'specialization_of_template<double (&)(double) noexcept, std::optional>' evaluated to false
+- 2135 | template<typename T, specialization_of_template<std::optional> X>
+-      |                      ^
+-../../../include/cpp2util.h:897:7: note: because 'specialization_of_template_helper<C>(std::forward<X>(x))' would be invalid: no matching function for call to 'specialization_of_template_helper'
+-  897 |     { specialization_of_template_helper<C>(std::forward<X>(x)) } -> std::same_as<std::true_type>;
+-      |       ^
+-../../../include/cpp2util.h:1882:16: note: candidate function template not viable: requires 0 arguments, but 1 was provided
+- 1882 | constexpr auto as() -> auto
+-      |                ^
+-../../../include/cpp2util.h:1893:16: note: candidate function template not viable: requires 0 arguments, but 1 was provided
+- 1893 | constexpr auto as() -> auto
+-      |                ^
+-pure2-expected-is-as.cpp2:39:37: error: use of undeclared identifier 'ex1'
+-   39 |     auto val1 {cpp2::impl::as_<int>(ex1)}; 
+-      |                                     ^
++/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
++  452 | using std::__math::exp;
++      |                    ^
++pure2-expected-is-as.cpp2:34:9: error: no matching function for call to 'is'
++   34 |     if (cpp2::impl::is(ex1, 100)) {
++      |         ^~~~~~~~~~~~~~
++../../../include/cpp2util.h:2073:16: note: candidate function template not viable: no overload of 'exp' matching 'const std::any' for 1st argument
++ 2073 | constexpr auto is( std::any const& x, auto&& value ) -> bool
++      |                ^   ~~~~~~~~~~~~~~~~~
++../../../include/cpp2util.h:1808:16: note: candidate template ignored: couldn't infer template argument 'x:auto'
++ 1808 | constexpr auto is( auto const& x, auto&& value ) -> bool
++      |                ^
++../../../include/cpp2util.h:2031:16: note: candidate template ignored: couldn't infer template argument 'X'
++ 2031 | constexpr auto is( X const& x, auto&& value ) -> bool
++      |                ^
++../../../include/cpp2util.h:2118:16: note: candidate template ignored: couldn't infer template argument 'T'
++ 2118 | constexpr auto is( std::optional<T> const& x, auto&& value ) -> bool
++      |                ^
++../../../include/cpp2util.h:1839:16: note: candidate template ignored: could not match 'bool (*)(const X &)' against 'int'
++ 1839 | constexpr auto is( X const& x, bool (*value)(X const&) ) -> bool {
++      |                ^
++../../../include/cpp2util.h:1743:16: note: candidate function template not viable: requires 1 argument, but 2 were provided
++ 1743 | constexpr auto is( X&& ) {
++      |                ^   ~~~
++../../../include/cpp2util.h:1753:16: note: candidate function template not viable: requires 1 argument, but 2 were provided
++ 1753 | constexpr auto is( X&& ) {
++      |                ^   ~~~
++../../../include/cpp2util.h:1765:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
++ 1765 | constexpr auto is( X const& x ) -> auto {
++      |                ^   ~~~~~~~~~~
++../../../include/cpp2util.h:2001:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
++ 2001 | constexpr auto is( X const& x ) -> auto
++      |                ^   ~~~~~~~~~~
++../../../include/cpp2util.h:2064:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
++ 2064 | constexpr auto is( X const& x ) -> bool{
++      |                ^   ~~~~~~~~~~
++../../../include/cpp2util.h:2107:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
++ 2107 | constexpr auto is( X const& x ) -> bool { 
++      |                ^   ~~~~~~~~~~
+ fatal error: too many errors emitted, stopping now [-ferror-limit=]
+-1 warning and 20 errors generated.
++20 errors generated.
+
+
+diff --git a/regression-tests/test-results/pure2-for-loop-range-with-lambda.cpp2.output b/regression-tests/test-results/pure2-for-loop-range-with-lambda.cpp2.output
+index 0a12037..e69de29 100644
+--- a/regression-tests/test-results/pure2-for-loop-range-with-lambda.cpp2.output
++++ b/regression-tests/test-results/pure2-for-loop-range-with-lambda.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-for-loop-range-with-lambda.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-forward-return-diagnostics-error.cpp2.output b/regression-tests/test-results/pure2-forward-return-diagnostics-error.cpp2.output
+index 601bef8..e69de29 100644
+--- a/regression-tests/test-results/pure2-forward-return-diagnostics-error.cpp2.output
++++ b/regression-tests/test-results/pure2-forward-return-diagnostics-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-forward-return-diagnostics-error.cpp2...
+-pure2-forward-return-diagnostics-error.cpp2(1,48): error: a 'forward' return type cannot return a local variable
+-
+
+
+diff --git a/regression-tests/test-results/pure2-forward-return.cpp2.output b/regression-tests/test-results/pure2-forward-return.cpp2.output
+index 86ceea6..e69de29 100644
+--- a/regression-tests/test-results/pure2-forward-return.cpp2.output
++++ b/regression-tests/test-results/pure2-forward-return.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-forward-return.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-function-body-reflection.cpp2.output b/regression-tests/test-results/pure2-function-body-reflection.cpp2.output
+index 70ed9e0..e69de29 100644
+--- a/regression-tests/test-results/pure2-function-body-reflection.cpp2.output
++++ b/regression-tests/test-results/pure2-function-body-reflection.cpp2.output
+@@ -1,433 +0,0 @@
+-pure2-function-body-reflection.cpp2...Type: test
+-  is a member of namespace ns which contains the following names:
+-    sample_function_before_type
+-  Declaration: one_liner
+-      Function: one_liner
+-        Parameters:
+-          parameter:
+-            passing style: in
+-            declaration:
+-              Object: name a, type double
+-          parameter:
+-            passing style: in
+-            declaration:
+-              Object: name b, type double
+-          parameter:
+-            passing style: in
+-            declaration:
+-              Object: name c, type double
+-        Body:
+-          multiplicative
+-            term:
+-                (
+-                  additive
+-                    term:
+-                        a
+-                    op: +
+-                    term:
+-                        c
+-                )
+-            op: *
+-            term:
+-                b
+-  Declaration: return_list
+-      Function: return_list
+-        Returns:
+-          parameter:
+-            passing style: out
+-            declaration:
+-              Object: name r, type double
+-          parameter:
+-            passing style: out
+-            declaration:
+-              Object: name s, type float
+-          parameter:
+-            passing style: out
+-            declaration:
+-              Object: name t, type std::string
+-        Body:
+-          compound statement
+-            assignment
+-              term:
+-                  r
+-              op: =
+-              term:
+-                  42.0
+-            assignment
+-              term:
+-                  s
+-              op: =
+-              term:
+-                  2.71828f
+-            assignment
+-              term:
+-                  t
+-              op: =
+-              term:
+-                  "e times pi"
+-              return statement
+-  Declaration: branches
+-      Function: branches
+-        Parameters:
+-          parameter:
+-            passing style: in
+-            declaration:
+-              Object: name a, type double
+-          parameter:
+-            passing style: in
+-            declaration:
+-              Object: name b, type double
+-          parameter:
+-            passing style: in
+-            declaration:
+-              Object: name c, type double
+-        Returns:
+-          parameter:
+-            passing style: out
+-            declaration:
+-              Object: name r, type double
+-                Initializer:
+-                    3.14159
+-        Body:
+-          compound statement
+-            if statement
+-              condition:
+-                  true
+-              true branch:
+-                compound statement
+-                  assignment
+-                    term:
+-                        r
+-                    op: =
+-                    term:
+-                      additive
+-                        term:
+-                            r
+-                        op: +
+-                        term:
+-                            a
+-              false branch:
+-                compound statement (empty)
+-            if statement
+-              condition:
+-                relational
+-                  term:
+-                    multiplicative
+-                      term:
+-                          a
+-                      op: *
+-                      term:
+-                          b
+-                  op: >
+-                  term:
+-                      c
+-              true branch:
+-                compound statement
+-                  assignment
+-                    term:
+-                        r
+-                    op: +=
+-                    term:
+-                      postfix expression
+-                        expression
+-                            sin
+-                        op: (
+-                        (
+-                            b
+-                        )
+-              false branch:
+-                compound statement
+-                  assignment
+-                    term:
+-                        r
+-                    op: =
+-                    term:
+-                        c
+-              return statement
+-  Declaration: binary_ops
+-      Function: binary_ops
+-        Parameters:
+-          parameter:
+-            passing style: inout
+-            declaration:
+-              Object: name a, type double
+-          parameter:
+-            passing style: in
+-            declaration:
+-              Object: name b, type double
+-          parameter:
+-            passing style: in
+-            declaration:
+-              Object: name c, type double
+-        Body:
+-          compound statement
+-            assignment
+-              term:
+-                  a
+-              op: -=
+-              term:
+-                additive
+-                  term:
+-                    multiplicative
+-                      term:
+-                          b
+-                      op: *
+-                      term:
+-                          c
+-                  op: +
+-                  term:
+-                      (
+-                        shift
+-                          term:
+-                              1
+-                          op: <<
+-                          term:
+-                              2
+-                      )
+-              Declaration: test
+-                Object: name test, type bool
+-                  Initializer:
+-                    logical-or
+-                      term:
+-                        logical-and
+-                          term:
+-                            relational
+-                              term:
+-                                  a
+-                              op: <=
+-                              term:
+-                                  b
+-                              op: <
+-                              term:
+-                                  c
+-                          op: &&
+-                          term:
+-                              true
+-                      op: ||
+-                      term:
+-                          false
+-              Declaration: x
+-                Object: name x, type _
+-                  Initializer:
+-                    bit-and
+-                      term:
+-                          1
+-                      op: &
+-                      term:
+-                          2
+-              Declaration: y
+-                Object: name y, type _
+-                  Initializer:
+-                    bit-xor
+-                      term:
+-                          3
+-                      op: ^
+-                      term:
+-                          4
+-              Declaration: z
+-                Object: name z, type _
+-                  Initializer:
+-                    bit-or
+-                      term:
+-                          5
+-                      op: |
+-                      term:
+-                          6
+-  Declaration: prefix
+-      Function: prefix
+-        Body:
+-          compound statement
+-              Declaration: a
+-                Object: name a, type _
+-                  Initializer:
+-                    prefix expression
+-                      op: -
+-                      expression
+-                          1
+-              Declaration: b
+-                Object: name b, type _
+-                  Initializer:
+-                    prefix expression
+-                      op: +
+-                      expression
+-                          2
+-            statement parameters: 
+-              parameter:
+-                passing style: in
+-                declaration:
+-                  Object: name local, type _
+-                    Initializer:
+-                      additive
+-                        term:
+-                            a
+-                        op: -
+-                        term:
+-                            b
+-            if statement
+-              condition:
+-                prefix expression
+-                  op: !
+-                  expression
+-                      true
+-              true branch:
+-                compound statement
+-                    return statement
+-                      expression
+-                          local
+-              false branch:
+-                compound statement (empty)
+-              return statement
+-                expression
+-                  additive
+-                    term:
+-                        a
+-                    op: +
+-                    term:
+-                        b
+-  Declaration: postfix
+-      Function: postfix
+-        Parameters:
+-          parameter:
+-            passing style: inout
+-            declaration:
+-              Object: name a, type double
+-        Body:
+-          compound statement
+-              Declaration: ptr
+-                Object: name ptr, type _
+-                  Initializer:
+-                    postfix expression
+-                      expression
+-                          a
+-                      op: &
+-            postfix expression
+-              expression
+-                  ptr
+-              op: *
+-              op: ++
+-              op: --
+-  Declaration: qualified_ids
+-      Function: qualified_ids
+-        Body:
+-          compound statement
+-              Declaration: v
+-                Object: name v, type std::vector<int>
+-                  Initializer:
+-                      (
+-                          1
+-                          2
+-                          3
+-                      )
+-              return statement
+-                expression
+-                  postfix expression
+-                    expression
+-                        v
+-                    op: .
+-                      ssize
+-                    op: (
+-                    ()
+-  Declaration: loops
+-      Function: loops
+-        Body:
+-          compound statement
+-              Declaration: v
+-                Object: name v, type std::vector
+-                  Initializer:
+-                      (
+-                          1
+-                          2
+-                          3
+-                      )
+-            statement parameters: 
+-              parameter:
+-                passing style: copy
+-                declaration:
+-                  Object: name index, type _
+-                    Initializer:
+-                        1
+-              for loop:
+-                range:
+-                    v
+-                parameter:
+-                  parameter:
+-                    passing style: in
+-                    declaration:
+-                      Object: name value, type _
+-                body:
+-                  compound statement
+-                    shift
+-                      term:
+-                          std::cout
+-                      op: <<
+-                      term:
+-                        additive
+-                          term:
+-                              ""
+-                          op: +
+-                          term:
+-                            postfix expression
+-                              expression
+-                                  cpp2::to_string
+-                              op: (
+-                              (
+-                                  index
+-                              )
+-                          op: +
+-                          term:
+-                              " "
+-                          op: +
+-                          term:
+-                            postfix expression
+-                              expression
+-                                  cpp2::to_string
+-                              op: (
+-                              (
+-                                  value
+-                              )
+-                          op: +
+-                          term:
+-                              "\n"
+-              Declaration: i
+-                Object: name i, type _
+-                  Initializer:
+-                      0
+-              while loop:
+-                condition:
+-                  relational
+-                    term:
+-                        i
+-                    op: <
+-                    term:
+-                        3
+-                body:
+-                  compound statement
+-                    shift
+-                      term:
+-                          std::cout
+-                      op: <<
+-                      term:
+-                          i
+-                      op: <<
+-                      term:
+-                          "\n"
+-                next expression:
+-                  assignment
+-                    term:
+-                        i
+-                    op: +=
+-                    term:
+-                        1
+-              do loop:
+-                condition:
+-                    false
+-                body:
+-                  compound statement
+-                    shift
+-                      term:
+-                          std::cout
+-                      op: <<
+-                      term:
+-                          "plugh\n"
+- ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/clang-19-c++20/pure2-function-body-reflection.cpp.execution b/regression-tests/test-results/clang-19-c++20/pure2-function-body-reflection.cpp.execution
+new file mode 100644
+index 0000000..d2076f3
+--- /dev/null
++++ b/regression-tests/test-results/clang-19-c++20/pure2-function-body-reflection.cpp.execution
+@@ -0,0 +1 @@
++calling generated function ns::add_1... ns::add_1(42) returned 43
+
+
+diff --git a/regression-tests/test-results/pure2-function-multiple-forward-arguments.cpp2.output b/regression-tests/test-results/pure2-function-multiple-forward-arguments.cpp2.output
+index 9241c3b..e69de29 100644
+--- a/regression-tests/test-results/pure2-function-multiple-forward-arguments.cpp2.output
++++ b/regression-tests/test-results/pure2-function-multiple-forward-arguments.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-function-multiple-forward-arguments.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-function-single-expression-body-default-return.cpp2.output b/regression-tests/test-results/pure2-function-single-expression-body-default-return.cpp2.output
+index 01ca910..e69de29 100644
+--- a/regression-tests/test-results/pure2-function-single-expression-body-default-return.cpp2.output
++++ b/regression-tests/test-results/pure2-function-single-expression-body-default-return.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-function-single-expression-body-default-return.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-function-typeids.cpp2.output b/regression-tests/test-results/pure2-function-typeids.cpp2.output
+index ce9c9c2..e69de29 100644
+--- a/regression-tests/test-results/pure2-function-typeids.cpp2.output
++++ b/regression-tests/test-results/pure2-function-typeids.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-function-typeids.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-hashable.cpp2.output b/regression-tests/test-results/pure2-hashable.cpp2.output
+index 5e94041..e69de29 100644
+--- a/regression-tests/test-results/pure2-hashable.cpp2.output
++++ b/regression-tests/test-results/pure2-hashable.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-hashable.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/clang-19-c++20/pure2-hashable.cpp.output b/regression-tests/test-results/clang-19-c++20/pure2-hashable.cpp.output
+new file mode 100644
+index 0000000..d57ce05
+--- /dev/null
++++ b/regression-tests/test-results/clang-19-c++20/pure2-hashable.cpp.output
+@@ -0,0 +1,5 @@
++Undefined symbols for architecture arm64:
++  "std::__1::__hash_memory(void const*, unsigned long)", referenced from:
++      unsigned long std::__1::__do_string_hash[abi:ne210100]<char const*>(char const*, char const*) in pure2-hashable-6440d1.o
++ld: symbol(s) not found for architecture arm64
++clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+
+
+diff --git a/regression-tests/test-results/pure2-hello.cpp2.output b/regression-tests/test-results/pure2-hello.cpp2.output
+index d8f4c88..e69de29 100644
+--- a/regression-tests/test-results/pure2-hello.cpp2.output
++++ b/regression-tests/test-results/pure2-hello.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-hello.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-initialization-loop-2-error.cpp2.output b/regression-tests/test-results/pure2-initialization-loop-2-error.cpp2.output
+index 26edc80..e69de29 100644
+--- a/regression-tests/test-results/pure2-initialization-loop-2-error.cpp2.output
++++ b/regression-tests/test-results/pure2-initialization-loop-2-error.cpp2.output
+@@ -1,4 +0,0 @@
+-pure2-initialization-loop-2-error.cpp2...
+-pure2-initialization-loop-2-error.cpp2(6,13): error: local variable i cannot be initialized inside a loop
+-  ==> program violates initialization safety guarantee - see previous errors
+-
+
+
+diff --git a/regression-tests/test-results/pure2-initialization-loop-error.cpp2.output b/regression-tests/test-results/pure2-initialization-loop-error.cpp2.output
+index bb54d65..e69de29 100644
+--- a/regression-tests/test-results/pure2-initialization-loop-error.cpp2.output
++++ b/regression-tests/test-results/pure2-initialization-loop-error.cpp2.output
+@@ -1,4 +0,0 @@
+-pure2-initialization-loop-error.cpp2...
+-pure2-initialization-loop-error.cpp2(5,9): error: local variable i cannot be initialized inside a loop
+-  ==> program violates initialization safety guarantee - see previous errors
+-
+
+
+diff --git a/regression-tests/test-results/pure2-initialization-safety-with-else-if.cpp2.output b/regression-tests/test-results/pure2-initialization-safety-with-else-if.cpp2.output
+index bbbca57..e69de29 100644
+--- a/regression-tests/test-results/pure2-initialization-safety-with-else-if.cpp2.output
++++ b/regression-tests/test-results/pure2-initialization-safety-with-else-if.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-initialization-safety-with-else-if.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-inspect-expression-in-generic-function-multiple-types.cpp2.output b/regression-tests/test-results/pure2-inspect-expression-in-generic-function-multiple-types.cpp2.output
+index 95f650d..e69de29 100644
+--- a/regression-tests/test-results/pure2-inspect-expression-in-generic-function-multiple-types.cpp2.output
++++ b/regression-tests/test-results/pure2-inspect-expression-in-generic-function-multiple-types.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-inspect-expression-in-generic-function-multiple-types.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-inspect-expression-with-as-in-generic-function.cpp2.output b/regression-tests/test-results/pure2-inspect-expression-with-as-in-generic-function.cpp2.output
+index d75644e..e69de29 100644
+--- a/regression-tests/test-results/pure2-inspect-expression-with-as-in-generic-function.cpp2.output
++++ b/regression-tests/test-results/pure2-inspect-expression-with-as-in-generic-function.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-inspect-expression-with-as-in-generic-function.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-inspect-fallback-with-variant-any-optional.cpp2.output b/regression-tests/test-results/pure2-inspect-fallback-with-variant-any-optional.cpp2.output
+index 2178d14..e69de29 100644
+--- a/regression-tests/test-results/pure2-inspect-fallback-with-variant-any-optional.cpp2.output
++++ b/regression-tests/test-results/pure2-inspect-fallback-with-variant-any-optional.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-inspect-fallback-with-variant-any-optional.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-inspect-generic-void-empty-with-variant-any-optional.cpp2.output b/regression-tests/test-results/pure2-inspect-generic-void-empty-with-variant-any-optional.cpp2.output
+index 2cd04d8..e69de29 100644
+--- a/regression-tests/test-results/pure2-inspect-generic-void-empty-with-variant-any-optional.cpp2.output
++++ b/regression-tests/test-results/pure2-inspect-generic-void-empty-with-variant-any-optional.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-inspect-generic-void-empty-with-variant-any-optional.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-interpolation.cpp2.output b/regression-tests/test-results/pure2-interpolation.cpp2.output
+index 979c519..e69de29 100644
+--- a/regression-tests/test-results/pure2-interpolation.cpp2.output
++++ b/regression-tests/test-results/pure2-interpolation.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-interpolation.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-intro-example-hello-2022.cpp2.output b/regression-tests/test-results/pure2-intro-example-hello-2022.cpp2.output
+index 03d7d1b..e69de29 100644
+--- a/regression-tests/test-results/pure2-intro-example-hello-2022.cpp2.output
++++ b/regression-tests/test-results/pure2-intro-example-hello-2022.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-intro-example-hello-2022.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-intro-example-three-loops.cpp2.output b/regression-tests/test-results/pure2-intro-example-three-loops.cpp2.output
+index 4ac2230..e69de29 100644
+--- a/regression-tests/test-results/pure2-intro-example-three-loops.cpp2.output
++++ b/regression-tests/test-results/pure2-intro-example-three-loops.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-intro-example-three-loops.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-is-with-free-functions-predicate.cpp2.output b/regression-tests/test-results/pure2-is-with-free-functions-predicate.cpp2.output
+index cd9cc4a..e69de29 100644
+--- a/regression-tests/test-results/pure2-is-with-free-functions-predicate.cpp2.output
++++ b/regression-tests/test-results/pure2-is-with-free-functions-predicate.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-is-with-free-functions-predicate.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-is-with-polymorphic-types.cpp2.output b/regression-tests/test-results/pure2-is-with-polymorphic-types.cpp2.output
+index 030f136..e69de29 100644
+--- a/regression-tests/test-results/pure2-is-with-polymorphic-types.cpp2.output
++++ b/regression-tests/test-results/pure2-is-with-polymorphic-types.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-is-with-polymorphic-types.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-is-with-unnamed-predicates.cpp2.output b/regression-tests/test-results/pure2-is-with-unnamed-predicates.cpp2.output
+index 6065d97..e69de29 100644
+--- a/regression-tests/test-results/pure2-is-with-unnamed-predicates.cpp2.output
++++ b/regression-tests/test-results/pure2-is-with-unnamed-predicates.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-is-with-unnamed-predicates.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-is-with-variable-and-value.cpp2.output b/regression-tests/test-results/pure2-is-with-variable-and-value.cpp2.output
+index 73c639f..e69de29 100644
+--- a/regression-tests/test-results/pure2-is-with-variable-and-value.cpp2.output
++++ b/regression-tests/test-results/pure2-is-with-variable-and-value.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-is-with-variable-and-value.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-last-use.cpp2.output b/regression-tests/test-results/pure2-last-use.cpp2.output
+index fd9a45c..e69de29 100644
+--- a/regression-tests/test-results/pure2-last-use.cpp2.output
++++ b/regression-tests/test-results/pure2-last-use.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-last-use.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/clang-19-c++20/pure2-last-use.cpp.output b/regression-tests/test-results/clang-19-c++20/pure2-last-use.cpp.output
+index 424b3e9..5239894 100644
+--- a/regression-tests/test-results/clang-19-c++20/pure2-last-use.cpp.output
++++ b/regression-tests/test-results/clang-19-c++20/pure2-last-use.cpp.output
+@@ -1,21 +1,60 @@
+ pure2-last-use.cpp2:273:36: error: expected variable name or 'this' in lambda capture list
+   273 |    public: std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> g; 
+       |                                    ^
+-pure2-last-use.cpp2:329:2: error: expected '>'
+-  329 | };
+-      |  ^
++pure2-last-use.cpp2:273:91: error: expected '>'
++  273 |    public: std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> g; 
++      |                                                                                           ^
+ pure2-last-use.cpp2:273:30: note: to match this '<'
+   273 |    public: std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> g; 
+       |                              ^
++pure2-last-use.cpp2:274:16: error: no template named 'move_only_function' in namespace 'std'
++  274 |   public: std::move_only_function<int()> mf; 
++      |           ~~~~~^
++pure2-last-use.cpp2:275:16: error: no template named 'move_only_function' in namespace 'std'
++  275 |   public: std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> mg; 
++      |           ~~~~~^
++pure2-last-use.cpp2:275:40: error: expected variable name or 'this' in lambda capture list
++  275 |   public: std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> mg; 
++      |                                        ^
++pure2-last-use.cpp2:275:96: error: expected '>'
++  275 |   public: std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> mg; 
++      |                                                                                                ^
++pure2-last-use.cpp2:275:34: note: to match this '<'
++  275 |   public: std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> mg; 
++      |                                  ^
++pure2-last-use.cpp2:277:185: error: expected variable name or 'this' in lambda capture list
++  277 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) ;
++      |                                                                                                                                                                                         ^
++pure2-last-use.cpp2:277:482: error: expected '>'
++  277 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) ;
++      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  ^
++pure2-last-use.cpp2:277:179: note: to match this '<'
++  277 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) ;
++      |                                                                                                                                                                                   ^
++pure2-last-use.cpp2:277:483: error: type name requires a specifier or qualifier
++  277 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) ;
++      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   ^
++pure2-last-use.cpp2:277:482: error: expected '>'
++  277 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) ;
++      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  ^
++pure2-last-use.cpp2:277:160: note: to match this '<'
++  277 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) ;
++      |                                                                                                                                                                ^
++pure2-last-use.cpp2:277:483: error: type name requires a specifier or qualifier
++  277 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) ;
++      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   ^
++pure2-last-use.cpp2:277:482: error: expected '>'
++  277 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) ;
++      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  ^
++pure2-last-use.cpp2:277:126: note: to match this '<'
++  277 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) ;
++      |                                                                                                                              ^
+ pure2-last-use.cpp2:344:16: error: no template named 'move_only_function' in namespace 'std'
+   344 |   public: std::move_only_function<int()> b; 
+       |           ~~~~~^
+ pure2-last-use.cpp2:348:161: error: no member named 'move_only_function' in namespace 'std'
+   348 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(a_), std::add_const_t<std::unique_ptr<int>>&> && std::is_convertible_v<CPP2_TYPEOF(b_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(c_), std::add_const_t<std::add_lvalue_reference_t<int>>&>) ;
+-      |                                                                                                                                                            ~~~~~^
+-../../../include/cpp2util.h:10109:43: note: expanded from macro 'CPP2_REQUIRES_'
+- 10109 |     #define CPP2_REQUIRES_(...) requires (__VA_ARGS__)
+-       |                                           ^~~~~~~~~~~
++      |                                                                                                                                                                 ^~~~~~~~~~~~~~~~~~
+ pure2-last-use.cpp2:348:188: error: expected expression
+   348 | CPP2_REQUIRES_ (std::is_convertible_v<CPP2_TYPEOF(a_), std::add_const_t<std::unique_ptr<int>>&> && std::is_convertible_v<CPP2_TYPEOF(b_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(c_), std::add_const_t<std::add_lvalue_reference_t<int>>&>) ;
+       |                                                                                                                                                                                            ^
+@@ -31,52 +70,5 @@ pure2-last-use.cpp2:773:93: error: expected variable name or 'this' in lambda ca
+ pure2-last-use.cpp2:773:156: error: expected unqualified-id
+   773 | auto issue_888_1([[maybe_unused]] std::string unnamed_param_1, std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> size) -> void;
+       |                                                                                                                                                            ^
+-pure2-last-use.cpp2:773:160: error: expected '>'
+-  773 | auto issue_888_1([[maybe_unused]] std::string unnamed_param_1, std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> size) -> void;
+-      |                                                                                                                                                                ^
+-pure2-last-use.cpp2:773:87: note: to match this '<'
+-  773 | auto issue_888_1([[maybe_unused]] std::string unnamed_param_1, std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> size) -> void;
+-      |                                                                                       ^
+-pure2-last-use.cpp2:773:160: error: expected ')'
+-  773 | auto issue_888_1([[maybe_unused]] std::string unnamed_param_1, std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> size) -> void;
+-      |                                                                                                                                                                ^
+-pure2-last-use.cpp2:773:17: note: to match this '('
+-  773 | auto issue_888_1([[maybe_unused]] std::string unnamed_param_1, std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)> size) -> void;
+-      |                 ^
+-pure2-last-use.cpp2:271:7: error: missing '}' at end of definition of 'issue_857_4'
+-  271 | class issue_857_4 {
+-      |       ^
+-pure2-last-use.cpp2:905:1: note: still within definition of 'issue_857_4' here
+-  905 | namespace captures {
+-      | ^
+-pure2-last-use.cpp2:279:179: error: expected variable name or 'this' in lambda capture list
+-  279 | requires (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) 
+-      |                                                                                                                                                                                   ^
+-pure2-last-use.cpp2:1044:2: error: expected '>'
+- 1044 | }
+-      |  ^
+-pure2-last-use.cpp2:279:173: note: to match this '<'
+-  279 | requires (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) 
+-      |                                                                                                                                                                             ^
+-pure2-last-use.cpp2:1045:1: error: type name requires a specifier or qualifier
+- 1045 | 
+-      | ^
+-pure2-last-use.cpp2:1044:2: error: expected '>'
+- 1044 | }
+-      |  ^
+-pure2-last-use.cpp2:279:154: note: to match this '<'
+-  279 | requires (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) 
+-      |                                                                                                                                                          ^
+-pure2-last-use.cpp2:1045:1: error: type name requires a specifier or qualifier
+- 1045 | 
+-      | ^
+-pure2-last-use.cpp2:1044:2: error: expected '>'
+- 1044 | }
+-      |  ^
+-pure2-last-use.cpp2:279:120: note: to match this '<'
+-  279 | requires (std::is_convertible_v<CPP2_TYPEOF(f_), std::add_const_t<std::add_pointer_t<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(g_), std::add_const_t<std::add_pointer_t<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&> && std::is_convertible_v<CPP2_TYPEOF(mf_), std::add_const_t<std::move_only_function<int()>>&> && std::is_convertible_v<CPP2_TYPEOF(mg_), std::add_const_t<std::move_only_function<int([[maybe_unused]] cpp2::impl::in<int> unnamed_param_1)>>&>) 
+-      |                                                                                                                        ^
+-pure2-last-use.cpp2:1045:1: error: expected function body after function declarator
+- 1045 | 
+-      | ^
+-19 errors generated.
++fatal error: too many errors emitted, stopping now [-ferror-limit=]
++20 errors generated.
+
+
+diff --git a/regression-tests/test-results/pure2-lifetime-safety-pointer-init-1-error.cpp2.output b/regression-tests/test-results/pure2-lifetime-safety-pointer-init-1-error.cpp2.output
+index 2feee27..e69de29 100644
+--- a/regression-tests/test-results/pure2-lifetime-safety-pointer-init-1-error.cpp2.output
++++ b/regression-tests/test-results/pure2-lifetime-safety-pointer-init-1-error.cpp2.output
+@@ -1,4 +0,0 @@
+-pure2-lifetime-safety-pointer-init-1-error.cpp2...
+-pure2-lifetime-safety-pointer-init-1-error.cpp2(14,25): error: local variable p is used before it was initialized
+-  ==> program violates initialization safety guarantee - see previous errors
+-
+
+
+diff --git a/regression-tests/test-results/pure2-lifetime-safety-reject-null-error.cpp2.output b/regression-tests/test-results/pure2-lifetime-safety-reject-null-error.cpp2.output
+index a3f42f0..e69de29 100644
+--- a/regression-tests/test-results/pure2-lifetime-safety-reject-null-error.cpp2.output
++++ b/regression-tests/test-results/pure2-lifetime-safety-reject-null-error.cpp2.output
+@@ -1,5 +0,0 @@
+-pure2-lifetime-safety-reject-null-error.cpp2...
+-pure2-lifetime-safety-reject-null-error.cpp2(10,15): error: pointer cannot be initialized to null or int - leave it uninitialized and then set it to a non-null value when you have one (at 'nullptr')
+-pure2-lifetime-safety-reject-null-error.cpp2: error: null initialization detected
+-  ==> program violates lifetime safety guarantee - see previous errors
+-
+
+
+diff --git a/regression-tests/test-results/pure2-look-up-parameter-across-unnamed-function.cpp2.output b/regression-tests/test-results/pure2-look-up-parameter-across-unnamed-function.cpp2.output
+index d0e8dc1..e69de29 100644
+--- a/regression-tests/test-results/pure2-look-up-parameter-across-unnamed-function.cpp2.output
++++ b/regression-tests/test-results/pure2-look-up-parameter-across-unnamed-function.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-look-up-parameter-across-unnamed-function.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-main-args.cpp2.output b/regression-tests/test-results/pure2-main-args.cpp2.output
+index e7baf85..e69de29 100644
+--- a/regression-tests/test-results/pure2-main-args.cpp2.output
++++ b/regression-tests/test-results/pure2-main-args.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-main-args.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-more-wildcards.cpp2.output b/regression-tests/test-results/pure2-more-wildcards.cpp2.output
+index b5863c3..e69de29 100644
+--- a/regression-tests/test-results/pure2-more-wildcards.cpp2.output
++++ b/regression-tests/test-results/pure2-more-wildcards.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-more-wildcards.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-print.cpp2.output b/regression-tests/test-results/pure2-print.cpp2.output
+index 2d49209..e69de29 100644
+--- a/regression-tests/test-results/pure2-print.cpp2.output
++++ b/regression-tests/test-results/pure2-print.cpp2.output
+@@ -1,155 +0,0 @@
+-pure2-print.cpp2...
+-
+-outer:/* @print */ type = 
+-{
+-    object_alias: <T: type, > T requires (true) == 42;
+-    mytype: final type = 
+-    {
+-        protected f:() -> move int = 42;
+-
+-        g:(
+-            virtual in this, 
+-            in i: int, 
+-        ) -> move int = 
+-        {
+-            using namespace ::std;
+-            s: _ = "string literal";
+-            ret: int = i;
+-            p: const * const int = ret&;
+-            if p* < 0
+-            {
+-                ret = -p*;
+-            }
+-            ret += strlen(s) - 10 + s.strlen() * (16 / (3 & 2)) % 3;
+-            m: map<const int, string> = ();
+-            m[0] = "har" as string;
+-            ret -= h("x", m).length();
+-            _ = m;
+-            return ret;
+-        }
+-
+-        private h:(
+-            in s: std::string, 
+-            inout m: std::map<const int, std::string>, 
+-        ) -> move std::string
+-            pre( m.empty() == false || false, "message" )
+-            pre<bounds_safety,testing_enabled>( 0 < m.ssize() < 100 && true != false, "size is " + cpp2::to_string(m.ssize()) + "" ) = 
+-        {
+-            a: _ = :() = 
+-                {
+-                };
+-            b: _ = :() = 
+-                {
+-                };
+-            c: _ = :() = 
+-                {
+-                };
+-            while s.empty()
+-            next a()
+-                {
+-                    break;
+-                }
+-            do 
+-                {
+-                }
+-            next b()
+-            while s.empty();
+-            label: for m
+-            next c()
+-            do (in _: _)
+-                {
+-                    continue label;
+-                }
+-            if !s.empty() is (true)
+-            {
+-                a();
+-            }
+-            else 
+-            {
+-                if !m.empty()
+-                {
+-                    b();
+-                }
+-                else 
+-                {
+-                    c();
+-                }
+-            }
+-            assert( true );
+-            return :() -> move std::string = (s + m[0])$;();
+-        }
+-
+-        values: <T: type, >(
+-            in this, 
+-            in _: T, 
+-        ) throws -> (
+-                out offset: int, 
+-                out name: std::string, 
+-            ) = 
+-        {
+-            offset = 53;
+-            name = "plugh";
+-            return;
+-        }
+-
+-        operator=:(out this, ) = 
+-        {
+-        }
+-
+-        operator=:(
+-            out this, 
+-            in that, 
+-        ) = 
+-        {
+-        }
+-
+-        operator=:(
+-            implicit out this, 
+-            in _: int, 
+-        ) = 
+-        {
+-        }
+-
+-        variadic:(in x...: int, ) = 
+-        {
+-            (std::cout << ... << x);
+-        }
+-    }
+-
+-    test:() = 
+-    {
+-        namespace_alias: namespace == ::std;
+-        using std::array;
+-        using std::cout;
+-        type_alias: type == array<int, 10>;
+-        object_alias_1: i8 == 42;
+-        object_alias_2: == 42;
+-        object_alias_3: std::array == (4, 5, 6);
+-        var: ::outer::mytype = ();
+-        cout << var.g(42) << "\n";
+-        cout << inspect var.g(42) -> namespace_alias::string {
+-            is 43 = "forty-and-three";
+-            is _ = "default case";
+-        } << "\n";
+-    }
+-    x: <Ts...: type, > type = 
+-    {
+-        tup: std::tuple<Ts...> = ();
+-    }
+-
+-    print: <Args...: type, >(
+-        inout out: std::ostream, 
+-        in args...: Args, 
+-    ) requires (sizeof...(Args) >= 0u) = 
+-    {
+-        (out << ... << args);
+-    }
+-
+-    all: <Args...: type, >(in args...: Args, ) -> move bool = (... && args);
+-
+-    y:(in _: type_of(0), ) = 
+-    {
+-    }
+-}
+- ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-range-operators.cpp2.output b/regression-tests/test-results/pure2-range-operators.cpp2.output
+index f8710df..e69de29 100644
+--- a/regression-tests/test-results/pure2-range-operators.cpp2.output
++++ b/regression-tests/test-results/pure2-range-operators.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-range-operators.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-raw-string-literal-and-interpolation.cpp2.output b/regression-tests/test-results/pure2-raw-string-literal-and-interpolation.cpp2.output
+index b264eb8..e69de29 100644
+--- a/regression-tests/test-results/pure2-raw-string-literal-and-interpolation.cpp2.output
++++ b/regression-tests/test-results/pure2-raw-string-literal-and-interpolation.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-raw-string-literal-and-interpolation.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_01_char_matcher.cpp2.output b/regression-tests/test-results/pure2-regex_01_char_matcher.cpp2.output
+index 70fcbf8..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_01_char_matcher.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_01_char_matcher.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_01_char_matcher.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_02_ranges.cpp2.output b/regression-tests/test-results/pure2-regex_02_ranges.cpp2.output
+index b69863f..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_02_ranges.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_02_ranges.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_02_ranges.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_03_wildcard.cpp2.output b/regression-tests/test-results/pure2-regex_03_wildcard.cpp2.output
+index 198e658..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_03_wildcard.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_03_wildcard.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_03_wildcard.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_04_start_end.cpp2.output b/regression-tests/test-results/pure2-regex_04_start_end.cpp2.output
+index 56a8872..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_04_start_end.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_04_start_end.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_04_start_end.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_05_classes.cpp2.output b/regression-tests/test-results/pure2-regex_05_classes.cpp2.output
+index acd844b..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_05_classes.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_05_classes.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_05_classes.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_06_boundaries.cpp2.output b/regression-tests/test-results/pure2-regex_06_boundaries.cpp2.output
+index ae9e61c..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_06_boundaries.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_06_boundaries.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_06_boundaries.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_07_short_classes.cpp2.output b/regression-tests/test-results/pure2-regex_07_short_classes.cpp2.output
+index c36206a..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_07_short_classes.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_07_short_classes.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_07_short_classes.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_08_alternatives.cpp2.output b/regression-tests/test-results/pure2-regex_08_alternatives.cpp2.output
+index 30ab664..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_08_alternatives.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_08_alternatives.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_08_alternatives.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_09_groups.cpp2.output b/regression-tests/test-results/pure2-regex_09_groups.cpp2.output
+index 582d280..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_09_groups.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_09_groups.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_09_groups.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_10_escapes.cpp2.output b/regression-tests/test-results/pure2-regex_10_escapes.cpp2.output
+index 936931a..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_10_escapes.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_10_escapes.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_10_escapes.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_11_group_references.cpp2.output b/regression-tests/test-results/pure2-regex_11_group_references.cpp2.output
+index c6220a4..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_11_group_references.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_11_group_references.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_11_group_references.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_12_case_insensitive.cpp2.output b/regression-tests/test-results/pure2-regex_12_case_insensitive.cpp2.output
+index 583aee4..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_12_case_insensitive.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_12_case_insensitive.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_12_case_insensitive.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_13_possessive_modifier.cpp2.output b/regression-tests/test-results/pure2-regex_13_possessive_modifier.cpp2.output
+index 5d9e987..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_13_possessive_modifier.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_13_possessive_modifier.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_13_possessive_modifier.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_14_multiline_modifier.cpp2.output b/regression-tests/test-results/pure2-regex_14_multiline_modifier.cpp2.output
+index 665dffd..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_14_multiline_modifier.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_14_multiline_modifier.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_14_multiline_modifier.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_15_group_modifiers.cpp2.output b/regression-tests/test-results/pure2-regex_15_group_modifiers.cpp2.output
+index 04c99ce..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_15_group_modifiers.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_15_group_modifiers.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_15_group_modifiers.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_16_perl_syntax_modifier.cpp2.output b/regression-tests/test-results/pure2-regex_16_perl_syntax_modifier.cpp2.output
+index 441e743..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_16_perl_syntax_modifier.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_16_perl_syntax_modifier.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_16_perl_syntax_modifier.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_17_comments.cpp2.output b/regression-tests/test-results/pure2-regex_17_comments.cpp2.output
+index aab828b..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_17_comments.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_17_comments.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_17_comments.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_18_branch_reset.cpp2.output b/regression-tests/test-results/pure2-regex_18_branch_reset.cpp2.output
+index b341e89..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_18_branch_reset.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_18_branch_reset.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_18_branch_reset.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_19_lookahead.cpp2.output b/regression-tests/test-results/pure2-regex_19_lookahead.cpp2.output
+index bc21b51..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_19_lookahead.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_19_lookahead.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_19_lookahead.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex_21_atomic_patterns.cpp2.output b/regression-tests/test-results/pure2-regex_21_atomic_patterns.cpp2.output
+index 1e1125c..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex_21_atomic_patterns.cpp2.output
++++ b/regression-tests/test-results/pure2-regex_21_atomic_patterns.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex_21_atomic_patterns.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-regex-general.cpp2.output b/regression-tests/test-results/pure2-regex-general.cpp2.output
+index 73b5e2c..e69de29 100644
+--- a/regression-tests/test-results/pure2-regex-general.cpp2.output
++++ b/regression-tests/test-results/pure2-regex-general.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-regex-general.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-repeated-call.cpp2.output b/regression-tests/test-results/pure2-repeated-call.cpp2.output
+index 36aebd7..e69de29 100644
+--- a/regression-tests/test-results/pure2-repeated-call.cpp2.output
++++ b/regression-tests/test-results/pure2-repeated-call.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-repeated-call.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-requires-clauses.cpp2.output b/regression-tests/test-results/pure2-requires-clauses.cpp2.output
+index e942b4a..e69de29 100644
+--- a/regression-tests/test-results/pure2-requires-clauses.cpp2.output
++++ b/regression-tests/test-results/pure2-requires-clauses.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-requires-clauses.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-return-tuple-no-identifier-error.cpp2.output b/regression-tests/test-results/pure2-return-tuple-no-identifier-error.cpp2.output
+index 1be0e56..e69de29 100644
+--- a/regression-tests/test-results/pure2-return-tuple-no-identifier-error.cpp2.output
++++ b/regression-tests/test-results/pure2-return-tuple-no-identifier-error.cpp2.output
+@@ -1,4 +0,0 @@
+-pure2-return-tuple-no-identifier-error.cpp2...
+-pure2-return-tuple-no-identifier-error.cpp2(1,11): error: expected identifier, not 'int'
+-pure2-return-tuple-no-identifier-error.cpp2(1,14): error: missing function return after -> (at ',')
+-
+
+
+diff --git a/regression-tests/test-results/pure2-return-tuple-no-type-error.cpp2.output b/regression-tests/test-results/pure2-return-tuple-no-type-error.cpp2.output
+index 4593cd2..e69de29 100644
+--- a/regression-tests/test-results/pure2-return-tuple-no-type-error.cpp2.output
++++ b/regression-tests/test-results/pure2-return-tuple-no-type-error.cpp2.output
+@@ -1,4 +0,0 @@
+-pure2-return-tuple-no-type-error.cpp2...
+-pure2-return-tuple-no-type-error.cpp2(1,11): error: return parameter 'a' must have a type
+-pure2-return-tuple-no-type-error.cpp2(1,12): error: missing function return after -> (at ',')
+-
+
+
+diff --git a/regression-tests/test-results/pure2-return-tuple-operator.cpp2.output b/regression-tests/test-results/pure2-return-tuple-operator.cpp2.output
+index 2eb2bf5..e69de29 100644
+--- a/regression-tests/test-results/pure2-return-tuple-operator.cpp2.output
++++ b/regression-tests/test-results/pure2-return-tuple-operator.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-return-tuple-operator.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-statement-parse-error.cpp2.output b/regression-tests/test-results/pure2-statement-parse-error.cpp2.output
+index c5d83e2..e69de29 100644
+--- a/regression-tests/test-results/pure2-statement-parse-error.cpp2.output
++++ b/regression-tests/test-results/pure2-statement-parse-error.cpp2.output
+@@ -1,3 +0,0 @@
+-pure2-statement-parse-error.cpp2...
+-pure2-statement-parse-error.cpp2(3,5): error: invalid statement encountered inside a compound-statement (at 'int')
+-
+
+
+diff --git a/regression-tests/test-results/pure2-statement-scope-parameters.cpp2.output b/regression-tests/test-results/pure2-statement-scope-parameters.cpp2.output
+index db47187..e69de29 100644
+--- a/regression-tests/test-results/pure2-statement-scope-parameters.cpp2.output
++++ b/regression-tests/test-results/pure2-statement-scope-parameters.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-statement-scope-parameters.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-stdio-with-raii.cpp2.output b/regression-tests/test-results/pure2-stdio-with-raii.cpp2.output
+index b2338d0..e69de29 100644
+--- a/regression-tests/test-results/pure2-stdio-with-raii.cpp2.output
++++ b/regression-tests/test-results/pure2-stdio-with-raii.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-stdio-with-raii.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-stdio.cpp2.output b/regression-tests/test-results/pure2-stdio.cpp2.output
+index 76492e9..e69de29 100644
+--- a/regression-tests/test-results/pure2-stdio.cpp2.output
++++ b/regression-tests/test-results/pure2-stdio.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-stdio.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-synthesize-rightshift-and-rightshifteq.cpp2.output b/regression-tests/test-results/pure2-synthesize-rightshift-and-rightshifteq.cpp2.output
+index 759c39e..e69de29 100644
+--- a/regression-tests/test-results/pure2-synthesize-rightshift-and-rightshifteq.cpp2.output
++++ b/regression-tests/test-results/pure2-synthesize-rightshift-and-rightshifteq.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-synthesize-rightshift-and-rightshifteq.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-template-parameter-lists.cpp2.output b/regression-tests/test-results/pure2-template-parameter-lists.cpp2.output
+index 46174ac..e69de29 100644
+--- a/regression-tests/test-results/pure2-template-parameter-lists.cpp2.output
++++ b/regression-tests/test-results/pure2-template-parameter-lists.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-template-parameter-lists.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-trailing-comma-assert.cpp2.output b/regression-tests/test-results/pure2-trailing-comma-assert.cpp2.output
+index f56ac96..e69de29 100644
+--- a/regression-tests/test-results/pure2-trailing-comma-assert.cpp2.output
++++ b/regression-tests/test-results/pure2-trailing-comma-assert.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-trailing-comma-assert.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-trailing-commas.cpp2.output b/regression-tests/test-results/pure2-trailing-commas.cpp2.output
+index 6d79aba..e69de29 100644
+--- a/regression-tests/test-results/pure2-trailing-commas.cpp2.output
++++ b/regression-tests/test-results/pure2-trailing-commas.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-trailing-commas.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-type-and-namespace-aliases.cpp2.output b/regression-tests/test-results/pure2-type-and-namespace-aliases.cpp2.output
+index 6ada821..e69de29 100644
+--- a/regression-tests/test-results/pure2-type-and-namespace-aliases.cpp2.output
++++ b/regression-tests/test-results/pure2-type-and-namespace-aliases.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-type-and-namespace-aliases.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-type-constraints.cpp2.output b/regression-tests/test-results/pure2-type-constraints.cpp2.output
+index d61f3c7..e69de29 100644
+--- a/regression-tests/test-results/pure2-type-constraints.cpp2.output
++++ b/regression-tests/test-results/pure2-type-constraints.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-type-constraints.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-type-safety-1.cpp2.output b/regression-tests/test-results/pure2-type-safety-1.cpp2.output
+index a08cbd8..e69de29 100644
+--- a/regression-tests/test-results/pure2-type-safety-1.cpp2.output
++++ b/regression-tests/test-results/pure2-type-safety-1.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-type-safety-1.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-type-safety-2-with-inspect-expression.cpp2.output b/regression-tests/test-results/pure2-type-safety-2-with-inspect-expression.cpp2.output
+index 2e8e5ce..e69de29 100644
+--- a/regression-tests/test-results/pure2-type-safety-2-with-inspect-expression.cpp2.output
++++ b/regression-tests/test-results/pure2-type-safety-2-with-inspect-expression.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-type-safety-2-with-inspect-expression.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-basics.cpp2.output b/regression-tests/test-results/pure2-types-basics.cpp2.output
+index e8a855d..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-basics.cpp2.output
++++ b/regression-tests/test-results/pure2-types-basics.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-basics.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-down-upcast.cpp2.output b/regression-tests/test-results/pure2-types-down-upcast.cpp2.output
+index f4a49f3..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-down-upcast.cpp2.output
++++ b/regression-tests/test-results/pure2-types-down-upcast.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-down-upcast.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-inheritance.cpp2.output b/regression-tests/test-results/pure2-types-inheritance.cpp2.output
+index e956898..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-inheritance.cpp2.output
++++ b/regression-tests/test-results/pure2-types-inheritance.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-inheritance.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-order-independence-and-nesting.cpp2.output b/regression-tests/test-results/pure2-types-order-independence-and-nesting.cpp2.output
+index 573ec43..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-order-independence-and-nesting.cpp2.output
++++ b/regression-tests/test-results/pure2-types-order-independence-and-nesting.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-order-independence-and-nesting.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-ordering-via-meta-functions.cpp2.output b/regression-tests/test-results/pure2-types-ordering-via-meta-functions.cpp2.output
+index 66aa32d..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-ordering-via-meta-functions.cpp2.output
++++ b/regression-tests/test-results/pure2-types-ordering-via-meta-functions.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-ordering-via-meta-functions.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-smf-and-that-1-provide-everything.cpp2.output b/regression-tests/test-results/pure2-types-smf-and-that-1-provide-everything.cpp2.output
+index 6fad855..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-smf-and-that-1-provide-everything.cpp2.output
++++ b/regression-tests/test-results/pure2-types-smf-and-that-1-provide-everything.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-smf-and-that-1-provide-everything.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-smf-and-that-2-provide-mvconstruct-and-cpassign.cpp2.output b/regression-tests/test-results/pure2-types-smf-and-that-2-provide-mvconstruct-and-cpassign.cpp2.output
+index 19e7704..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-smf-and-that-2-provide-mvconstruct-and-cpassign.cpp2.output
++++ b/regression-tests/test-results/pure2-types-smf-and-that-2-provide-mvconstruct-and-cpassign.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-smf-and-that-2-provide-mvconstruct-and-cpassign.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-smf-and-that-3-provide-mvconstruct-and-mvassign.cpp2.output b/regression-tests/test-results/pure2-types-smf-and-that-3-provide-mvconstruct-and-mvassign.cpp2.output
+index 65ab714..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-smf-and-that-3-provide-mvconstruct-and-mvassign.cpp2.output
++++ b/regression-tests/test-results/pure2-types-smf-and-that-3-provide-mvconstruct-and-mvassign.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-smf-and-that-3-provide-mvconstruct-and-mvassign.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-smf-and-that-4-provide-cpassign-and-mvassign.cpp2.output b/regression-tests/test-results/pure2-types-smf-and-that-4-provide-cpassign-and-mvassign.cpp2.output
+index 9c01036..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-smf-and-that-4-provide-cpassign-and-mvassign.cpp2.output
++++ b/regression-tests/test-results/pure2-types-smf-and-that-4-provide-cpassign-and-mvassign.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-smf-and-that-4-provide-cpassign-and-mvassign.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-smf-and-that-5-provide-nothing-but-general-case.cpp2.output b/regression-tests/test-results/pure2-types-smf-and-that-5-provide-nothing-but-general-case.cpp2.output
+index b1a31b4..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-smf-and-that-5-provide-nothing-but-general-case.cpp2.output
++++ b/regression-tests/test-results/pure2-types-smf-and-that-5-provide-nothing-but-general-case.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-smf-and-that-5-provide-nothing-but-general-case.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-that-parameters.cpp2.output b/regression-tests/test-results/pure2-types-that-parameters.cpp2.output
+index bbce268..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-that-parameters.cpp2.output
++++ b/regression-tests/test-results/pure2-types-that-parameters.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-that-parameters.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-types-value-types-via-meta-functions.cpp2.output b/regression-tests/test-results/pure2-types-value-types-via-meta-functions.cpp2.output
+index dc6c6fd..e69de29 100644
+--- a/regression-tests/test-results/pure2-types-value-types-via-meta-functions.cpp2.output
++++ b/regression-tests/test-results/pure2-types-value-types-via-meta-functions.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-types-value-types-via-meta-functions.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-ufcs-member-access-and-chaining.cpp2.output b/regression-tests/test-results/pure2-ufcs-member-access-and-chaining.cpp2.output
+index 6e15577..e69de29 100644
+--- a/regression-tests/test-results/pure2-ufcs-member-access-and-chaining.cpp2.output
++++ b/regression-tests/test-results/pure2-ufcs-member-access-and-chaining.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-ufcs-member-access-and-chaining.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-union.cpp2.output b/regression-tests/test-results/pure2-union.cpp2.output
+index 7b95a32..e69de29 100644
+--- a/regression-tests/test-results/pure2-union.cpp2.output
++++ b/regression-tests/test-results/pure2-union.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-union.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-unsafe.cpp2.output b/regression-tests/test-results/pure2-unsafe.cpp2.output
+index 2a3ca4d..e69de29 100644
+--- a/regression-tests/test-results/pure2-unsafe.cpp2.output
++++ b/regression-tests/test-results/pure2-unsafe.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-unsafe.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-variadics.cpp2.output b/regression-tests/test-results/pure2-variadics.cpp2.output
+index bf976aa..e69de29 100644
+--- a/regression-tests/test-results/pure2-variadics.cpp2.output
++++ b/regression-tests/test-results/pure2-variadics.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-variadics.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-various-string-literals.cpp2.output b/regression-tests/test-results/pure2-various-string-literals.cpp2.output
+index 3b2768f..e69de29 100644
+--- a/regression-tests/test-results/pure2-various-string-literals.cpp2.output
++++ b/regression-tests/test-results/pure2-various-string-literals.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-various-string-literals.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/pure2-assert-expected-not-null.cpp2.output b/regression-tests/test-results/pure2-assert-expected-not-null.cpp2.output
+index 36d2cfe..e69de29 100644
+--- a/regression-tests/test-results/pure2-assert-expected-not-null.cpp2.output
++++ b/regression-tests/test-results/pure2-assert-expected-not-null.cpp2.output
+@@ -1,2 +0,0 @@
+-pure2-assert-expected-not-null.cpp2... ok (all Cpp2, passes safety checks)
+-
+
+
+diff --git a/regression-tests/test-results/clang-19-c++20/pure2-assert-expected-not-null.cpp.output b/regression-tests/test-results/clang-19-c++20/pure2-assert-expected-not-null.cpp.output
+index 3ac2f43..b2c94d6 100644
+--- a/regression-tests/test-results/clang-19-c++20/pure2-assert-expected-not-null.cpp.output
++++ b/regression-tests/test-results/clang-19-c++20/pure2-assert-expected-not-null.cpp.output
+@@ -1,27 +1,19 @@
++pure2-assert-expected-not-null.cpp2:7:10: error: no member named 'expected' in namespace 'std'
++    7 |     std::expected<int,bool> ex {4}; 
++      |          ^~~~~~~~
+ pure2-assert-expected-not-null.cpp2:7:22: error: expected '(' for function-style cast or type construction
+     7 |     std::expected<int,bool> ex {4}; 
+       |                   ~~~^
+-pure2-assert-expected-not-null.cpp2:7:10: error: no member named 'expected' in namespace 'std'; did you mean 'unexpected'?
+-    7 |     std::expected<int,bool> ex {4}; 
+-      |     ~~~~~^~~~~~~~
+-      |          unexpected
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/exception:110:8: note: 'unexpected' declared here
+-  110 |   void unexpected() __attribute__ ((__noreturn__,__cold__));
+-      |        ^
+ pure2-assert-expected-not-null.cpp2:9:193: error: use of undeclared identifier 'ex'
+     9 |     return *cpp2::impl::assert_not_null(cpp2::move(up)) + *cpp2::impl::assert_not_null(cpp2::move(sp)) + *cpp2::impl::assert_not_null(cpp2::move(op)) + *cpp2::impl::assert_not_null(cpp2::move(ex)); 
+-      |                                                                                                                                                                                                 ^
++      |                                                                                                                                                                                                 ^~
++pure2-assert-expected-not-null.cpp2:14:10: error: no member named 'expected' in namespace 'std'
++   14 |     std::expected<int,bool> ex {std::unexpected(false)}; 
++      |          ^~~~~~~~
+ pure2-assert-expected-not-null.cpp2:14:22: error: expected '(' for function-style cast or type construction
+    14 |     std::expected<int,bool> ex {std::unexpected(false)}; 
+       |                   ~~~^
+-pure2-assert-expected-not-null.cpp2:14:10: error: no member named 'expected' in namespace 'std'; did you mean 'unexpected'?
+-   14 |     std::expected<int,bool> ex {std::unexpected(false)}; 
+-      |     ~~~~~^~~~~~~~
+-      |          unexpected
+-/usr/lib/gcc/x86_64-linux-gnu/14/../../../../include/c++/14/exception:110:8: note: 'unexpected' declared here
+-  110 |   void unexpected() __attribute__ ((__noreturn__,__cold__));
+-      |        ^
+ pure2-assert-expected-not-null.cpp2:15:52: error: use of undeclared identifier 'ex'
+    15 |     return *cpp2::impl::assert_not_null(cpp2::move(ex)); 
+-      |                                                    ^
++      |                                                    ^~
+ 6 errors generated.
+

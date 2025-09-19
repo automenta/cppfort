@@ -1,0 +1,248 @@
+pure2-expected-is-as.cpp2:7:10: error: no member named 'expected' in namespace 'std'
+    7 |     std::expected<int,int> ex1 {123}; 
+      |          ^~~~~~~~
+pure2-expected-is-as.cpp2:7:22: error: expected '(' for function-style cast or type construction
+    7 |     std::expected<int,int> ex1 {123}; 
+      |                   ~~~^
+pure2-expected-is-as.cpp2:8:10: error: no member named 'expected' in namespace 'std'
+    8 |     std::expected<int,int> ex2 {std::unexpected(-1)}; 
+      |          ^~~~~~~~
+pure2-expected-is-as.cpp2:8:22: error: expected '(' for function-style cast or type construction
+    8 |     std::expected<int,int> ex2 {std::unexpected(-1)}; 
+      |                   ~~~^
+pure2-expected-is-as.cpp2:9:10: error: no member named 'expected' in namespace 'std'
+    9 |     std::expected<std::string,size_t> ex3 {"Expect the unexpected"}; 
+      |          ^~~~~~~~
+pure2-expected-is-as.cpp2:9:30: error: expected '(' for function-style cast or type construction
+    9 |     std::expected<std::string,size_t> ex3 {"Expect the unexpected"}; 
+      |                   ~~~~~~~~~~~^
+pure2-expected-is-as.cpp2:11:29: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+   11 |     if (cpp2::impl::is<int>(ex1)) {
+      |                             ^~~
+      |                             exp
+/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
+  452 | using std::__math::exp;
+      |                    ^
+pure2-expected-is-as.cpp2:11:9: error: no matching function for call to 'is'
+   11 |     if (cpp2::impl::is<int>(ex1)) {
+      |         ^~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:1765:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 1765 | constexpr auto is( X const& x ) -> auto {
+      |                ^
+../../../include/cpp2util.h:2001:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2001 | constexpr auto is( X const& x ) -> auto
+      |                ^
+../../../include/cpp2util.h:2064:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2064 | constexpr auto is( X const& x ) -> bool{
+      |                ^
+../../../include/cpp2util.h:2107:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2107 | constexpr auto is( X const& x ) -> bool { 
+      |                ^
+../../../include/cpp2util.h:1743:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
+ 1743 | constexpr auto is( X&& ) {
+      |                ^
+../../../include/cpp2util.h:1753:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
+ 1753 | constexpr auto is( X&& ) {
+      |                ^
+../../../include/cpp2util.h:1808:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 1808 | constexpr auto is( auto const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:1839:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 1839 | constexpr auto is( X const& x, bool (*value)(X const&) ) -> bool {
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:2031:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 2031 | constexpr auto is( X const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:2073:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 2073 | constexpr auto is( std::any const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:2118:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 2118 | constexpr auto is( std::optional<T> const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+pure2-expected-is-as.cpp2:15:30: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+   15 |     if (cpp2::impl::is<bool>(ex1)) {
+      |                              ^~~
+      |                              exp
+/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
+  452 | using std::__math::exp;
+      |                    ^
+pure2-expected-is-as.cpp2:15:9: error: no matching function for call to 'is'
+   15 |     if (cpp2::impl::is<bool>(ex1)) {
+      |         ^~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:1765:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 1765 | constexpr auto is( X const& x ) -> auto {
+      |                ^
+../../../include/cpp2util.h:2001:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2001 | constexpr auto is( X const& x ) -> auto
+      |                ^
+../../../include/cpp2util.h:2064:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2064 | constexpr auto is( X const& x ) -> bool{
+      |                ^
+../../../include/cpp2util.h:2107:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2107 | constexpr auto is( X const& x ) -> bool { 
+      |                ^
+../../../include/cpp2util.h:1743:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
+ 1743 | constexpr auto is( X&& ) {
+      |                ^
+../../../include/cpp2util.h:1753:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
+ 1753 | constexpr auto is( X&& ) {
+      |                ^
+../../../include/cpp2util.h:1808:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 1808 | constexpr auto is( auto const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:1839:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 1839 | constexpr auto is( X const& x, bool (*value)(X const&) ) -> bool {
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:2031:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 2031 | constexpr auto is( X const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:2073:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 2073 | constexpr auto is( std::any const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:2118:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 2118 | constexpr auto is( std::optional<T> const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+pure2-expected-is-as.cpp2:20:30: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+   20 |     if (cpp2::impl::is<void>(ex1)) {
+      |                              ^~~
+      |                              exp
+/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
+  452 | using std::__math::exp;
+      |                    ^
+pure2-expected-is-as.cpp2:20:9: error: no matching function for call to 'is'
+   20 |     if (cpp2::impl::is<void>(ex1)) {
+      |         ^~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:1765:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 1765 | constexpr auto is( X const& x ) -> auto {
+      |                ^
+../../../include/cpp2util.h:2001:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2001 | constexpr auto is( X const& x ) -> auto
+      |                ^
+../../../include/cpp2util.h:2064:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2064 | constexpr auto is( X const& x ) -> bool{
+      |                ^
+../../../include/cpp2util.h:2107:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2107 | constexpr auto is( X const& x ) -> bool { 
+      |                ^
+../../../include/cpp2util.h:1743:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
+ 1743 | constexpr auto is( X&& ) {
+      |                ^
+../../../include/cpp2util.h:1753:16: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'C'
+ 1753 | constexpr auto is( X&& ) {
+      |                ^
+../../../include/cpp2util.h:1808:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 1808 | constexpr auto is( auto const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:1839:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 1839 | constexpr auto is( X const& x, bool (*value)(X const&) ) -> bool {
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:2031:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 2031 | constexpr auto is( X const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:2073:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 2073 | constexpr auto is( std::any const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:2118:16: note: candidate function template not viable: requires 2 arguments, but 1 was provided
+ 2118 | constexpr auto is( std::optional<T> const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+pure2-expected-is-as.cpp2:25:29: error: no member named 'unexpected' in namespace 'std'
+   25 |     if (cpp2::impl::is<std::unexpected<int>>(ex1)) {
+      |                             ^~~~~~~~~~
+pure2-expected-is-as.cpp2:25:43: error: expected '(' for function-style cast or type construction
+   25 |     if (cpp2::impl::is<std::unexpected<int>>(ex1)) {
+      |                                        ~~~^
+pure2-expected-is-as.cpp2:25:46: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+   25 |     if (cpp2::impl::is<std::unexpected<int>>(ex1)) {
+      |                                              ^~~
+      |                                              exp
+/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
+  452 | using std::__math::exp;
+      |                    ^
+pure2-expected-is-as.cpp2:30:24: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+   30 |     if (cpp2::impl::is(ex1, 123)) {
+      |                        ^~~
+      |                        exp
+/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
+  452 | using std::__math::exp;
+      |                    ^
+pure2-expected-is-as.cpp2:30:9: error: no matching function for call to 'is'
+   30 |     if (cpp2::impl::is(ex1, 123)) {
+      |         ^~~~~~~~~~~~~~
+../../../include/cpp2util.h:2073:16: note: candidate function template not viable: no overload of 'exp' matching 'const std::any' for 1st argument
+ 2073 | constexpr auto is( std::any const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:1808:16: note: candidate template ignored: couldn't infer template argument 'x:auto'
+ 1808 | constexpr auto is( auto const& x, auto&& value ) -> bool
+      |                ^
+../../../include/cpp2util.h:2031:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2031 | constexpr auto is( X const& x, auto&& value ) -> bool
+      |                ^
+../../../include/cpp2util.h:2118:16: note: candidate template ignored: couldn't infer template argument 'T'
+ 2118 | constexpr auto is( std::optional<T> const& x, auto&& value ) -> bool
+      |                ^
+../../../include/cpp2util.h:1839:16: note: candidate template ignored: could not match 'bool (*)(const X &)' against 'int'
+ 1839 | constexpr auto is( X const& x, bool (*value)(X const&) ) -> bool {
+      |                ^
+../../../include/cpp2util.h:1743:16: note: candidate function template not viable: requires 1 argument, but 2 were provided
+ 1743 | constexpr auto is( X&& ) {
+      |                ^   ~~~
+../../../include/cpp2util.h:1753:16: note: candidate function template not viable: requires 1 argument, but 2 were provided
+ 1753 | constexpr auto is( X&& ) {
+      |                ^   ~~~
+../../../include/cpp2util.h:1765:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
+ 1765 | constexpr auto is( X const& x ) -> auto {
+      |                ^   ~~~~~~~~~~
+../../../include/cpp2util.h:2001:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
+ 2001 | constexpr auto is( X const& x ) -> auto
+      |                ^   ~~~~~~~~~~
+../../../include/cpp2util.h:2064:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
+ 2064 | constexpr auto is( X const& x ) -> bool{
+      |                ^   ~~~~~~~~~~
+../../../include/cpp2util.h:2107:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
+ 2107 | constexpr auto is( X const& x ) -> bool { 
+      |                ^   ~~~~~~~~~~
+pure2-expected-is-as.cpp2:34:24: error: use of undeclared identifier 'ex1'; did you mean 'exp'?
+   34 |     if (cpp2::impl::is(ex1, 100)) {
+      |                        ^~~
+      |                        exp
+/opt/homebrew/Cellar/llvm/21.1.0/bin/../include/c++/v1/math.h:452:20: note: 'exp' declared here
+  452 | using std::__math::exp;
+      |                    ^
+pure2-expected-is-as.cpp2:34:9: error: no matching function for call to 'is'
+   34 |     if (cpp2::impl::is(ex1, 100)) {
+      |         ^~~~~~~~~~~~~~
+../../../include/cpp2util.h:2073:16: note: candidate function template not viable: no overload of 'exp' matching 'const std::any' for 1st argument
+ 2073 | constexpr auto is( std::any const& x, auto&& value ) -> bool
+      |                ^   ~~~~~~~~~~~~~~~~~
+../../../include/cpp2util.h:1808:16: note: candidate template ignored: couldn't infer template argument 'x:auto'
+ 1808 | constexpr auto is( auto const& x, auto&& value ) -> bool
+      |                ^
+../../../include/cpp2util.h:2031:16: note: candidate template ignored: couldn't infer template argument 'X'
+ 2031 | constexpr auto is( X const& x, auto&& value ) -> bool
+      |                ^
+../../../include/cpp2util.h:2118:16: note: candidate template ignored: couldn't infer template argument 'T'
+ 2118 | constexpr auto is( std::optional<T> const& x, auto&& value ) -> bool
+      |                ^
+../../../include/cpp2util.h:1839:16: note: candidate template ignored: could not match 'bool (*)(const X &)' against 'int'
+ 1839 | constexpr auto is( X const& x, bool (*value)(X const&) ) -> bool {
+      |                ^
+../../../include/cpp2util.h:1743:16: note: candidate function template not viable: requires 1 argument, but 2 were provided
+ 1743 | constexpr auto is( X&& ) {
+      |                ^   ~~~
+../../../include/cpp2util.h:1753:16: note: candidate function template not viable: requires 1 argument, but 2 were provided
+ 1753 | constexpr auto is( X&& ) {
+      |                ^   ~~~
+../../../include/cpp2util.h:1765:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
+ 1765 | constexpr auto is( X const& x ) -> auto {
+      |                ^   ~~~~~~~~~~
+../../../include/cpp2util.h:2001:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
+ 2001 | constexpr auto is( X const& x ) -> auto
+      |                ^   ~~~~~~~~~~
+../../../include/cpp2util.h:2064:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
+ 2064 | constexpr auto is( X const& x ) -> bool{
+      |                ^   ~~~~~~~~~~
+../../../include/cpp2util.h:2107:16: note: candidate function template not viable: requires single argument 'x', but 2 arguments were provided
+ 2107 | constexpr auto is( X const& x ) -> bool { 
+      |                ^   ~~~~~~~~~~
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+20 errors generated.
