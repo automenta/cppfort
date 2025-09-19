@@ -1,0 +1,92 @@
+#include <string>
+#include <vector>
+#include <memory>
+#include <iostream>
+#include <sstream>
+
+// Placeholder lexer
+namespace syntax {
+TokenKind: enum class { Identifier, Keyword, Punct, Operator, Number, String, End, Macro };
+Token: struct = { kind: TokenKind; text: std::string; };
+std::vector<Token> lex(std::string_view source) { /* Placeholder */ return {}; }
+}
+
+namespace stage1::ast {
+
+MacroDecl: struct = {
+    name: std::string;
+    args: std::vector<std::string> = {};
+    body: std::string = "";  // Or AST
+    is_whitelisted: bool = false;
+};
+
+parse_macro: (tokens: std::vector<syntax::Token> const&, i: std::size_t&) -> std::unique_ptr<MacroDecl> = {
+    if (*i >= tokens.size() || tokens[*i].text[0] != '@' || tokens[*i].kind != syntax::TokenKind::Macro) {
+        return nullptr;
+    }
+
+    macro: std::unique_ptr<MacroDecl> = std::make_unique<MacroDecl>();
+    macro->name = tokens[*i].text.substr(1);  // Strip @
+    ++(*i);
+
+    // Whitelist check
+    if (macro->name == "struct" || macro->name == "union") {
+        macro->is_whitelisted = true;
+        // Expand to C++ struct/union
+        macro->body = "struct " + macro->name + " { /* body */ };";  // Placeholder expansion
+    } else {
+        macro->is_whitelisted = false;
+        macro->body = "// Non-whitelisted macro: @" + macro->name;
+    }
+
+    // Parse args if any (placeholder)
+    while (*i < tokens.size() && tokens[*i].text != ";") {
+        if (tokens[*i].kind == syntax::TokenKind::Identifier) {
+            macro->args.push_back(tokens[*i].text);
+            ++(*i);
+        } else {
+            ++(*i);
+        }
+    }
+
+    if (*i < tokens.size() && tokens[*i].text == ";") {
+        ++(*i);
+    }
+
+    return macro;
+};
+
+// Test whitelisting and expansion
+test_macro_whitelist: () -> bool = {
+    cases: std::vector<std::string> = {
+        "@struct Point { int x; };",
+        "@union Data { int i; float f; };",
+        "@invalid Macro { };"
+    };
+
+    for (const auto& case_str : cases) {
+        tokens := syntax::lex(case_str);
+        i: std::size_t = 0;
+        macro := parse_macro(tokens, i);
+        if (!macro) {
+            std::cerr << "Parse failed for: " << case_str << "\n";
+            return false;
+        }
+        if ((case_str.find("@struct") != std::string::npos || case_str.find("@union") != std::string::npos) && !macro->is_whitelisted) {
+            return false;
+        }
+        if (case_str.find("@invalid") != std::string::npos && macro->is_whitelisted) {
+            return false;
+        }
+    }
+    return true;
+};
+
+main: (argc: int, argv: char**) -> int = {
+    if (!test_macro_whitelist()) {
+        std::cerr << "@struct/@union macro whitelisting test failed\n";
+        return 1;
+    }
+    std::cout << "@struct/@union macro whitelisting test passed\n";
+    return 0;
+}

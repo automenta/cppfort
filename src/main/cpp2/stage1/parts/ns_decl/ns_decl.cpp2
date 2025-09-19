@@ -1,0 +1,63 @@
+#include <string>
+#include <vector>
+#include <iostream>
+#include <sstream>
+
+namespace stage1::ast {
+
+Decl: abstract class = {};  // Base for declarations
+
+NamespaceDecl: struct : Decl = {
+    name: std::string;
+    body: std::vector<Decl*> = {};
+    nested_namespaces: std::vector<NamespaceDecl*> = {};
+    line: std::size_t = 0;
+    column: std::size_t = 0;
+
+    // Serialization to string (indent-based dump)
+    serialize: (this: &NamespaceDecl, indent: std::string = "") -> std::string = {
+        out: std::ostringstream = {};
+        out << indent << "namespace " << name << " {\n";
+        for (decl: Decl* : body) {
+            if (ns := dynamic_cast<NamespaceDecl*>(decl)) {
+                out << ns->serialize(indent + "  ");
+            } else {
+                out << indent << "  // Decl: " << typeid(*decl).name() << "\n";  // Placeholder
+            }
+        }
+        for (ns: NamespaceDecl* : nested_namespaces) {
+            out << ns->serialize(indent + "  ");
+        }
+        out << indent << "}\n";
+        return out.str();
+    };
+};
+
+} // namespace stage1::ast
+
+main: (argc: int, argv: char**) -> int = {
+    ns: stage1::ast::NamespaceDecl = {};
+    ns.name = "MyNamespace";
+    ns.line = 1;
+    ns.column = 1;
+
+    // Sample nested
+    nested: stage1::ast::NamespaceDecl = {};
+    nested.name = "Inner";
+    ns.nested_namespaces.push_back(&nested);
+
+    // Sample body decl (placeholder)
+    // body.push_back(new SomeDecl); // For real, add actual decls
+
+    serialized := ns.serialize();
+    std::cout << serialized << "\n";
+
+    // Test: Check if serialization includes name and structure
+    if (serialized.find("namespace MyNamespace") == std::string::npos) {
+        std::cerr << "Serialization test failed\n";
+        return 1;
+    }
+
+    std::cout << "NamespaceDecl serialization test passed\n";
+    return 0;
+}

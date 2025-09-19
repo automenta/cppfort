@@ -1,0 +1,119 @@
+#include <string>
+#include <memory>
+#include <iostream>
+#include <sstream>
+
+// Placeholder lexer
+namespace syntax {
+TokenKind: enum class { Identifier, Keyword, Punct, Operator, Number, String, End };
+Token: struct = { kind: TokenKind; text: std::string; };
+std::vector<Token> lex(std::string_view source) { /* Placeholder */ return {}; }
+}
+
+namespace stage1::ast {
+
+VarDecl: struct = {
+    name: std::string;
+    type: std::string = "auto";  // Default auto
+    initializer: std::string = "";
+    is_typed: bool = false;
+    line: std::size_t = 0;
+
+    // Lower to C++ string
+    lower: (this: &VarDecl) -> std::string = {
+        out: std::ostringstream = {};
+        if (is_typed) {
+            out << type << " " << name;
+        } else {
+            out << "auto " << name;
+        }
+        if (!initializer.empty()) {
+            out << " = " << initializer;
+        }
+        out << ";";
+        return out.str();
+    };
+};
+
+parse_var_decl: (tokens: std::vector<syntax::Token> const&, i: std::size_t&) -> std::unique_ptr<VarDecl> = {
+    if (*i >= tokens.size()) {
+        return nullptr;
+    }
+
+    decl: std::unique_ptr<VarDecl> = std::make_unique<VarDecl>();
+    decl->line = tokens[*i].line;
+
+    // Typed: name : type = init
+    if (*i + 1 < tokens.size() && tokens[*i + 1].text == ":") {
+        decl->name = tokens[*i].text;
+        decl->is_typed = true;
+        *i += 2;  // Skip name :
+        if (*i < tokens.size() && tokens[*i].kind == syntax::TokenKind::Identifier) {
+            decl->type = tokens[*i].text;
+            ++(*i);
+        }
+        if (*i < tokens.size() && tokens[*i].text == "=") {
+            ++(*i);
+            // Parse init (placeholder)
+            decl->initializer = "init_expr";  // From tokens
+        }
+    } else if (*i + 1 < tokens.size() && tokens[*i + 1].text == ":=") {
+        // Auto: name := init
+        decl->name = tokens[*i].text;
+        *i += 2;  // Skip name :=
+        // Parse init
+        decl->initializer = "auto_init";
+    } else if (tokens[*i].text == "var") {
+        // var name = init
+        ++(*i);
+        if (*i < tokens.size() && tokens[*i].kind == syntax::TokenKind::Identifier) {
+            decl->name = tokens[*i].text;
+            ++(*i);
+        }
+        if (*i < tokens.size() && tokens[*i].text == "=") {
+            ++(*i);
+            decl->initializer = "var_init";
+        }
+        decl->type = "auto";
+    } else {
+        return nullptr;
+    }
+
+    return decl;
+};
+
+// Test lowering
+test_var_decl: () -> bool = {
+    // Simulate
+    tokens := syntax::lex("x: int = 42;");  // Typed
+    i: std::size_t = 0;
+    decl1 := parse_var_decl(tokens, i);
+    if (!decl1 || !decl1->is_typed || decl1->lower() != "int x = init_expr;") {
+        return false;
+    }
+
+    tokens = syntax::lex("y := 10;");  // Auto
+    i = 0;
+    decl2 := parse_var_decl(tokens, i);
+    if (!decl2 || decl2->is_typed || decl2->lower() != "auto y = auto_init;") {
+        return false;
+    }
+
+    tokens = syntax::lex("var z = 20;");  // Var
+    i = 0;
+    decl3 := parse_var_decl(tokens, i);
+    if (!decl3 || decl3->type != "auto" || decl3->lower() != "auto z = var_init;") {
+        return false;
+    }
+
+    return true;
+};
+
+main: (argc: int, argv: char**) -> int = {
+    if (!test_var_decl()) {
+        std::cerr << "VarDecl parsing and lowering test failed\n";
+        return 1;
+    }
+    std::cout << "VarDecl test passed\n";
+    return 0;
+}

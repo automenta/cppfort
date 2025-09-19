@@ -1,0 +1,33 @@
+# Ninja build file for ns_inner: Inner declaration parsing for recursive TranslationUnit
+
+# Variables
+cpp2_files = ns_inner.cpp2
+cpp_files = ns_inner.cpp
+binaries = ns_inner
+builddir = .
+stage1_bin = ../../../build/stage1_transpiler  # Relative path to stage1 binary
+cxx = g++-13
+cxxflags = -std=c++20 -pedantic -Wall -Wextra
+
+# Rules
+rule transpile_cpp2
+  description = Transpiling $in -> $out
+  command = $stage1_bin --forward $in $out
+
+rule cxx
+  description = Compiling $in -> $out
+  command = $cxx $cxxflags -I../../../src/main/cpp2 $in -o $out
+  depfile = $out.d
+  deps = gcc
+
+# Build statements
+build ns_inner.cpp: transpile_cpp2 ns_inner.cpp2
+
+build ns_inner: cxx ns_inner.cpp
+
+# Default target
+default ns_inner
+
+# Clean
+build clean: phony
+  command = rm -f $cpp_files $binaries

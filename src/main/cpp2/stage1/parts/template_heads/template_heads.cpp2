@@ -1,0 +1,112 @@
+#include <string>
+#include <vector>
+#include <memory>
+#include <iostream>
+#include <sstream>
+
+// Placeholder lexer
+namespace syntax {
+TokenKind: enum class { Identifier, Keyword, Punct, Operator, Number, String, End, TemplateParam };
+Token: struct = { kind: TokenKind; text: std::string; };
+std::vector<Token> lex(std::string_view source) { /* Placeholder */ return {}; }
+}
+
+namespace stage1::ast {
+
+TemplateParam: struct = {
+    name: std::string;
+    type: std::string = "";
+    is_pack: bool = false;  // For ...
+};
+
+TemplateHead: struct = {
+    params: std::vector<TemplateParam> = {};
+    line: std::size_t = 0;
+
+    parse_head: (tokens: std::vector<syntax::Token> const&, i: std::size_t&) -> bool = {
+        if (*i >= tokens.size() || tokens[*i].text != "<") {
+            return false;
+        }
+
+        head.line = tokens[*i].line;
+        ++(*i);  // Skip <
+
+        while (*i < tokens.size() && tokens[*i].text != ">") {
+            param: TemplateParam = {};
+            if (tokens[*i].kind == syntax::TokenKind::Identifier) {
+                param.name = tokens[*i].text;
+                ++(*i);
+                if (*i < tokens.size() && tokens[*i].text == "...") {
+                    param.is_pack = true;
+                    ++(*i);
+                }
+                if (*i < tokens.size() && tokens[*i].text == ":") {
+                    ++(*i);
+                    if (*i < tokens.size() && tokens[*i].kind == syntax::TokenKind::Identifier) {
+                        param.type = tokens[*i].text;
+                        ++(*i);
+                    }
+                }
+            } else if (tokens[*i].text == "type" || tokens[*i].text == "_") {
+                param.name = tokens[*i].text;
+                ++(*i);
+                if (*i < tokens.size() && tokens[*i].text == ":") {
+                    ++(*i);
+                    if (*i < tokens.size() && tokens[*i].kind == syntax::TokenKind::Identifier) {
+                        param.type = tokens[*i].text;
+                        ++(*i);
+                    }
+                }
+            }
+            params.push_back(param);
+
+            if (*i < tokens.size() && tokens[*i].text == ",") {
+                ++(*i);
+            }
+        }
+
+        if (*i < tokens.size() && tokens[*i].text == ">") {
+            ++(*i);
+            return true;
+        }
+        return false;
+    };
+};
+
+} // namespace stage1::ast
+
+// Test parsing template heads
+test_template_heads: () -> bool = {
+    // Simulate tokens for various heads
+    cases: std::vector<std::string> = {
+        "<Args...: type>",  // Pack with type
+        "<T: type>",  // Named with type
+        "<type>",  // Keyword
+        "<_>",  // Wildcard
+        "<T, U...>"  // Multiple, pack
+    };
+
+    for (const auto& case_str : cases) {
+        tokens := syntax::lex(case_str);  // Placeholder
+        head: stage1::ast::TemplateHead = {};
+        i: std::size_t = 0;
+        if (!head.parse_head(tokens, i)) {
+            std::cerr << "Parse failed for: " << case_str << "\n";
+            return false;
+        }
+        if (head.params.empty()) {
+            std::cerr << "No params for: " << case_str << "\n";
+            return false;
+        }
+    }
+    return true;
+};
+
+main: (argc: int, argv: char**) -> int = {
+    if (!test_template_heads()) {
+        std::cerr << "Template heads parsing test failed\n";
+        return 1;
+    }
+    std::cout << "Template heads parsing test passed\n";
+    return 0;
+}
