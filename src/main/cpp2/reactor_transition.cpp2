@@ -1,0 +1,11 @@
+// Reactor Transition Implementation
+
+#include <iostream>
+#include <string>
+
+reactor_transition: type = {
+    execute: (from_state: std::string, to_state: std::string) -> bool = {
+        std::cout << "Reactor transition: " << from_state << " -> " << to_state << "\n";
+        return true;
+    }
+}

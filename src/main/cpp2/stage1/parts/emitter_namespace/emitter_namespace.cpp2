@@ -1,0 +1,97 @@
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <memory>
+#include "syntax/runtime_shim.h"
+
+struct ASTNode {
+    virtual ~ASTNode() = default;
+    std::string node_type;
+    size_t line = 0, col = 0;
+    ASTNode(std::string type, size_t l = 0, size_t c = 0) : node_type(std::move(type)), line(l), col(c) {}
+};
+
+struct VarDecl {
+    std::string name, type_str = "auto", init;
+    VarDecl(std::string n, std::string t, std::string i) : name(std::move(n)), type_str(std::move(t)), init(std::move(i)) {}
+};
+
+struct StructDecl : ASTNode {
+    std::string name;
+    std::vector<VarDecl> fields;
+    StructDecl(std::string n, size_t l, size_t c) : ASTNode("StructDecl", l, c), name(std::move(n)) {}
+};
+
+struct ReturnStmt : ASTNode {
+    std::string expr;
+    ReturnStmt(std::string e, size_t l, size_t c) : ASTNode("ReturnStmt", l, c), expr(std::move(e)) {}
+};
+
+struct FunctionDecl : ASTNode {
+    std::string name, ret_type = "void";
+    std::vector<std::unique_ptr<ASTNode>> body;
+    bool is_main = false;
+    FunctionDecl(std::string n, size_t l, size_t c) : ASTNode("FunctionDecl", l, c), name(std::move(n)) {}
+};
+
+struct NamespaceDecl : ASTNode {
+    std::string name;
+    std::vector<std::unique_ptr<ASTNode>> decls;
+    NamespaceDecl(std::string n, size_t l, size_t c) : ASTNode("NamespaceDecl", l, c), name(std::move(n)) {}
+};
+
+std::string map_type(const std::string& t) {
+    static const std::unordered_map<std::string, std::string> m = {
+        {"i32", "int32_t"}, {"string", "std::string"}
+    };
+    auto it = m.find(t);
+    return it != m.end() ? it->second : t;
+}
+
+void emit_struct(std::ostringstream& out, const StructDecl* s) {
+    out << "struct " << s->name << " {\n";
+    for (const auto& f : s->fields) {
+        out << "    " << map_type(f.type_str) << " " << f.name << ";\n";
+    }
+    out << "};\n";
+}
+
+void emit_function(std::ostringstream& out, const FunctionDecl* f) {
+    out << f->ret_type << " " << f->name << "() {\n";
+    for (const auto& stmt : f->body) {
+        if (stmt->node_type == "ReturnStmt") {
+            auto* r = dynamic_cast<ReturnStmt*>(stmt.get());
+            out << "    return " << r->expr << ";\n";
+        }
+    }
+    out << "}\n";
+}
+
+void emit_namespace(std::ostringstream& out, const NamespaceDecl* ns) {
+    out << "namespace " << ns->name << " {\n";
+    for (const auto& d : ns->decls) {
+        if (d->node_type == "StructDecl") emit_struct(out, dynamic_cast<StructDecl*>(d.get()));
+        else if (d->node_type == "FunctionDecl") emit_function(out, dynamic_cast<FunctionDecl*>(d.get()));
+    }
+    out << "}\n\n";
+}
+
+int main() {
+    auto ns = std::make_unique<NamespaceDecl>("test_ns", 1, 1);
+    // Inner struct
+    auto s = std::make_unique<StructDecl>("Inner", 2, 5);
+    s->fields.emplace_back("x", "i32", "");
+    ns->decls.push_back(std::move(s));
+    // Inner func
+    auto f = std::make_unique<FunctionDecl>("inner_func", 3, 5);
+    f->ret_type = "void";
+    f->body.push_back(std::make_unique<ReturnStmt>("", 4, 9));
+    ns->decls.push_back(std::move(f));
+
+    std::ostringstream out;
+    out << "// Emitted Namespace\n";
+    emit_namespace(out, ns.get());
+    std::cout << out.str();
+    return 0;
+}

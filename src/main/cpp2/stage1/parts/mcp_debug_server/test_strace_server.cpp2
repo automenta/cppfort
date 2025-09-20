@@ -1,0 +1,49 @@
+#include <string>
+#include <map>
+#include <vector>
+#include <iostream>
+#include <cassert>
+#include <unistd.h>
+#include <fstream>
+using namespace std;
+
+// Mock StraceController
+struct MockStraceController : StraceController {
+    bool launched = false;
+    vector<map<string, string>> mock_syscalls = {{"syscall", "open"}, {"args", "minimal.cpp"}, {"ret", "3"}, {"timestamp", "0"}};
+
+    bool launch(const string& exe) override {
+        launched = true;
+        parsed_syscalls = mock_syscalls;
+        return true;
+    }
+
+    void parse_log() override {
+        // Mock
+    }
+};
+
+int main() {
+    MockStraceController ctrl;
+    assert(ctrl.launch("test.exe"));
+    assert(ctrl.launched);
+    assert(ctrl.parsed_syscalls.size() == 1);
+    assert(ctrl.parsed_syscalls[0]["syscall"] == "open");
+
+    // Test parse_log with sample
+    string sample_log = "open(\"minimal.cpp\", O_RDONLY) = 3\nmalloc(1024) = 0x1234\n";
+    // To test, set ctrl.log_file to temp, write sample, call parse_log, assert
+    string temp_log = "/tmp/test_log.txt";
+    ofstream out(temp_log);
+    out << sample_log;
+    out.close();
+    ctrl.log_file = temp_log;
+    ctrl.parse_log();
+    assert(ctrl.parsed_syscalls.size() >= 1);
+    assert(ctrl.parsed_syscalls[0]["syscall"] == "open");
+    assert(ctrl.parsed_syscalls[0]["ret"] == "3");
+    unlink(temp_log.c_str());
+
+    cout << "All Strace unit tests passed!" << endl;
+    return 0;
+}

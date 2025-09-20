@@ -1,0 +1,114 @@
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <memory>
+#include <unordered_map>
+#include "syntax/tokenizer.h"
+#include "syntax/runtime_shim.h"
+
+using stage0::syntax::Token;
+using stage0::syntax::TokenKind;
+using stage0::syntax::Tokenizer;
+
+struct ASTNode {
+    virtual ~ASTNode() = default;
+    std::string node_type;
+    size_t line = 0, col = 0;
+    ASTNode(std::string type, size_t l = 0, size_t c = 0) : node_type(std::move(type)), line(l), col(c) {}
+};
+
+struct VarDecl : ASTNode {
+    std::string name, type_str = "auto", init;
+    VarDecl(std::string n, std::string t, std::string i, size_t l, size_t c)
+        : ASTNode("VarDecl", l, c), name(std::move(n)), type_str(std::move(t)), init(std::move(i)) {}
+};
+
+struct StructDecl : ASTNode {
+    std::string name;
+    std::vector<std::unique_ptr<VarDecl>> fields;
+    StructDecl(std::string n, size_t l, size_t c) : ASTNode("StructDecl", l, c), name(std::move(n)) {}
+};
+
+std::string map_type(const std::string& t) {
+    static const std::unordered_map<std::string, std::string> m = {
+        {"i8", "int8_t"}, {"u8", "uint8_t"}, {"i16", "int16_t"}, {"u16", "uint16_t"},
+        {"i32", "int32_t"}, {"u32", "uint32_t"}, {"i64", "int64_t"}, {"u64", "uint64_t"},
+        {"f32", "float"}, {"f64", "double"}, {"bool", "bool"}, {"string", "std::string"}
+    };
+    auto it = m.find(t);
+    return it != m.end() ? it->second : t;
+}
+
+std::unique_ptr<VarDecl> parse_var_decl(const std::vector<Token>& tokens, size_t& pos) {
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Identifier) return nullptr;
+    size_t l = tokens[pos].line, c = tokens[pos].column;
+    std::string fname = tokens[pos++].text;
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Operator || tokens[pos].text != ":") return nullptr;
+    ++pos; // :
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Identifier) return nullptr;
+    std::string ftype = tokens[pos++].text;
+    std::string fin;
+    if (pos < tokens.size() && tokens[pos].kind == TokenKind::Operator && tokens[pos].text == "=") {
+        ++pos;
+        if (pos < tokens.size() && (tokens[pos].kind == TokenKind::Number || tokens[pos].kind == TokenKind::String)) {
+            fin = tokens[pos++].text;
+        }
+    }
+    // Skip ;
+    if (pos < tokens.size() && tokens[pos].kind == TokenKind::Punct && tokens[pos].text == ";") ++pos;
+    return std::make_unique<VarDecl>(fname, ftype, fin, l, c);
+}
+
+std::unique_ptr<StructDecl> parse_struct_decl(const std::vector<Token>& tokens, size_t& pos) {
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Identifier || tokens[pos].text != "@struct") return nullptr;
+    size_t l = tokens[pos].line, c = tokens[pos].column;
+    ++pos; // @struct
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Keyword || tokens[pos].text != "type") return nullptr;
+    ++pos; // type
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Identifier) return nullptr;
+    std::string name = tokens[pos++].text;
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Punct || tokens[pos].text != "{") return nullptr;
+    ++pos; // {
+    auto s = std::make_unique<StructDecl>(name, l, c);
+    while (pos < tokens.size() && (tokens[pos].kind != TokenKind::Punct || tokens[pos].text != "}")) {
+        auto decl = parse_var_decl(tokens, pos);
+        if (decl) s->fields.push_back(std::move(decl));
+    }
+    if (pos < tokens.size()) ++pos; // }
+    return s;
+}
+
+void emit_struct(std::ostringstream& out, const StructDecl* s) {
+    out << "struct " << s->name << " {\n";
+    for (const auto& f : s->fields) {
+        out << "    " << map_type(f->type_str) << " " << f->name;
+        if (!f->init.empty()) out << " = " << f->init;
+        out << ";\n";
+    }
+    out << "};\n\n";
+}
+
+int main() {
+    std::string source = R"(
+@struct type TestStruct {
+    i32 id : i32 = 0;
+    string name : string;
+    f64 value : f64;
+}
+)";
+    Tokenizer tk(source);
+    auto tokens = tk.lex();
+    size_t pos = 0;
+    auto struct_decl = parse_struct_decl(tokens, pos);
+    if (struct_decl) {
+        std::ostringstream out;
+        out << "// Emitted StructDecl\n";
+        emit_struct(out, struct_decl.get());
+        std::cout << out.str();
+        return 0;
+    } else {
+        std::cerr << "Parse failed\n";
+        return 1;
+    }
+}

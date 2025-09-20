@@ -1,0 +1,99 @@
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <memory>
+#include <unordered_map>
+#include "syntax/tokenizer.h"
+#include "syntax/runtime_shim.h"
+
+using stage0::syntax::Token;
+using stage0::syntax::TokenKind;
+using stage0::syntax::Tokenizer;
+
+struct ASTNode {
+    virtual ~ASTNode() = default;
+    std::string node_type;
+    size_t line = 0, col = 0;
+    ASTNode(std::string type, size_t l = 0, size_t c = 0) : node_type(std::move(type)), line(l), col(c) {}
+};
+
+struct StructDecl : ASTNode {
+    std::string name;
+    StructDecl(std::string n, size_t l, size_t c) : ASTNode("StructDecl", l, c), name(std::move(n)) {}
+};
+
+struct NamespaceDecl : ASTNode {
+    std::string name;
+    std::vector<std::unique_ptr<ASTNode>> decls;
+    NamespaceDecl(std::string n, size_t l, size_t c) : ASTNode("NamespaceDecl", l, c), name(std::move(n)) {}
+};
+
+std::unique_ptr<ASTNode> parse_decl(const std::vector<Token>& tokens, size_t& pos) {
+    if (pos >= tokens.size()) return nullptr;
+    size_t l = tokens[pos].line, c = tokens[pos].column;
+    if (tokens[pos].kind == TokenKind::Identifier && tokens[pos].text == "@struct") {
+        ++pos; // @struct
+        if (pos < tokens.size() && tokens[pos].kind == TokenKind::Keyword && tokens[pos].text == "type") ++pos;
+        if (pos < tokens.size() && tokens[pos].kind == TokenKind::Identifier) {
+            std::string name = tokens[pos++].text;
+            // Skip { }
+            while (pos < tokens.size() && (tokens[pos].kind != TokenKind::Punct || tokens[pos].text != "}")) ++pos;
+            if (pos < tokens.size() && tokens[pos].kind == TokenKind::Punct && tokens[pos].text == "{") ++pos; // Skip {
+            return std::make_unique<StructDecl>(name, l, c);
+        }
+    }
+    return nullptr;
+}
+
+std::unique_ptr<NamespaceDecl> parse_namespace_decl(const std::vector<Token>& tokens, size_t& pos) {
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Keyword || tokens[pos].text != "namespace") return nullptr;
+    size_t l = tokens[pos].line, c = tokens[pos].column;
+    ++pos; // namespace
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Identifier) return nullptr;
+    std::string name = tokens[pos++].text;
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Punct || tokens[pos].text != "{") return nullptr;
+    ++pos; // {
+    auto ns = std::make_unique<NamespaceDecl>(name, l, c);
+    while (pos < tokens.size() && (tokens[pos].kind != TokenKind::Punct || tokens[pos].text != "}")) {
+        auto d = parse_decl(tokens, pos);
+        if (d) ns->decls.push_back(std::move(d));
+    }
+    if (pos < tokens.size()) ++pos; // }
+    return ns;
+}
+
+void emit_struct(std::ostringstream& out, const StructDecl* s) {
+    out << "struct " << s->name << " {};\n";
+}
+
+void emit_namespace(std::ostringstream& out, const NamespaceDecl* ns) {
+    out << "namespace " << ns->name << " {\n";
+    for (const auto& d : ns->decls) {
+        if (d->node_type == "StructDecl") emit_struct(out, dynamic_cast<StructDecl*>(d.get()));
+    }
+    out << "}\n\n";
+}
+
+int main() {
+    std::string source = R"(
+namespace test_ns {
+    @struct type Inner {
+    }
+}
+)";
+    Tokenizer tk(source);
+    auto tokens = tk.lex();
+    size_t pos = 0;
+    auto ns_decl = parse_namespace_decl(tokens, pos);
+    if (ns_decl) {
+        std::ostringstream out;
+        out << "// Emitted NamespaceDecl\n";
+        emit_namespace(out, ns_decl.get());
+        std::cout << out.str();
+        return 0;
+    } else {
+        std::cerr << "Parse failed\n";
+        return 1;
+    }
+}

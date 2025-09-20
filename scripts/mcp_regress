@@ -1,0 +1,100 @@
+#!/bin/bash
+set -e
+
+DEBUG_SERVER="/Users/jim/work/cppfort/src/main/cpp2/stage1/parts/mcp_debug_server/build/mcp_debug_server"
+TRACE_DIR="/Users/jim/work/cppfort/build/debug_traces"
+RESULTS_JSON="/Users/jim/work/cppfort/build/regression_results.json"
+
+mkdir -p "$TRACE_DIR"
+
+usage() {
+    echo "Usage: $0 debug_single_test --test <path_to_cpp2> [--watch <var1,var2>] [--trace]"
+    exit 1
+}
+
+TEST_FILE=""
+WATCHES=""
+DO_TRACE=false
+
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        debug_single_test)
+            shift
+            ;;
+        --test)
+            TEST_FILE="$2"
+            shift 2
+            ;;
+        --watch)
+            WATCHES="$2"
+            shift 2
+            ;;
+        --trace)
+            DO_TRACE=true
+            shift
+            ;;
+        *)
+            echo "Unknown option $1"
+            usage
+            ;;
+    esac
+done
+
+if [[ -z "$TEST_FILE" ]]; then
+    usage
+fi
+
+if [[ ! -f "$TEST_FILE" ]]; then
+    echo "Test file not found: $TEST_FILE"
+    exit 1
+fi
+
+# Extract entry point (assume main or from file)
+ENTRY="main"  # Hardcode or parse
+
+# Generate session.json
+cat > session.json << EOF
+{"cmd":"init","client":"mcp_regress"}
+{"cmd":"load","sess":"sess-1","source":"$TEST_FILE","entry":"$ENTRY"}
+{"cmd":"break","sess":"sess-1","where":"$ENTRY"}
+EOF
+
+# Add watches
+if [[ -n "$WATCHES" ]]; then
+    IFS=',' read -ra VAR_ARRAY <<< "$WATCHES"
+    for VAR in "${VAR_ARRAY[@]}"; do
+        echo "{\"cmd\":\"watch\",\"sess\":\"sess-1\",\"expr\":\"$VAR\"}" >> session.json
+    done
+fi
+
+# Debug commands: continue to bp, then step 10 times or to fail
+echo '{"cmd":"continue","sess":"sess-1"}' >> session.json
+for i in {1..10}; do
+    echo '{"cmd":"step","sess":"sess-1"}' >> session.json
+done
+echo '{"cmd":"teardown","sess":"sess-1"}' >> session.json
+
+# Run server
+$DEBUG_SERVER < session.json > session_out.txt 2>&1
+
+# Validate
+if ! grep -q '"status":"ok"' session_out.txt; then
+    echo "Debug session failed - see session_out.txt"
+    cat session_out.txt
+    exit 1
+fi
+
+TRACE_FILE="$TRACE_DIR/sess-1.json"
+if [[ -f "$TRACE_FILE" ]]; then
+    echo "Trace generated: $TRACE_FILE"
+    if [[ "$DO_TRACE" == true ]]; then
+        cat "$TRACE_FILE"
+    fi
+    # Append to results (simple echo for now; real: jq)
+    echo "{\"test\":\"$TEST_FILE\",\"debug_trace\":\"$TRACE_FILE\"}" | jq -s add "$RESULTS_JSON" > temp.json && mv temp.json "$RESULTS_JSON"
+else
+    echo "No trace generated"
+fi
+
+echo "Debug complete for $TEST_FILE"
+rm -f session.json session_out.txt

@@ -1,0 +1,51 @@
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <memory>
+#include <unordered_map>
+#include "syntax/runtime_shim.h"
+
+struct VarDecl {
+    std::string name, type_str = "auto", init;
+    VarDecl(std::string n, std::string t, std::string i) : name(std::move(n)), type_str(std::move(t)), init(std::move(i)) {}
+};
+
+struct StructDecl {
+    std::string name;
+    std::vector<VarDecl> fields;
+    StructDecl(std::string n) : name(std::move(n)) {}
+};
+
+std::string map_type(const std::string& t) {
+    static const std::unordered_map<std::string, std::string> m = {
+        {"i8", "int8_t"}, {"u8", "uint8_t"}, {"i16", "int16_t"}, {"u16", "uint16_t"},
+        {"i32", "int32_t"}, {"u32", "uint32_t"}, {"i64", "int64_t"}, {"u64", "uint64_t"},
+        {"f32", "float"}, {"f64", "double"}, {"bool", "bool"}, {"string", "std::string"}
+    };
+    auto it = m.find(t);
+    return it != m.end() ? it->second : t;
+}
+
+void emit_struct(std::ostringstream& out, const StructDecl* s) {
+    out << "struct " << s->name << " {\n";
+    for (const auto& f : s->fields) {
+        out << "    " << map_type(f.type_str) << " " << f.name;
+        if (!f.init.empty()) out << " = " << f.init;
+        out << ";\n";
+    }
+    out << "};\n\n";
+}
+
+int main() {
+    StructDecl s("TestStruct");
+    s.fields.emplace_back("id", "i32", "0");
+    s.fields.emplace_back("name", "string", "");
+    s.fields.emplace_back("value", "f64");
+
+    std::ostringstream out;
+    out << "// Emitted Struct\n";
+    emit_struct(out, &s);
+    std::cout << out.str();
+    return 0;
+}

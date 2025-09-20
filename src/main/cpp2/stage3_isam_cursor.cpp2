@@ -1,0 +1,15 @@
+// Stage 3 ISAM Cursor Implementation
+
+#include <iostream>
+#include <string>
+
+stage3_isam_cursor: type = {
+    open: (filename: std::string) -> bool = {
+        std::cout << "Opening ISAM cursor for: " << filename << "\n";
+        return true;
+    }
+
+    close: () -> void = {
+        std::cout << "Closing ISAM cursor\n";
+    }
+}

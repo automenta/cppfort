@@ -43,6 +43,8 @@ inline const std::unordered_map<std::string, TokenKind>& keyword_map() {
         {"for", TokenKind::Keyword},
         {"while", TokenKind::Keyword},
         {"return", TokenKind::Keyword},
+        {"main", TokenKind::Keyword},
+        {"type", TokenKind::Keyword},
         {"in", TokenKind::Keyword},
         {"inout", TokenKind::Keyword},
         {"move", TokenKind::Keyword},

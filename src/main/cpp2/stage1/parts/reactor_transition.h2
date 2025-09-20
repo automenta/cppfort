@@ -1,0 +1,17 @@
+#ifndef REACTOR_TRANSITION_H2
+#define REACTOR_TRANSITION_H2
+
+// Forward declarations and includes as needed
+#include <string>
+#include <vector>
+
+// Example declarations - adjust based on reactor_transition.cpp2 content
+class ReactorTransition {
+public:
+    ReactorTransition();
+    void initialize(const std::string& config);
+    bool execute_transition();
+    std::vector<std::string> get_status() const;
+};
+
+#endif // REACTOR_TRANSITION_H2

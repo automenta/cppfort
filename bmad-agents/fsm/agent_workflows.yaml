@@ -1,0 +1,202 @@
+# BMAD-METHOD FSM Workflows for Cppfort Transpiler
+version: 1.0.0
+project: cppfort-transpiler
+
+workflows:
+  planning_phase:
+    description: "Initial planning and architecture phase"
+    agents: [transpiler-analyst, parser-architect, transpiler-pm]
+
+    states:
+      start:
+        agent: bmad-orchestrator
+        actions:
+          - initialize_project_context
+          - activate_planning_agents
+        transitions:
+          - to: requirements_gathering
+            when: project_initialized
+
+      requirements_gathering:
+        agent: transpiler-analyst
+        actions:
+          - analyze_cpp2_features
+          - document_transpilation_needs
+          - identify_parser_requirements
+        transitions:
+          - to: architecture_design
+            when: requirements_documented
+          - to: requirements_refinement
+            when: clarification_needed
+
+      architecture_design:
+        agent: parser-architect
+        actions:
+          - design_ast_hierarchy
+          - plan_stage_architecture
+          - define_mixed_mode_strategy
+        transitions:
+          - to: prd_creation
+            when: architecture_complete
+          - to: requirements_gathering
+            when: requirements_unclear
+
+      prd_creation:
+        agent: transpiler-pm
+        actions:
+          - create_product_requirements
+          - define_milestones
+          - establish_regression_metrics
+        transitions:
+          - to: development_phase
+            when: prd_approved
+          - to: architecture_design
+            when: architecture_revision_needed
+
+  development_phase:
+    description: "Core development cycle with story-driven implementation"
+    agents: [parser-scrum-master, transpiler-dev, regression-qa, debug-engineer]
+
+    states:
+      sprint_planning:
+        agent: parser-scrum-master
+        actions:
+          - create_sprint_backlog
+          - generate_story_files
+          - embed_implementation_context
+        transitions:
+          - to: story_implementation
+            when: stories_ready
+
+      story_implementation:
+        agent: transpiler-dev
+        actions:
+          - read_story_context
+          - implement_parser_features
+          - fix_silent_deletion_bugs
+          - develop_passthrough_nodes
+        transitions:
+          - to: local_testing
+            when: implementation_complete
+          - to: debug_session
+            when: bug_encountered
+
+      debug_session:
+        agent: debug-engineer
+        actions:
+          - start_mcp_debug_server
+          - trace_parser_execution
+          - analyze_deletion_patterns
+          - capture_watch_values
+        transitions:
+          - to: story_implementation
+            when: bug_identified
+          - to: escalation
+            when: blocker_found
+
+      local_testing:
+        agent: transpiler-dev
+        actions:
+          - run_unit_tests
+          - verify_parser_output
+          - check_c++_preservation
+        transitions:
+          - to: regression_testing
+            when: tests_pass
+          - to: debug_session
+            when: tests_fail
+
+      regression_testing:
+        agent: regression-qa
+        actions:
+          - run_ci_test_harness
+          - analyze_pass_fail_metrics
+          - validate_self_hosting
+          - update_regression_json
+        transitions:
+          - to: story_complete
+            when: regression_pass
+          - to: story_implementation
+            when: regression_fail
+
+      story_complete:
+        agent: parser-scrum-master
+        actions:
+          - update_story_status
+          - document_completion_notes
+          - prepare_next_story
+        transitions:
+          - to: story_implementation
+            when: more_stories_exist
+          - to: sprint_review
+            when: sprint_complete
+
+  mlir_integration:
+    description: "MLIR dialect and lowering pipeline"
+    agents: [mlir-specialist, parser-architect]
+
+    states:
+      dialect_design:
+        agent: mlir-specialist
+        actions:
+          - design_cpp2_dialect
+          - define_operation_semantics
+          - create_type_system
+        transitions:
+          - to: lowering_implementation
+            when: dialect_approved
+
+      lowering_implementation:
+        agent: mlir-specialist
+        actions:
+          - implement_ast_to_mlir
+          - create_lowering_passes
+          - build_merkle_dag
+        transitions:
+          - to: integration_testing
+            when: lowering_complete
+
+      integration_testing:
+        agent: regression-qa
+        actions:
+          - test_mlir_pipeline
+          - verify_determinism
+          - benchmark_performance
+        transitions:
+          - to: production_ready
+            when: tests_pass
+          - to: lowering_implementation
+            when: issues_found
+
+transition_rules:
+  escalation_triggers:
+    - condition: "silent_deletion_bug_unresolved"
+      action: "escalate_to_architect"
+    - condition: "regression_metrics_degraded"
+      action: "trigger_emergency_fix"
+    - condition: "self_hosting_blocked"
+      action: "activate_debug_team"
+
+  context_preservation:
+    - between: [planning_phase, development_phase]
+      preserve: [prd_document, architecture_spec, ast_design]
+    - between: [development_phase, mlir_integration]
+      preserve: [parser_implementation, ast_structure, test_suite]
+    - between: [sprint, sprint]
+      preserve: [story_history, bug_patterns, regression_trends]
+
+automation_hooks:
+  pre_commit:
+    - run_local_tests
+    - check_parser_output
+    - validate_no_deletions
+
+  post_merge:
+    - trigger_regression_suite
+    - update_metrics_dashboard
+    - notify_team_channels
+
+  nightly:
+    - full_regression_run
+    - self_hosting_test
+    - performance_benchmark

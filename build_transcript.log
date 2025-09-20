@@ -1,0 +1,8 @@
+[1/2] CXX build/stage1_transpiler.o
+FAILED: [code=1] build/stage1_transpiler.o 
+g++-13 -std=c++20 -I src/main/cpp -I src/main/cpp2/stage1 -g -c -o build/stage1_transpiler.o build/stage1_transpiler.cpp
+build/stage1_transpiler.cpp:12:10: fatal error: syntax/runtime_shim.h: No such file or directory
+   12 | #include "syntax/runtime_shim.h"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.
+ninja: build stopped: subcommand failed.

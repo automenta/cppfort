@@ -1,0 +1,11 @@
+namespace test_ns {
+    @struct type Point {
+        i32 x: 0;
+        i32 y: 0;
+    }
+
+    main() : int {
+        Point p{};
+        return 42;
+    }
+}

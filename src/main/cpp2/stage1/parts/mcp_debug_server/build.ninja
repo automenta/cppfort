@@ -1,0 +1,7 @@
+rule compile
+  command = g++-13 -std=c++20 -g -I /Users/jim/work/cppfort/src/main/cpp -I /Users/jim/work/cppfort/src/main/cpp2/stage1 $in -o $out
+  description = Compile $in to $out
+
+build build/mcp_debug_server: compile mcp_debug_server.cpp
+
+default build/mcp_debug_server

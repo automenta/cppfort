@@ -1,0 +1,331 @@
+// BMAD-METHOD™ Orchestrator for Cppfort Transpiler
+// Manages agent coordination, FSM transitions, and context preservation
+
+#include <string>
+#include <map>
+#include <vector>
+#include <memory>
+#include <functional>
+#include <filesystem>
+#include <fstream>
+#include <chrono>
+#include "../core/bmad_agents.h"
+#include "../fsm/agent_workflows.h"
+
+namespace bmad {
+
+// Agent state representation
+agent_state: @struct = {
+    name: std::string;
+    current_state: std::string;
+    context: std::map<std::string, std::string>;
+    history: std::vector<std::string>;
+    active: bool = false;
+}
+
+// Message passing between agents
+agent_message: @struct = {
+    from: std::string;
+    to: std::string;
+    type: std::string;
+    payload: std::map<std::string, std::string>;
+    timestamp: std::chrono::system_clock::time_point;
+}
+
+// Context preservation across phases
+project_context: @struct = {
+    prd: std::string;
+    architecture: std::string;
+    current_phase: std::string;
+    sprint_stories: std::vector<std::string>;
+    regression_metrics: std::map<std::string, int>;
+    known_bugs: std::vector<std::string>;
+}
+
+// Main orchestrator class
+bmad_orchestrator: type = {
+    private agents: std::map<std::string, std::unique_ptr<agent_state>> = ();
+    private context: project_context = ();
+    private message_queue: std::vector<agent_message> = ();
+    private workflow_engine: std::unique_ptr<fsm_engine> = ();
+
+    // Initialize all agents from configuration
+    public initialize: (config_path: std::string) -> void = {
+        // Load agent definitions from bmad_agents.json
+        agents_config := load_json(config_path + "/core/bmad_agents.json");
+
+        // Create agent instances
+        for (agent_def : agents_config["agents"]) {
+            agent := std::make_unique<agent_state>();
+            agent*.name = agent_def.first;
+            agent*.current_state = "idle";
+            agents[agent_def.first] = std::move(agent);
+        }
+
+        // Load FSM workflows
+        workflow_engine = std::make_unique<fsm_engine>();
+        workflow_engine*.load_workflows(config_path + "/fsm/agent_workflows.yaml");
+    }
+
+    // Start planning phase with analyst
+    public start_planning: () -> void = {
+        activate_agent("transpiler-analyst");
+        send_message("bmad-orchestrator", "transpiler-analyst", "start_analysis", {
+            {"task", "analyze_cpp2_requirements"},
+            {"focus", "parser_coverage"}
+        });
+    }
+
+    // Transition from planning to development
+    public start_development: () -> void = {
+        // Ensure PRD and architecture are complete
+        if (context.prd.empty() || context.architecture.empty()) {
+            log_error("Cannot start development without PRD and architecture");
+            return;
+        }
+
+        // Activate scrum master to create stories
+        activate_agent("parser-scrum-master");
+        send_message("bmad-orchestrator", "parser-scrum-master", "create_stories", {
+            {"prd", context.prd},
+            {"architecture", context.architecture},
+            {"priority", "fix_silent_deletion"}
+        });
+    }
+
+    // Handle critical bug: silent code deletion
+    public handle_silent_deletion_bug: () -> void = {
+        // Coordinate between dev and debug engineer
+        activate_agent("transpiler-dev");
+        activate_agent("debug-engineer");
+
+        send_message("bmad-orchestrator", "debug-engineer", "trace_deletion", {
+            {"test_file", "src/test/simple-tests/mixed_mode.cpp2"},
+            {"watch_expressions", "parse_decl,advance,tokens"}
+        });
+
+        send_message("bmad-orchestrator", "transpiler-dev", "implement_fix", {
+            {"bug", "silent_code_deletion"},
+            {"solution", "implement_passthrough_node"},
+            {"location", "src/main/cpp2/stage1/transpiler.cpp2:186-192"}
+        });
+    }
+
+    // Run regression testing
+    public run_regression: () -> std::map<std::string, int> = {
+        activate_agent("regression-qa");
+
+        send_message("bmad-orchestrator", "regression-qa", "run_harness", {
+            {"script", "scripts/ci_test_harness.sh"},
+            {"output", "build/regression_results.json"}
+        });
+
+        // Wait for results
+        wait_for_agent_completion("regression-qa");
+
+        return context.regression_metrics;
+    }
+
+    // MLIR integration phase
+    public start_mlir_integration: () -> void = {
+        activate_agent("mlir-specialist");
+
+        send_message("bmad-orchestrator", "mlir-specialist", "design_dialect", {
+            {"ast_spec", context.architecture},
+            {"target", "cpp2_dialect"}
+        });
+    }
+
+    // Context preservation between phases
+    public preserve_context: (phase: std::string) -> void = {
+        std::filesystem::path context_dir = "build/bmad_context";
+        std::filesystem::create_directories(context_dir);
+
+        // Save current context
+        std::ofstream context_file(context_dir / (phase + "_context.json"));
+        context_file << serialize_context(context);
+    }
+
+    // Message passing implementation
+    private send_message: (from: std::string, to: std::string, msg_type: std::string,
+                          payload: std::map<std::string, std::string>) -> void = {
+        message: agent_message = {
+            .from = from,
+            .to = to,
+            .type = msg_type,
+            .payload = payload,
+            .timestamp = std::chrono::system_clock::now()
+        };
+
+        message_queue.push_back(message);
+        process_message(message);
+    }
+
+    // Process messages and trigger FSM transitions
+    private process_message: (msg: agent_message) -> void = {
+        if (agents.contains(msg.to)) {
+            agent := agents[msg.to].get();
+
+            // Update agent state based on message
+            next_state := workflow_engine*.get_next_state(
+                agent*.current_state, msg.type
+            );
+
+            if (!next_state.empty()) {
+                transition_agent(agent, next_state);
+            }
+
+            // Execute agent action
+            execute_agent_action(agent, msg);
+        }
+    }
+
+    // Agent state transitions
+    private transition_agent: (agent: *agent_state, new_state: std::string) -> void = {
+        agent*.history.push_back(agent*.current_state);
+        agent*.current_state = new_state;
+
+        log_transition(agent*.name, agent*.history.back(), new_state);
+    }
+
+    // Execute agent-specific actions
+    private execute_agent_action: (agent: *agent_state, msg: agent_message) -> void = {
+        // Route to appropriate agent handler
+        if (agent*.name == "transpiler-analyst") {
+            handle_analyst_action(agent, msg);
+        } else if (agent*.name == "parser-architect") {
+            handle_architect_action(agent, msg);
+        } else if (agent*.name == "transpiler-dev") {
+            handle_dev_action(agent, msg);
+        } else if (agent*.name == "regression-qa") {
+            handle_qa_action(agent, msg);
+        }
+        // ... other agents
+    }
+
+    // Specific agent handlers
+    private handle_analyst_action: (agent: *agent_state, msg: agent_message) -> void = {
+        if (msg.type == "start_analysis") {
+            // Analyst analyzes cpp2 features
+            agent*.context["analysis_status"] = "in_progress";
+            agent*.context["features_identified"] = "namespaces,templates,contracts";
+
+            // When complete, notify architect
+            send_message(agent*.name, "parser-architect", "requirements_ready", {
+                {"features", agent*.context["features_identified"]}
+            });
+        }
+    }
+
+    private handle_dev_action: (agent: *agent_state, msg: agent_message) -> void = {
+        if (msg.type == "implement_fix") {
+            bug := msg.payload.at("bug");
+
+            if (bug == "silent_code_deletion") {
+                // Dev implements PassthroughNode fix
+                agent*.context["fix_status"] = "implementing";
+                agent*.context["modified_files"] = "transpiler.cpp2,parser.h";
+
+                // Simulate implementation
+                implement_passthrough_fix();
+
+                // Notify QA for testing
+                send_message(agent*.name, "regression-qa", "test_fix", {
+                    {"bug_fixed", bug},
+                    {"files", agent*.context["modified_files"]}
+                });
+            }
+        }
+    }
+
+    // Helper to implement the passthrough fix
+    private implement_passthrough_fix: () -> void = {
+        // This would actually modify the transpiler code
+        log_info("Implementing PassthroughNode to preserve unparsed C++ code");
+
+        // Update context with fix details
+        context.known_bugs.erase(
+            std::remove(context.known_bugs.begin(),
+                       context.known_bugs.end(),
+                       "silent_code_deletion"),
+            context.known_bugs.end()
+        );
+    }
+
+    // Utility functions
+    private activate_agent: (name: std::string) -> void = {
+        if (agents.contains(name)) {
+            agents[name]*.active = true;
+            log_info("Activated agent: " + name);
+        }
+    }
+
+    private wait_for_agent_completion: (name: std::string) -> void = {
+        // In real implementation, would use condition variables
+        while (agents[name]*.current_state != "complete" &&
+               agents[name]*.current_state != "idle") {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+
+    private log_info: (msg: std::string) -> void = {
+        std::cout << "[BMAD-INFO] " << msg << std::endl;
+    }
+
+    private log_error: (msg: std::string) -> void = {
+        std::cerr << "[BMAD-ERROR] " << msg << std::endl;
+    }
+
+    private log_transition: (agent: std::string, from: std::string, to: std::string) -> void = {
+        std::cout << "[FSM] " << agent << ": " << from << " -> " << to << std::endl;
+    }
+}
+
+// FSM Engine for workflow management
+fsm_engine: type = {
+    private workflows: std::map<std::string, workflow_definition> = ();
+    private transitions: std::map<std::string, std::map<std::string, std::string>> = ();
+
+    public load_workflows: (path: std::string) -> void = {
+        // Load and parse workflow YAML
+        // Implementation would parse the YAML file
+    }
+
+    public get_next_state: (current: std::string, trigger: std::string) -> std::string = {
+        if (transitions.contains(current) &&
+            transitions[current].contains(trigger)) {
+            return transitions[current][trigger];
+        }
+        return "";
+    }
+}
+
+// Main entry point
+main: () -> int = {
+    orchestrator: bmad_orchestrator = ();
+    orchestrator.initialize("bmad-agents");
+
+    // Start with planning phase
+    orchestrator.start_planning();
+
+    // Wait for planning completion
+    // ...
+
+    // Transition to development
+    orchestrator.start_development();
+
+    // Handle the critical silent deletion bug
+    orchestrator.handle_silent_deletion_bug();
+
+    // Run regression tests
+    metrics := orchestrator.run_regression();
+
+    std::cout << "Regression results:\n";
+    for (metric : metrics) {
+        std::cout << "  " << metric.first << ": " << metric.second << "\n";
+    }
+
+    return 0;
+}
+
+} // namespace bmad

@@ -1,0 +1,8 @@
+// WebSocket MCP Test Tool - Minimal implementation
+
+#include <iostream>
+
+main: () -> int = {
+    std::cout << "WebSocket MCP test tool\n";
+    return 0;
+}

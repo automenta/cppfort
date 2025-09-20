@@ -1,0 +1,14 @@
+bundle:
+  name: Development Team
+  icon: "[gear]"
+  description: Full development team for parser/build work
+agents:
+  - bmad-orchestrator
+  - dev
+  - qa
+  - architect
+  - analyst
+workflows:
+  - greenfield-service.yaml
+  - brownfield-service.yaml
+  - brownfield-fullstack.yaml

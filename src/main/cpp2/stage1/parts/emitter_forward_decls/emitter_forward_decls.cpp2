@@ -1,0 +1,58 @@
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <memory>
+#include "syntax/runtime_shim.h"
+
+struct ASTNode {
+    virtual ~ASTNode() = default;
+    std::string node_type;
+    size_t line = 0, col = 0;
+    ASTNode(std::string type, size_t l = 0, size_t c = 0) : node_type(std::move(type)), line(l), col(c) {}
+};
+
+struct StructDecl : ASTNode {
+    std::string name;
+    StructDecl(std::string n, size_t l, size_t c) : ASTNode("StructDecl", l, c), name(std::move(n)) {}
+};
+
+struct FunctionDecl : ASTNode {
+    std::string name, ret_type = "void";
+    FunctionDecl(std::string n, size_t l, size_t c) : ASTNode("FunctionDecl", l, c), name(std::move(n)) {}
+};
+
+struct NamespaceDecl : ASTNode {
+    std::string name;
+    NamespaceDecl(std::string n, size_t l, size_t c) : ASTNode("NamespaceDecl", l, c), name(std::move(n)) {}
+};
+
+using TranslationUnit = std::vector<std::unique_ptr<ASTNode>>;
+
+void emit_forward_decls(std::ostringstream& out, const TranslationUnit& tu) {
+    for (const auto& d : tu) {
+        if (d->node_type == "StructDecl") {
+            out << "struct " << dynamic_cast<StructDecl*>(d.get())->name << ";\n";
+        } else if (d->node_type == "FunctionDecl") {
+            auto* f = dynamic_cast<FunctionDecl*>(d.get());
+            out << f->ret_type << " " << f->name << "();\n";
+        } else if (d->node_type == "NamespaceDecl") {
+            out << "namespace " << dynamic_cast<NamespaceDecl*>(d.get())->name << ";\n";
+        }
+    }
+}
+
+int main() {
+    TranslationUnit tu;
+    tu.push_back(std::make_unique<StructDecl>("TestStruct", 1, 1));
+    auto f = std::make_unique<FunctionDecl>("test_func", 2, 1);
+    f->ret_type = "int";
+    tu.push_back(std::move(f));
+    tu.push_back(std::make_unique<NamespaceDecl>("test_ns", 3, 1));
+
+    std::ostringstream out;
+    out << "// Forward Declarations\n";
+    emit_forward_decls(out, tu);
+    std::cout << out.str();
+    return 0;
+}

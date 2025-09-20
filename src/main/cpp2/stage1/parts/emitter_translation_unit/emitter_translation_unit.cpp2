@@ -1,0 +1,73 @@
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <memory>
+#include "syntax/runtime_shim.h"
+
+struct ASTNode {
+    virtual ~ASTNode() = default;
+    std::string node_type;
+    size_t line = 0, col = 0;
+    ASTNode(std::string type, size_t l = 0, size_t c = 0) : node_type(std::move(type)), line(l), col(c) {}
+};
+
+struct StructDecl : ASTNode {
+    std::string name;
+    StructDecl(std::string n, size_t l, size_t c) : ASTNode("StructDecl", l, c), name(std::move(n)) {}
+};
+
+struct FunctionDecl : ASTNode {
+    std::string name, ret_type = "void";
+    FunctionDecl(std::string n, size_t l, size_t c) : ASTNode("FunctionDecl", l, c), name(std::move(n)) {}
+};
+
+using TranslationUnit = std::vector<std::unique_ptr<ASTNode>>;
+
+void emit_forward_decls(std::ostringstream& out, const TranslationUnit& tu) {
+    for (const auto& d : tu) {
+        if (d->node_type == "StructDecl") {
+            out << "struct " << dynamic_cast<StructDecl*>(d.get())->name << ";\n";
+        } else if (d->node_type == "FunctionDecl") {
+            auto* f = dynamic_cast<FunctionDecl*>(d.get());
+            out << f->ret_type << " " << f->name << "();\n";
+        }
+    }
+}
+
+void emit_struct(std::ostringstream& out, const ASTNode* d) {
+    auto* s = dynamic_cast<const StructDecl*>(d);
+    out << "struct " << s->name << " {};\n";
+}
+
+void emit_function(std::ostringstream& out, const ASTNode* d) {
+    auto* f = dynamic_cast<const FunctionDecl*>(d);
+    out << f->ret_type << " " << f->name << "() { return 0; }\n";
+}
+
+std::string emit_translation_unit(const TranslationUnit& tu) {
+    std::ostringstream out;
+    out << "// Transpiled from Cpp2 by Stage1\n";
+    out << "#include <cstdint>\n";
+    out << "#include <iostream>\n";
+    out << "#include \"syntax/runtime_shim.h\"\n\n";
+    emit_forward_decls(out, tu);
+    out << "\n";
+    for (const auto& d : tu) {
+        if (d->node_type == "StructDecl") emit_struct(out, d.get());
+        else if (d->node_type == "FunctionDecl") emit_function(out, d.get());
+    }
+    return out.str();
+}
+
+int main() {
+    TranslationUnit tu;
+    tu.push_back(std::make_unique<StructDecl>("TestStruct", 1, 1));
+    auto f = std::make_unique<FunctionDecl>("test_func", 2, 1);
+    f->ret_type = "int";
+    tu.push_back(std::move(f));
+
+    auto cpp = emit_translation_unit(tu);
+    std::cout << cpp;
+    return 0;
+}

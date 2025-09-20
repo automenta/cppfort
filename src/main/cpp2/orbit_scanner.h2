@@ -1,0 +1,5 @@
+// Orbit Scanner Header
+
+orbit_scanner: type = {
+    scan: (filename: std::string) -> bool = default;
+}

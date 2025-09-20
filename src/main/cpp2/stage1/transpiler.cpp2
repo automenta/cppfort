@@ -1,234 +1,467 @@
-#include <algorithm>
-#include <cctype>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <optional>
-#include <regex>
 #include <sstream>
 #include <string>
-#include <string_view>
 #include <vector>
-#include <set>
+#include <memory>
+#include <unordered_map>
 
-#include "syntax/tokenizer.h"  // Shared tokenizer from stage0 syntax, resolved via -I src/main/cpp
-#include "metaclasses.h"  // Metaclass support
+#include "syntax/tokenizer.h"
+#include "syntax/runtime_shim.h"
+#include "stage1/mcp_debug.h"
 
-using namespace stage0::syntax;
+using stage0::syntax::Token;
+using stage0::syntax::TokenKind;
+using stage0::syntax::Tokenizer;
 
-namespace stage1::ast {
+namespace stage1 {
 
-std::string trim_spaces(const std::string& s) {
-    auto start = s.find_first_not_of(" \t\n\r");
-    if (start == std::string::npos) return "";
-    auto end = s.find_last_not_of(" \t\n\r");
-    return s.substr(start, end - start + 1);
-}
+struct ASTNode {
+    virtual ~ASTNode() = default;
+    std::string node_type;
+    size_t line = 0, col = 0;
+    ASTNode(std::string type, size_t l = 0, size_t c = 0) : node_type(std::move(type)), line(l), col(c) {}
+};
 
-std::string map_type(const std::string& type) {
-    // Map built-in types to std types or primitive equivalents
-    if (type == "i8") return "int8_t";
-    if (type == "u8") return "uint8_t";
-    if (type == "i16") return "int16_t";
-    if (type == "u16") return "uint16_t";
-    if (type == "i32") return "int32_t";
-    if (type == "u32") return "uint32_t";
-    if (type == "i64") return "int64_t";
-    if (type == "u64") return "uint64_t";
-    if (type == "f32") return "float";
-    if (type == "f64") return "double";
-    if (type == "bool") return "bool";
-    // Default to original type if no mapping
-    return type;
-}
+struct VarDecl : ASTNode {
+    std::string name, type_str = "auto", init;
+    VarDecl(std::string n, std::string t, std::string i, size_t l, size_t c)
+        : ASTNode("VarDecl", l, c), name(std::move(n)), type_str(std::move(t)), init(std::move(i)) {}
+};
 
-struct NamespaceDecl {
+struct StructDecl : ASTNode {
     std::string name;
-    std::vector<void*> body = {};  // TODO: Replace void* with actual type
-    std::vector<NamespaceDecl*> nested_namespaces = {};
-    std::size_t line = 0;
-    std::size_t column = 0;
+    std::vector<VarDecl> fields;
+    StructDecl(std::string n, size_t l, size_t c) : ASTNode("StructDecl", l, c), name(std::move(n)) {}
 };
 
-struct TemplateHead {
-    std::string args = "";  // e.g., "Args...: type"
-    bool is_generic = false;
-};
-
-struct VarDecl {
-    std::string name;
-    std::string type = "auto";
-    std::string init = "";
-    bool is_typed = false;
-};
-
-struct ForLoop {
-    std::string var;
-    std::string type;
-    std::string init;
-    std::string condition;
-    std::string increment;
-    std::vector<void*> body;  // TODO: Replace with actual Statement type
-};
-
-struct UnsafeBlock {
-    std::vector<void*> body;  // TODO: Replace with actual Statement type
-};
-
-struct StructDecl {
-    std::string indent;
-    std::string name;
-    std::string suffix;
-    std::vector<std::string> body_lines;
-    bool trailing_semicolon = false;
-    TemplateHead template_head = {};
-};
-
-struct UnionDecl {
-    std::string indent;
-    std::string name;
-    std::string suffix;
-    std::vector<std::string> body_lines;
-    bool trailing_semicolon = false;
-    TemplateHead template_head = {};
-};
-
-struct FunctionDecl {
-    std::string indent;
-    std::string name;
-    std::string params_text;
-    std::string return_text;
-    bool has_explicit_return = false;
-    bool is_expression = false;
+struct FunctionDecl : ASTNode {
+    std::string name, ret_type = "void";
+    std::string params; // Store parameter list as string for now
+    std::vector<std::unique_ptr<ASTNode>> body;
     bool is_main = false;
-    std::vector<std::string> body_lines;
-    std::string expression_text;
-    TemplateHead template_head = {};
+    FunctionDecl(std::string n, size_t l, size_t c) : ASTNode("FunctionDecl", l, c), name(std::move(n)) {}
 };
 
-enum class SegmentKind { Text, Struct, Union, Function, Namespace };
-
-struct Segment {
-    SegmentKind kind = SegmentKind::Text;
-    std::string text;
-    StructDecl structure = {};
-    FunctionDecl function = {};
-    NamespaceDecl namespace_decl = {};
+struct ReturnStmt : ASTNode {
+    std::string expr;
+    ReturnStmt(std::string e, size_t l, size_t c) : ASTNode("ReturnStmt", l, c), expr(std::move(e)) {}
 };
 
-std::string emit_struct(const StructDecl& decl) {
-    std::ostringstream out;
+// Node to preserve C++ code that isn't transformed
+struct PassthroughNode : ASTNode {
+    std::string cpp_code;
+    PassthroughNode(std::string code, size_t l, size_t c) : ASTNode("Passthrough", l, c), cpp_code(std::move(code)) {}
+};
 
-    // Check for metaclass annotations
-    std::string metaclass_name;
-    if (decl.suffix.find("@interface") != std::string::npos) {
-        metaclass_name = "interface";
-    } else if (decl.suffix.find("@value") != std::string::npos) {
-        metaclass_name = "value";
-    } else if (decl.suffix.find("@struct") != std::string::npos) {
-        metaclass_name = "struct";
-    } else if (decl.suffix.find("@union") != std::string::npos) {
-        metaclass_name = "union";
+struct NamespaceDecl : ASTNode {
+    std::string name;
+    std::vector<std::unique_ptr<ASTNode>> decls;
+    NamespaceDecl(std::string n, size_t l, size_t c) : ASTNode("NamespaceDecl", l, c), name(std::move(n)) {}
+};
+
+using TranslationUnit = std::vector<std::unique_ptr<ASTNode>>;
+
+class Parser {
+    std::vector<Token> tokens;
+    size_t pos = 0;
+
+    const Token& curr() const { return tokens[pos]; }
+    void advance() { if (pos < tokens.size()) ++pos; }
+    bool at_end() const { return pos >= tokens.size(); }
+
+    bool match(TokenKind k, const std::string& txt = "") {
+        if (at_end() || tokens[pos].kind != k || (!txt.empty() && tokens[pos].text != txt)) return false;
+        advance();
+        return true;
     }
 
-    // If we have a metaclass, use the metaclass processor
-    if (!metaclass_name.empty()) {
-        auto processor = stage1::metaclasses::getMetaclassProcessor(metaclass_name);
-        if (processor) {
-            // Convert body_lines to member format for processor
-            std::vector<std::string> members;
-            for (const auto& line : decl.body_lines) {
-                std::string trimmed = trim_spaces(line);
-                if (!trimmed.empty()) {
-                    members.push_back(trimmed);
+    std::string consume_ident() {
+        if (match(TokenKind::Identifier)) return tokens[pos - 1].text;
+        return "";
+    }
+
+    std::string consume_string() {
+        if (match(TokenKind::String)) return tokens[pos - 1].text;
+        return "";
+    }
+
+    std::string consume_number() {
+        if (match(TokenKind::Number)) return tokens[pos - 1].text;
+        return "";
+    }
+
+    bool match_keyword(const std::string& kw) { return match(TokenKind::Keyword, kw); }
+    bool match_ident(const std::string& id) { return match(TokenKind::Identifier, id); }
+    bool match_op(const std::string& op) { return match(TokenKind::Operator, op); }
+    bool match_punct(const std::string& p) { return match(TokenKind::Punct, p); }
+
+    std::unique_ptr<ASTNode> parse_decl() {
+        MCP_FRAME("parse_decl", curr().text);
+        size_t l = curr().line, c = curr().column;
+        if (match_keyword("namespace")) {
+            std::string name = consume_ident();
+            if (name.empty() || !match_punct("{")) return nullptr;
+            auto ns = std::make_unique<NamespaceDecl>(name, l, c);
+            while (!match_punct("}")) {
+                MCP_TRACE("Parsing namespace member at pos " + std::to_string(pos));
+                auto d = parse_decl();
+                if (d) {
+                    MCP_TRACE("Got " + d->node_type + " for namespace");
+                    ns->decls.push_back(std::move(d));
+                } else {
+                    MCP_TRACE("WARNING: parse_decl returned nullptr - code dropped!");
                 }
             }
-            return processor->process(decl.name, members);
-        }
-    }
-
-    // Fallback to standard struct/union handling
-    std::string decl_type = "struct";
-    if (decl.suffix.find("@union") != std::string::npos) {
-        decl_type = "union";
-    }
-
-    out << decl_type << " " << decl.name << " {\n";
-
-    // Process body lines, handling type annotations
-    for (const auto& line : decl.body_lines) {
-        std::string trimmed = trim_spaces(line);
-        if (trimmed.empty()) continue;
-
-        // Split line by ':' for type mapping
-        auto colon_pos = trimmed.find(':');
-        if (colon_pos != std::string::npos) {
-            std::string field_name = trim_spaces(trimmed.substr(0, colon_pos));
-            std::string field_type = trim_spaces(trimmed.substr(colon_pos + 1));
-            std::string mapped_type = map_type(field_type);
-            out << "    " << mapped_type << " " << field_name << ";\n";
-        } else {
-            // For lines without type annotation, pass through with warning comment
-            out << "    // WARNING: No type for " << trimmed << "\n";
-            out << "    " << trimmed << ";\n";
-        }
-    }
-
-    out << "};\n";
-    return out.str();
-}
-
-// Main transpiler logic placeholders
-std::string transpile_forward(const std::string& input) {
-    std::ostringstream output;
-    output << "// Transpiled from Cpp2\n";
-    output << "#include <cstdint>\n";
-    output << "#include <iostream>\n";
-    output << "#include \"../src/main/cpp/syntax/runtime_shim.h\"\n\n";
-
-    std::istringstream input_stream(input);
-    std::string line;
-    while (std::getline(input_stream, line)) {
-        line = trim_spaces(line);
-        if (line.empty()) continue;
-
-        if (line.find("main:") != std::string::npos) {
-            output << "int main() {\n";
-        } else if (line.find(":") != std::string::npos) {
-            auto parts = line.find(":");
-            std::string name = trim_spaces(line.substr(0, parts));
-            std::string rest = trim_spaces(line.substr(parts + 1));
-
-            if (rest.find("struct") != std::string::npos) {
-                output << "struct " << name << " {\n";
-            } else if (rest.find("union") != std::string::npos) {
-                output << "union " << name << " {\n";
-            } else if (rest.find("(") != std::string::npos) {
-                output << "void " << name << "() {\n";
-            } else {
-                // Assume variable declaration
-                output << "    " << rest << " " << name << ";\n";
+            return ns;
+        } else if (match_ident("@struct")) {
+            if (!match_keyword("type")) return nullptr;
+            std::string name = consume_ident();
+            if (name.empty() || !match_punct("{")) return nullptr;
+            auto s = std::make_unique<StructDecl>(name, l, c);
+            while (!match_punct("}")) {
+                std::string fname = consume_ident();
+                if (fname.empty() || !match_op(":")) continue;
+                std::string ftype = consume_ident(); // i32 etc.
+                std::string fin;
+                if (match_op("=")) {
+                    fin = consume_string();
+                    if (fin.empty()) fin = consume_number();
+                }
+                match_punct(";");
+                s->fields.emplace_back(fname, ftype, fin, l, c);
             }
-        } else if (line == "}") {
-            output << line << "\n";
-        } else {
-            output << "    " << line << "\n";
+            return s;
+        } else if (curr().kind == TokenKind::Identifier && curr().text == "main:") {
+            advance(); // consume 'main:'
+            // main: () -> int = { ... }
+            auto f = std::make_unique<FunctionDecl>("main", l, c);
+            f->is_main = true;
+            if (match_punct("(") && match_punct(")")) {
+                if (match_op("->")) {
+                    // Parse return type
+                    std::string ret_type = consume_ident();
+                    if (ret_type == "int") f->ret_type = "int";
+                    else if (ret_type == "void") f->ret_type = "void";
+                    else f->ret_type = "auto"; // Default
+                } else {
+                    f->ret_type = "void"; // Default if no ->
+                }
+                if (match_op("=") && match_punct("{")) {
+                    while (!match_punct("}")) {
+                        auto stmt = parse_stmt();
+                        if (stmt) f->body.push_back(std::move(stmt));
+                    }
+                    return f;
+                }
+            }
+        } else if (curr().kind == TokenKind::Identifier && curr().text.back() == ':') {
+            // function_name: (params) -> return_type = { ... }
+            std::string func_name = curr().text;
+            func_name.pop_back(); // Remove trailing ':'
+            advance(); // consume identifier with :
+            auto f = std::make_unique<FunctionDecl>(func_name, l, c);
+            if (match_punct("(")) {
+                // Parse parameters
+                std::string params;
+                while (!at_end() && curr().text != ")") {
+                    // Handle parameter syntax: inout s: std::string -> std::string& s
+                    if (curr().text == "inout") {
+                        advance();
+                        if (curr().kind == TokenKind::Identifier && curr().text.back() == ':') {
+                            std::string pname = curr().text;
+                            pname.pop_back();
+                            advance();
+                            std::string ptype = consume_ident();
+                            params = ptype + "& " + pname;
+                        }
+                    }
+                    if (!at_end() && curr().text != ")") advance();
+                }
+                match_punct(")");
+                f->params = params;
+
+                if (match_op("->")) {
+                    // Parse return type (could be complex like std::string)
+                    std::string ret_type;
+                    while (!at_end() && curr().text != "=") {
+                        if (!ret_type.empty()) ret_type += "";
+                        ret_type += curr().text;
+                        advance();
+                    }
+                    f->ret_type = ret_type.empty() ? "auto" : ret_type;
+                } else {
+                    f->ret_type = "void";
+                }
+                if (match_op("=") && match_punct("{")) {
+                    while (!match_punct("}")) {
+                        auto stmt = parse_stmt();
+                        if (stmt) f->body.push_back(std::move(stmt));
+                    }
+                    return f;
+                }
+            }
         }
+        // Instead of silently dropping unparsed code, preserve it
+        if (!at_end()) {
+            std::string passthrough;
+            // For now, just collect one unrecognized token to avoid infinite loops
+            passthrough = curr().text;
+            advance();
+            // If it's a struct/class, collect the whole definition
+            if (passthrough == "struct" || passthrough == "class") {
+                int brace_depth = 0;
+                bool in_braces = false;
+                while (!at_end()) {
+                    passthrough += " " + curr().text;
+                    if (curr().text == "{") {
+                        brace_depth++;
+                        in_braces = true;
+                    } else if (curr().text == "}") {
+                        brace_depth--;
+                        if (brace_depth == 0 && in_braces) {
+                            advance();
+                            if (!at_end() && curr().text == ";") {
+                                passthrough += ";";
+                                advance();
+                            }
+                            break;
+                        }
+                    }
+                    advance();
+                }
+            }
+            if (!passthrough.empty()) {
+                MCP_SUCCESS("Created PassthroughNode: " + passthrough.substr(0, 40) + "...");
+                return std::make_unique<PassthroughNode>(passthrough, l, c);
+            }
+            MCP_FAIL("Unparseable, returning nullptr");
+        }
+        return nullptr;
     }
 
-    output << "\n"; // Ensure trailing newline
-    return output.str();
+    std::string consume_expr() {
+        std::string expr;
+        int depth = 0;
+
+        // Check for variable declaration pattern: name: type = value
+        if (curr().kind == TokenKind::Identifier && curr().text.back() == ':') {
+            std::string var_name = curr().text;
+            var_name.pop_back(); // Remove ':'
+            advance();
+
+            // Parse type (could be namespaced like std::string)
+            std::string var_type;
+            while (!at_end() && curr().text != "=" && curr().text != ";") {
+                var_type += curr().text;
+                advance();
+            }
+
+            if (match_op("=")) {
+                std::string init_val;
+                while (!at_end() && curr().text != ";") {
+                    if (!init_val.empty()) init_val += " ";
+                    init_val += curr().text;
+                    advance();
+                }
+                return var_type + " " + var_name + " = " + init_val;
+            }
+            return var_type + " " + var_name;
+        }
+
+        // Regular expression
+        while (!at_end()) {
+            if (curr().kind == TokenKind::Punct) {
+                if (curr().text == ";" && depth == 0) break;
+                if (curr().text == "}" && depth == 0) break;
+                if (curr().text == "(") depth++;
+                if (curr().text == ")") depth--;
+                if (curr().text == "{") depth++;
+                if (curr().text == "}") depth--;
+            }
+            if (!expr.empty()) expr += " ";
+            expr += curr().text;
+            advance();
+        }
+        return expr;
+    }
+
+    std::unique_ptr<ASTNode> parse_stmt() {
+        size_t l = curr().line, c = curr().column;
+        if (match_keyword("return")) {
+            std::string expr = consume_expr();
+            match_punct(";");
+            return std::make_unique<ReturnStmt>(expr, l, c);
+        }
+        // Handle expression statements (like std::cout << ...)
+        std::string expr = consume_expr();
+        if (!expr.empty()) {
+            match_punct(";");
+            auto stmt = std::make_unique<ReturnStmt>(expr, l, c); // Reusing ReturnStmt for now
+            stmt->node_type = "ExprStmt";
+            return stmt;
+        }
+        if (!at_end()) advance();
+        return nullptr;
+    }
+
+public:
+    explicit Parser(std::vector<Token> tks) : tokens(std::move(tks)) {}
+    TranslationUnit parse() {
+        TranslationUnit tu;
+        if (mcp::DebugContext::is_enabled()) {
+            std::cerr << "MCP: Starting parse with " << tokens.size() << " tokens\n";
+        }
+        while (!at_end()) {
+            auto d = parse_decl();
+            if (d) {
+                tu.push_back(std::move(d));
+            }
+        }
+        if (mcp::DebugContext::is_enabled()) {
+            std::cerr << "MCP: Parse complete, " << tu.size() << " declarations\n";
+        }
+        return tu;
+    }
+};
+
+std::string map_type(const std::string& t) {
+    static const std::unordered_map<std::string, std::string> m = {
+        {"i8", "int8_t"}, {"u8", "uint8_t"}, {"i16", "int16_t"}, {"u16", "uint16_t"},
+        {"i32", "int32_t"}, {"u32", "uint32_t"}, {"i64", "int64_t"}, {"u64", "uint64_t"},
+        {"f32", "float"}, {"f64", "double"}, {"bool", "bool"}
+    };
+    auto it = m.find(t);
+    return it != m.end() ? it->second : t;
 }
 
-std::string transpile_reverse(const std::string& input) {
-    // Placeholder implementation
-    return "// Reverse transpilation not yet implemented\n";
+void emit_forward_decls(std::ostringstream& out, const TranslationUnit& tu) {
+    for (const auto& d : tu) {
+        if (d->node_type == "StructDecl") {
+            out << "struct " << dynamic_cast<StructDecl*>(d.get())->name << ";\n";
+        } else if (d->node_type == "FunctionDecl") {
+            auto* f = dynamic_cast<FunctionDecl*>(d.get());
+            out << f->ret_type << " " << f->name << "(" << f->params << ");\n";
+        } else if (d->node_type == "NamespaceDecl") {
+            out << "namespace " << dynamic_cast<NamespaceDecl*>(d.get())->name << ";\n";
+        }
+    }
+}
+
+void emit_struct(std::ostringstream& out, const StructDecl* s) {
+    out << "struct " << s->name << " {\n";
+    for (const auto& f : s->fields) {
+        out << "    " << map_type(f.type_str) << " " << f.name;
+        if (!f.init.empty()) out << " = " << f.init;
+        out << ";\n";
+    }
+    out << "};\n\n";
+}
+
+void emit_function(std::ostringstream& out, const FunctionDecl* f) {
+    out << f->ret_type << " " << f->name << "(" << f->params << ") {\n";
+    for (const auto& stmt : f->body) {
+        if (stmt->node_type == "ReturnStmt") {
+            auto* r = dynamic_cast<ReturnStmt*>(stmt.get());
+            out << "    return " << r->expr << ";\n";
+        } else if (stmt->node_type == "ExprStmt") {
+            auto* r = dynamic_cast<ReturnStmt*>(stmt.get()); // Reusing ReturnStmt
+            out << "    " << r->expr << ";\n";
+        }
+    }
+    if (f->is_main && f->ret_type == "int") {
+        bool has_return = false;
+        for (const auto& stmt : f->body) {
+            if (stmt->node_type == "ReturnStmt") {
+                has_return = true;
+                break;
+            }
+        }
+        if (!has_return) out << "    return 0;\n";
+    }
+    out << "}\n\n";
+}
+
+void emit_namespace(std::ostringstream& out, const NamespaceDecl* ns) {
+    out << "namespace " << ns->name << " {\n";
+    for (const auto& d : ns->decls) {
+        if (d->node_type == "StructDecl") emit_struct(out, dynamic_cast<StructDecl*>(d.get()));
+        else if (d->node_type == "FunctionDecl") emit_function(out, dynamic_cast<FunctionDecl*>(d.get()));
+        else if (d->node_type == "Passthrough") {
+            // Emit C++ code inside namespace
+            out << dynamic_cast<PassthroughNode*>(d.get())->cpp_code << "\n";
+        }
+    }
+    out << "}\n\n";
+}
+
+std::string emit_translation_unit(const TranslationUnit& tu) {
+    std::ostringstream out;
+    out << "// Transpiled from Cpp2 by Stage1\n";
+    out << "#include <cstdint>\n";
+    out << "#include <iostream>\n";
+    out << "#include <string>\n\n";
+    emit_forward_decls(out, tu);
+    out << "\n";
+    for (const auto& d : tu) {
+        if (d->node_type == "NamespaceDecl") emit_namespace(out, dynamic_cast<NamespaceDecl*>(d.get()));
+        else if (d->node_type == "StructDecl") emit_struct(out, dynamic_cast<StructDecl*>(d.get()));
+        else if (d->node_type == "FunctionDecl") emit_function(out, dynamic_cast<FunctionDecl*>(d.get()));
+        else if (d->node_type == "Passthrough") {
+            // Emit C++ code unchanged
+            out << dynamic_cast<PassthroughNode*>(d.get())->cpp_code << "\n";
+        }
+    }
+    return out.str();
 }
 
 } // namespace stage1
 
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <memory>
+#include <unordered_map>
+
+#include "syntax/tokenizer.h"
+#include "syntax/runtime_shim.h"
+
+using stage0::syntax::Tokenizer;
+using stage0::syntax::Token;
+
 int main(int argc, char** argv) {
-    // Placeholder main entry point
-    std::cout << "Stage 1 Transpiler - Placeholder Implementation\n";
+    std::string source, output_file;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "-o" && i + 1 < argc) {
+            output_file = argv[++i];
+        } else {
+            // Assume first non-option is input file
+            std::ifstream file(argv[i], std::ios::ate | std::ios::binary);
+            if (file) {
+                source.resize(file.tellg());
+                file.seekg(0);
+                file.read(source.data(), source.size());
+                file.close();
+            }
+        }
+    }
+    if (source.empty()) {
+        std::istreambuf_iterator<char> begin(std::cin), end;
+        source = std::string(begin, end);
+    }
+    Tokenizer tk(source);
+    auto tokens = tk.lex();
+    stage1::Parser parser(std::move(tokens));
+    auto tu = parser.parse();
+    auto cpp = stage1::emit_translation_unit(tu);
+
+    if (!output_file.empty()) {
+        std::ofstream out(output_file);
+        out << cpp;
+    } else {
+        std::cout << cpp;
+    }
     return 0;
 }

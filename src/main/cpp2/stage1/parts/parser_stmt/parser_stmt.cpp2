@@ -1,0 +1,97 @@
+#include <iostream>
+#include <vector>
+#include <memory>
+#include <string>
+#include "syntax/tokenizer.h"
+#include "syntax/runtime_shim.h"
+
+using stage0::syntax::Token;
+using stage0::syntax::TokenKind;
+using stage0::syntax::Tokenizer;
+
+struct ASTNode {
+    virtual ~ASTNode() = default;
+    std::string node_type;
+    size_t line = 0, col = 0;
+    ASTNode(std::string type, size_t l = 0, size_t c = 0) : node_type(std::move(type)), line(l), col(c) {}
+};
+
+struct ReturnStmt : ASTNode {
+    std::string expr;
+    ReturnStmt(std::string e, size_t l, size_t c) : ASTNode("ReturnStmt", l, c), expr(std::move(e)) {}
+};
+
+class Parser {
+    std::vector<Token> tokens;
+    size_t pos = 0;
+
+    const Token& curr() const { return tokens[pos]; }
+    void advance() { if (pos < tokens.size()) ++pos; }
+    bool at_end() const { return pos >= tokens.size(); }
+
+    bool match(TokenKind k, const std::string& txt = "") {
+        if (at_end() || tokens[pos].kind != k || (!txt.empty() && tokens[pos].text != txt)) return false;
+        advance();
+        return true;
+    }
+
+    bool match_keyword(const std::string& kw) { return match(TokenKind::Keyword, kw); }
+    bool match_punct(const std::string& p) { return match(TokenKind::Punct, p); }
+    bool match_number() { return match(TokenKind::Number); }
+
+    std::unique_ptr<ReturnStmt> parse_return_stmt() {
+        size_t l = curr().line, c = curr().column;
+        if (!match_keyword("return")) return nullptr;
+        std::string expr;
+        if (match_number()) expr = tokens[pos - 1].text;
+        match_punct(";");
+        return std::make_unique<ReturnStmt>(expr, l, c);
+    }
+
+    std::unique_ptr<ASTNode> parse_stmt() {
+        if (match_keyword("return")) {
+            --pos; // Rewind
+            return parse_return_stmt();
+        }
+        if (!at_end()) advance();
+        return nullptr;
+    }
+
+public:
+    explicit Parser(std::vector<Token> tks) : tokens(std::move(tks)) {}
+    std::vector<std::unique_ptr<ASTNode>> parse_body() {
+        std::vector<std::unique_ptr<ASTNode>> body;
+        while (!at_end()) {
+            auto s = parse_stmt();
+            if (s) body.push_back(std::move(s));
+            else break; // Stub for }
+        }
+        return body;
+    }
+};
+
+void print_stmts(const std::vector<std::unique_ptr<ASTNode>>& body) {
+    for (const auto& stmt : body) {
+        std::cout << stmt->node_type << " at " << stmt->line << ":" << stmt->col << " expr: " << dynamic_cast<ReturnStmt*>(stmt.get())->expr << "\n";
+    }
+}
+
+int main() {
+    std::string source = R"(
+{
+    return 42;
+    return "hello";
+}
+)";
+    Tokenizer tk(source);
+    auto tokens = tk.lex();
+    size_t pos = 0;
+    // Skip to {
+    while (pos < tokens.size() && (tokens[pos].kind != TokenKind::Punct || tokens[pos].text != "{")) ++pos;
+    if (pos < tokens.size()) ++pos; // Skip {
+    Parser parser(tokens);
+    auto body = parser.parse_body();
+    std::cout << "// Parsed Stmts:\n";
+    print_stmts(body);
+    return 0;
+}
