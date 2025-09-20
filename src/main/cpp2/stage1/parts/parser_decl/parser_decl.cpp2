@@ -1,0 +1,195 @@
+#include <iostream>
+#include <vector>
+#include <memory>
+#include <string>
+#include "syntax/tokenizer.h"
+#include "syntax/runtime_shim.h"
+
+using stage0::syntax::Token;
+using stage0::syntax::TokenKind;
+using stage0::syntax::Tokenizer;
+
+struct ASTNode {
+    virtual ~ASTNode() = default;
+    std::string node_type;
+    size_t line = 0, col = 0;
+    ASTNode(std::string type, size_t l = 0, size_t c = 0) : node_type(std::move(type)), line(l), col(c) {}
+};
+
+struct VarDecl : ASTNode {
+    std::string name, type_str = "auto", init;
+    VarDecl(std::string n, std::string t, std::string i, size_t l, size_t c)
+        : ASTNode("VarDecl", l, c), name(std::move(n)), type_str(std::move(t)), init(std::move(i)) {}
+};
+
+struct StructDecl : ASTNode {
+    std::string name;
+    std::vector<std::unique_ptr<VarDecl>> fields;
+    StructDecl(std::string n, size_t l, size_t c) : ASTNode("StructDecl", l, c), name(std::move(n)) {}
+};
+
+struct ReturnStmt : ASTNode {
+    std::string expr;
+    ReturnStmt(std::string e, size_t l, size_t c) : ASTNode("ReturnStmt", l, c), expr(std::move(e)) {}
+};
+
+struct FunctionDecl : ASTNode {
+    std::string name, ret_type = "void";
+    std::vector<std::unique_ptr<ASTNode>> body;
+    bool is_main = false;
+    FunctionDecl(std::string n, size_t l, size_t c) : ASTNode("FunctionDecl", l, c), name(std::move(n)) {}
+};
+
+struct NamespaceDecl : ASTNode {
+    std::string name;
+    std::vector<std::unique_ptr<ASTNode>> decls;
+    NamespaceDecl(std::string n, size_t l, size_t c) : ASTNode("NamespaceDecl", l, c), name(std::move(n)) {}
+};
+
+using TranslationUnit = std::vector<std::unique_ptr<ASTNode>>;
+
+class Parser {
+    std::vector<Token> tokens;
+    size_t pos = 0;
+
+    const Token& curr() const { return tokens[pos]; }
+    void advance() { if (pos < tokens.size()) ++pos; }
+    bool at_end() const { return pos >= tokens.size(); }
+
+    bool match(TokenKind k, const std::string& txt = "") {
+        if (at_end() || tokens[pos].kind != k || (!txt.empty() && tokens[pos].text != txt)) return false;
+        advance();
+        return true;
+    }
+
+    std::string consume_ident() {
+        if (match(TokenKind::Identifier)) return tokens[pos - 1].text;
+        return "";
+    }
+
+    bool match_keyword(const std::string& kw) { return match(TokenKind::Keyword, kw); }
+    bool match_ident(const std::string& id) { return match(TokenKind::Identifier, id); }
+    bool match_op(const std::string& op) { return match(TokenKind::Operator, op); }
+    bool match_punct(const std::string& p) { return match(TokenKind::Punct, p); }
+
+    std::unique_ptr<VarDecl> parse_var_decl() {
+        size_t l = curr().line, c = curr().column;
+        std::string fname = consume_ident();
+        if (fname.empty() || !match_op(":")) return nullptr;
+        std::string ftype = consume_ident();
+        if (ftype.empty()) return nullptr;
+        std::string fin;
+        if (match_op("=")) {
+            if (match(TokenKind::Number) || match(TokenKind::String)) fin = tokens[pos - 1].text;
+        }
+        match_punct(";");
+        return std::make_unique<VarDecl>(fname, ftype, fin, l, c);
+    }
+
+    std::unique_ptr<StructDecl> parse_struct_decl() {
+        size_t l = curr().line, c = curr().column;
+        if (!match_ident("@struct") || !match_keyword("type")) return nullptr;
+        std::string name = consume_ident();
+        if (name.empty() || !match_punct("{")) return nullptr;
+        auto s = std::make_unique<StructDecl>(name, l, c);
+        while (!match_punct("}")) {
+            auto vd = parse_var_decl();
+            if (vd) s->fields.push_back(std::move(vd));
+        }
+        return s;
+    }
+
+    std::unique_ptr<FunctionDecl> parse_func_decl() {
+        size_t l = curr().line, c = curr().column;
+        if (!match_keyword("main")) return nullptr;
+        auto f = std::make_unique<FunctionDecl>("main", l, c);
+        f->is_main = true;
+        f->ret_type = "int";
+        if (match_op(":") && match_punct("(") && match_punct(")") && match_punct("{")) {
+            while (!match_punct("}")) {
+                // Stub stmt parse - assume return
+                if (match_keyword("return")) {
+                    std::string expr;
+                    if (match(TokenKind::Number)) expr = tokens[pos - 1].text;
+                    match_punct(";");
+                    f->body.push_back(std::make_unique<ReturnStmt>(expr, l, c));
+                } else advance();
+            }
+        }
+        return f;
+    }
+
+    std::unique_ptr<NamespaceDecl> parse_ns_decl() {
+        size_t l = curr().line, c = curr().column;
+        if (!match_keyword("namespace")) return nullptr;
+        std::string name = consume_ident();
+        if (name.empty() || !match_punct("{")) return nullptr;
+        auto ns = std::make_unique<NamespaceDecl>(name, l, c);
+        while (!match_punct("}")) {
+            auto d = parse_decl();
+            if (d) ns->decls.push_back(std::move(d));
+        }
+        return ns;
+    }
+
+    std::unique_ptr<ASTNode> parse_decl() {
+        size_t l = curr().line, c = curr().column;
+        if (match_keyword("namespace")) {
+            --pos; // Rewind for parse_ns_decl
+            return parse_ns_decl();
+        } else if (match_ident("@struct")) {
+            --pos; // Rewind
+            return parse_struct_decl();
+        } else if (match_keyword("main")) {
+            --pos; // Rewind
+            return parse_func_decl();
+        }
+        if (!at_end()) advance();
+        return nullptr;
+    }
+
+public:
+    explicit Parser(std::vector<Token> tks) : tokens(std::move(tks)) {}
+    TranslationUnit parse() {
+        TranslationUnit tu;
+        while (!at_end()) {
+            auto d = parse_decl();
+            if (d) tu.push_back(std::move(d));
+        }
+        return tu;
+    }
+};
+
+void print_ast(const TranslationUnit& tu) {
+    for (const auto& node : tu) {
+        std::cout << node->node_type << " at " << node->line << ":" << node->col << "\n";
+        if (node->node_type == "NamespaceDecl") {
+            auto* ns = dynamic_cast<NamespaceDecl*>(node.get());
+            std::cout << "  Name: " << ns->name << "\n";
+            for (const auto& d : ns->decls) {
+                std::cout << "    Inner: " << d->node_type << "\n";
+            }
+        }
+        // Add more prints as needed
+    }
+}
+
+int main() {
+    std::string source = R"(
+namespace my_ns {
+    @struct type Inner {
+        i32 x : i32;
+    }
+    main : () {
+        return 0;
+    }
+}
+)";
+    Tokenizer tk(source);
+    auto tokens = tk.lex();
+    Parser parser(std::move(tokens));
+    auto tu = parser.parse();
+    std::cout << "// Parsed Decls:\n";
+    print_ast(tu);
+    return 0;
+}

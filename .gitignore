@@ -49,3 +49,4 @@ modules/
 include/
 tests/target
 .ninja_log
+# BMAD (local only)

@@ -1,0 +1,88 @@
+#include "syntax/tokenizer.h"
+#include "syntax/runtime_shim.h"
+
+using stage0::syntax::Token;
+using stage0::syntax::TokenKind;
+using stage0::syntax::Tokenizer;
+
+namespace ast {
+    struct VarDecl : ASTNode {
+        string name;
+        string type_str = "auto";
+        string init;
+        VarDecl(string n, string t, string i, size_t l, size_t c)
+            : ASTNode("VarDecl", l, c), name(move(n)), type_str(move(t)), init(move(i)) {}
+    };
+}
+
+struct ASTNode {
+    virtual ~ASTNode() = default;
+    string node_type;
+    size_t line = 0, col = 0;
+    ASTNode(string type, size_t l = 0, size_t c = 0) : node_type(move(type)), line(l), col(c) {}
+};
+
+string map_type(string t) {
+    static unordered_map<string, string> m = {
+        {"i8", "int8_t"}, {"u8", "uint8_t"}, {"i16", "int16_t"}, {"u16", "uint16_t"},
+        {"i32", "int32_t"}, {"u32", "uint32_t"}, {"i64", "int64_t"}, {"u64", "uint64_t"},
+        {"f32", "float"}, {"f64", "double"}, {"bool", "bool"}, {"string", "std::string"}
+    };
+    auto it = m.find(t);
+    return it != m.end() ? it->second : t;
+}
+
+unique_ptr<ast::VarDecl> parse_var_decl(vector<Token>& tokens, size_t& pos) {
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Identifier) return nullptr;
+    size_t l = tokens[pos].line, c = tokens[pos].column;
+    string fname = tokens[pos++].text;
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Operator || tokens[pos].text != ":") return nullptr;
+    pos++; // :
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Identifier) return nullptr;
+    string ftype = tokens[pos++].text;
+    string fin;
+    if (pos < tokens.size() && tokens[pos].kind == TokenKind::Operator && tokens[pos].text == "=") {
+        pos++;
+        if (pos < tokens.size() && (tokens[pos].kind == TokenKind::Number || tokens[pos].kind == TokenKind::String)) {
+            fin = tokens[pos++].text;
+        }
+    }
+    // Expect ;
+    if (pos < tokens.size() && tokens[pos].kind == TokenKind::Punct && tokens[pos].text == ";") pos++;
+    return make_unique<ast::VarDecl>(fname, ftype, fin, l, c);
+}
+
+void emit_var_decl(ostringstream& out, ast::VarDecl* vd) {
+    out << "    " << map_type(vd->type_str) << " " << vd->name;
+    if (!vd->init.empty()) out << " = " << vd->init;
+    out << ";\n";
+}
+
+int main() {
+    string source = R"(
+@struct type Test {
+    i32 x : i32 = 42;
+    string y : string;
+}
+)";
+    Tokenizer tk(source);
+    auto tokens = tk.lex();
+    size_t pos = 0;
+    // Skip to fields: assume after { 
+    while (pos < tokens.size() && (tokens[pos].kind != TokenKind::Punct || tokens[pos].text != "{")) pos++;
+    if (pos < tokens.size()) pos++; // Skip {
+    vector<unique_ptr<ast::VarDecl>> fields;
+    while (pos < tokens.size() && (tokens[pos].kind != TokenKind::Punct || tokens[pos].text != "}")) {
+        auto decl = parse_var_decl(tokens, pos);
+        if (decl) fields.push_back(move(decl));
+    }
+    ostringstream out;
+    out << "// Emitted VarDecls\n";
+    out << "struct Test {\n";
+    for (auto& f : fields) {
+        emit_var_decl(out, f.get());
+    }
+    out << "};\n";
+    cout << out.str();
+    return 0;
+}

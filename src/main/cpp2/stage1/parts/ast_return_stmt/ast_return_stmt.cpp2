@@ -1,0 +1,59 @@
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <memory>
+#include "syntax/tokenizer.h"
+#include "syntax/runtime_shim.h"
+
+using stage0::syntax::Token;
+using stage0::syntax::TokenKind;
+using stage0::syntax::Tokenizer;
+
+struct ASTNode {
+    virtual ~ASTNode() = default;
+    std::string node_type;
+    size_t line = 0, col = 0;
+    ASTNode(std::string type, size_t l = 0, size_t c = 0) : node_type(std::move(type)), line(l), col(c) {}
+};
+
+struct ReturnStmt : ASTNode {
+    std::string expr;
+    ReturnStmt(std::string e, size_t l, size_t c) : ASTNode("ReturnStmt", l, c), expr(std::move(e)) {}
+};
+
+std::unique_ptr<ReturnStmt> parse_return_stmt(const std::vector<Token>& tokens, size_t& pos) {
+    if (pos >= tokens.size() || tokens[pos].kind != TokenKind::Keyword || tokens[pos].text != "return") return nullptr;
+    size_t l = tokens[pos].line, c = tokens[pos].column;
+    ++pos; // return
+    std::string expr;
+    if (pos < tokens.size() && (tokens[pos].kind == TokenKind::Number || tokens[pos].kind == TokenKind::String)) {
+        expr = tokens[pos++].text;
+    }
+    // Skip ;
+    if (pos < tokens.size() && tokens[pos].kind == TokenKind::Punct && tokens[pos].text == ";") ++pos;
+    return std::make_unique<ReturnStmt>(expr, l, c);
+}
+
+void emit_return_stmt(std::ostringstream& out, const ReturnStmt* r) {
+    out << "    return " << r->expr << ";\n";
+}
+
+int main() {
+    std::string source = R"(
+return 42;
+)";
+    Tokenizer tk(source);
+    auto tokens = tk.lex();
+    size_t pos = 0;
+    auto ret_stmt = parse_return_stmt(tokens, pos);
+    if (ret_stmt) {
+        std::ostringstream out;
+        out << "// Emitted ReturnStmt\n";
+        emit_return_stmt(out, ret_stmt.get());
+        std::cout << out.str();
+        return 0;
+    } else {
+        std::cerr << "Parse failed\n";
+        return 1;
+    }
+}

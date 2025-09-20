@@ -1,0 +1,8 @@
+// ISAM Test Tool - Minimal implementation
+
+#include <iostream>
+
+main: () -> int = {
+    std::cout << "ISAM test tool\n";
+    return 0;
+}

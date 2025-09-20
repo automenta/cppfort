@@ -1,0 +1,7 @@
+// Reactor Transition Header
+#pragma once
+#include <string>
+
+reactor_transition: type = {
+    execute: (from_state: std::string, to_state: std::string) -> bool = default;
+}

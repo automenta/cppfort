@@ -1,0 +1,33 @@
+# Ninja build file for ast_return_stmt: AST node for return statements in Stage1
+
+# Variables
+cpp2_files = ast_return_stmt.cpp2
+cpp_files = ast_return_stmt.cpp
+binaries = ast_return_stmt
+builddir = .
+stage1_bin = ../../../build/stage1_transpiler  # Relative path to stage1 binary
+cxx = g++-13
+cxxflags = -std=c++20 -pedantic -Wall -Wextra -I../../../src/main/cpp -I../../../src/main/cpp2/stage1
+
+# Rules
+rule transpile_cpp2
+  description = Transpiling $in -> $out
+  command = $stage1_bin --forward $in $out
+
+rule cxx
+  description = Compiling $in -> $out
+  command = $cxx $cxxflags $in -o $out
+  depfile = $out.d
+  deps = gcc
+
+# Build statements
+build ast_return_stmt.cpp: transpile_cpp2 ast_return_stmt.cpp2
+
+build ast_return_stmt: cxx ast_return_stmt.cpp
+
+# Default target
+default ast_return_stmt
+
+# Clean
+build clean: phony
+  command = rm -f $cpp_files $binaries

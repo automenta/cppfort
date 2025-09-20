@@ -1,0 +1,33 @@
+# Ninja build file for emitter_forward_decls: Forward declarations emitter in Stage1
+
+# Variables
+cpp2_files = emitter_forward_decls.cpp2
+cpp_files = emitter_forward_decls.cpp
+binaries = emitter_forward_decls
+builddir = .
+stage1_bin = ../../../build/stage1_transpiler  # Relative path to stage1 binary
+cxx = g++-13
+cxxflags = -std=c++20 -pedantic -Wall -Wextra -I../../../src/main/cpp -I../../../src/main/cpp2/stage1
+
+# Rules
+rule transpile_cpp2
+  description = Transpiling $in -> $out
+  command = $stage1_bin --forward $in $out
+
+rule cxx
+  description = Compiling $in -> $out
+  command = $cxx $cxxflags $in -o $out
+  depfile = $out.d
+  deps = gcc
+
+# Build statements
+build emitter_forward_decls.cpp: transpile_cpp2 emitter_forward_decls.cpp2
+
+build emitter_forward_decls: cxx emitter_forward_decls.cpp
+
+# Default target
+default emitter_forward_decls
+
+# Clean
+build clean: phony
+  command = rm -f $cpp_files $binaries

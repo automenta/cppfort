@@ -1,0 +1,39 @@
+// mcp_regress.cpp - C++ tool to launch MCP server on single test for manual debugging
+#include <string>
+#include <iostream>
+#include <fstream>
+#include <cstdlib>
+#include <regex>
+using namespace std;
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        cerr << "Usage: mcp_regress <test.cpp2> [entry=main]" << endl;
+        return 1;
+    }
+    string test_path = argv[1];
+    string entry = (argc > 2) ? argv[2] : "main";
+    string cmds = "{\"cmd\":\"init\"}\n{\"cmd\":\"load\",\"sess\":\"sess-001\",\"source\":\"" + test_path + "\",\"entry\":\"" + entry + "\"}\n{\"cmd\":\"step\",\"sess\":\"sess-001\"}\n{\"cmd\":\"teardown\",\"sess\":\"sess-001\"}\n";
+    ofstream cmds_file("cmds.json");
+    cmds_file << cmds;
+    cmds_file.close();
+    int ret = system("./build/mcp_debug_server < cmds.json > out.json 2>&1");
+    if (ret == 0) {
+        ifstream out("out.json");
+        string line;
+        string trace_file;
+        while (getline(out, line)) {
+            if (line.find("\"trace_file\":\"") != string::npos) {
+                size_t pos = line.find("\"trace_file\":\"") + 13;
+                trace_file = line.substr(pos, line.find("\"", pos) - pos);
+                break;
+            }
+        }
+        if (!trace_file.empty()) {
+            cout << "Debug trace generated: " << trace_file << endl;
+        }
+    }
+    remove("cmds.json");
+    remove("out.json");
+    return ret;
+}

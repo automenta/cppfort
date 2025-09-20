@@ -1,0 +1,11 @@
+
+# Ninja build file for parser_stmt: Parser for statements in Stage1
+
+# Variables
+cpp2_files = parser_stmt.cpp2
+cpp_files = parser_stmt.cpp
+binaries = parser_stmt
+builddir = .
+stage1_bin = ../../../build/stage1_transpiler  # Relative path to stage1 binary
+cxx = g++-13
+cxxflags

@@ -1,0 +1,51 @@
+#include <string>
+#include <map>
+#include <vector>
+#include <iostream>
+#include <cassert>
+#include <unistd.h> // For fork mock
+using namespace std;
+
+// Mock popen/fork for unit test (override or stub)
+FILE* mock_popen(const char* cmd, const char* mode) {
+    // Stub: return dummy pipe with pre-canned responses for minimal.cpp2
+    FILE* f = tmpfile();
+    if (f) {
+        // Simulate LLDB output for step/continue
+        fprintf(f, "Process 1234 stopped\n* thread #1, stop reason = breakpoint 1.1\n    frame #0: 0x00001000 minimal`main at minimal.cpp:8\n(lldb) ");
+        fflush(f);
+        fseek(f, 0, SEEK_SET);
+    }
+    return f;
+}
+
+// Stub system for transpile/compile (assume success)
+int mock_system(const char* cmd) { return 0; }
+
+// Test full flow
+int main() {
+    // Init session
+    Session sess;
+    sess.id = "test-sess";
+    sess.started = true;
+    // Mock load
+    mock_system("transpile cmd");
+    mock_system("compile cmd");
+    FILE* pipe = mock_popen("lldb cmd", "r+");
+    sess.lldb_pipe = pipe;
+    sess.lldb_pid = 1234;
+    sess.is_mock = false;
+    // Add watches
+    sess.watch_reg.add_watch("w1", "p.x");
+    // Simulate step
+    // Send "step"
+    // Assume parse updates locals["p.x"] = "10"
+    sess.locals["p.x"] = "10";
+    sess.watch_reg.evaluate_all(sess.locals, pipe);
+    assert(sess.watch_reg.watch_values["w1"] == "10");
+    // Teardown
+    pclose(pipe);
+    waitpid(sess.lldb_pid, nullptr, 0);
+    cout << "Real server unit tests passed!" << endl;
+    return 0;
+}

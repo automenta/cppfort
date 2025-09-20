@@ -1,0 +1,47 @@
+// Stage1 Parsing Test - Test the enhanced parser capabilities
+
+// Test class declaration
+class TestParser {
+public:
+    std::vector<Token> tokens;
+    size_t pos = 0;
+
+    TestParser(std::vector<Token> tks) : tokens(std::move(tks)) {}
+
+    virtual ~TestParser() = default;
+
+    bool match(TokenKind k) {
+        if (pos < tokens.size() && tokens[pos].kind == k) {
+            pos++;
+            return true;
+        }
+        return false;
+    }
+
+    void parse() {
+        for (int i = 0; i < 10; ++i) {
+            if (i > 5) {
+                break;
+            }
+            std::cout << "Processing token " << i << "\n";
+        }
+    }
+};
+
+// Test struct with metaclass
+TestStruct: @struct type = {
+    name: std::string = "default";
+    value: i32 = 42
+}
+
+main: () = {
+    std::cout << "Stage1 parsing test\n";
+
+    parser: TestParser = TestParser(std::vector<Token>());
+    parser.parse();
+
+    test: TestStruct = TestStruct("test", 100);
+    std::cout << "Test complete\n";
+
+    return 0;
+}

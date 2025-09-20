@@ -22,7 +22,10 @@ enum class TokenType {
     TOK_FOR,
     TOK_LBRACE,
     TOK_RBRACE,
-    TOK_SEMICOLON
+    TOK_SEMICOLON,
+    TOK_COLON,
+    TOK_LPAREN,
+    TOK_RPAREN
     // Add more as needed
 };
 
