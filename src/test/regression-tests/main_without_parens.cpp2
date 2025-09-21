@@ -1,0 +1,2 @@
+// Regression test: main without parens should parse
+main: () -> int = { return 0; }

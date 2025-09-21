@@ -134,6 +134,21 @@ class Parser {
 
     std::unique_ptr<ASTNode> parse_decl() {
         size_t l = curr().line, c = curr().column;
+        // Guard: if an identifier is followed by a ':' ensure it's followed by '(' or '->' or '='
+        if (!at_end() && tokens[pos].kind == TokenKind::Identifier) {
+            if (pos + 1 < tokens.size() && tokens[pos + 1].text == ":") {
+                std::string after = "";
+                if (pos + 2 < tokens.size()) after = tokens[pos + 2].text;
+                // Acceptable continuations: '(' or '->' or '='
+                if (!(after == "(" || after == "->" || after == "=")) {
+                    // Emit a clear diagnostic to stderr so the iterator & LCEL see it early
+                    std::cerr << "[parse-error] expected parameter list or return-type after function name '" << tokens[pos].text
+                              << "' at " << tokens[pos].line << ":" << tokens[pos].column << "\n";
+                    // Return a passthrough node to preserve tokens rather than silently dropping code
+                    return std::make_unique<ASTNode>("Passthrough", tokens[pos].line, tokens[pos].column);
+                }
+            }
+        }
         if (match_keyword("namespace")) {
             --pos; // Rewind for parse_ns_decl
             return parse_ns_decl();

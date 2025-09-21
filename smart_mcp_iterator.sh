@@ -1,6 +1,6 @@
 #!/bin/bash
-# Smart MCP Iterator with Automated Fix Application
-# This script can diagnose and automatically fix build failures
+# Smart MCP Iterator with Automated Fix Application (Enhanced with Iteration)
+# This script can diagnose and automatically fix build failures with persistent retry logic
 
 set -e
 
@@ -21,6 +21,10 @@ NC='\033[0m'
 
 # Ensure directories exist
 mkdir -p "$DEBUG_TRACES_DIR" "$FIXED_SOURCES_DIR"
+
+# Iteration controls - keep trying until success or this limit is reached
+MAX_ITERATIONS=5
+ITERATION_DELAY=3
 
 log_info() { 
     echo -e "${GREEN}[INFO]${NC} $1" | tee -a "$LOG_FILE"
@@ -218,13 +222,52 @@ main() {
         log_warn "MCP server not available, continuing with smart error analysis"
     fi
     
-    # Try building a target that we know has issues
-    log_info "Attempting to smart build target with known issues: build/log_orbit.o"
-    
-    if smart_build_with_mcp "build/log_orbit.o"; then
-        log_info "Successfully smart built target with MCP assistance"
-    else
-        log_error "Failed to smart build target even with MCP assistance"
+    # Try building a target that we know has issues and iterate until success
+    local target="build/log_orbit.o"
+    log_info "Attempting to smart build target with known issues: $target"
+
+    attempt=1
+    while [ $attempt -le $MAX_ITERATIONS ]; do
+        log_info "Iteration $attempt/$MAX_ITERATIONS: building $target"
+
+        # Try a plain build first
+        if ninja -v "$target" 2>&1 | tee "$BUILD_DIR/$(echo "$target" | tr '/ ' '__')_build_iter${attempt}.log"; then
+            log_info "Target $target built successfully on iteration $attempt"
+            break
+        fi
+
+        log_warn "Build failed on iteration $attempt. Parsing error and requesting fix..."
+
+        # Parse the error and generate a fix
+        log_file="$BUILD_DIR/$(echo "$target" | tr '/ ' '__')_build_iter${attempt}.log"
+        analysis_file=$(parse_build_error "$log_file")
+        fixed_file=$(generate_and_apply_fix "$analysis_file" || true)
+
+        if [ -n "$fixed_file" ] && [ -f "$fixed_file" ]; then
+            # Determine original file path from the analysis JSON if available
+            file_with_error=$(jq -r '.file_with_error' "$analysis_file" 2>/dev/null || true)
+            if [ -n "$file_with_error" ] && [ -f "$file_with_error" ]; then
+                log_info "Applying fixed file over original: $file_with_error"
+                cp "$file_with_error" "${file_with_error}.mcp_iterator.bak"
+                cp "$fixed_file" "$file_with_error"
+                log_info "Applied fix; retrying build immediately"
+                # Next iteration will attempt to build again
+            else
+                log_warn "No original file path discovered; fixed file at $fixed_file not applied automatically"
+            fi
+        else
+            log_warn "No fixed file produced on iteration $attempt"
+        fi
+
+        attempt=$((attempt+1))
+        if [ $attempt -le $MAX_ITERATIONS ]; then
+            log_info "Sleeping $ITERATION_DELAY seconds before next attempt"
+            sleep $ITERATION_DELAY
+        fi
+    done
+
+    if [ $attempt -gt $MAX_ITERATIONS ]; then
+        log_error "Exceeded maximum iterations ($MAX_ITERATIONS) without successful build"
         exit 1
     fi
     
@@ -236,6 +279,9 @@ main() {
         ls -la "$FIXED_SOURCES_DIR"
     fi
 }
+
+# Demonstration of insert_edit_into_file tool usage
+# This comment was added to show how the tool works
 
 # Execute main function
 main "$@"

@@ -22,6 +22,10 @@ NC='\033[0m'
 # Ensure directories exist
 mkdir -p "$DEBUG_TRACES_DIR" "$FIXED_SOURCES_DIR"
 
+# Iteration controls - keep trying until success or this limit is reached
+MAX_ITERATIONS=6
+ITERATION_DELAY=4
+
 log_info() { 
     echo -e "${GREEN}[INFO]${NC} $1" | tee -a "$LOG_FILE"
 }
@@ -230,13 +234,32 @@ main() {
     # Ensure prerequisites
     ensure_mcp_server
     
-    # Try building a target that we know has issues
-    log_info "Attempting to build target with known issues: build/log_orbit.o"
-    
-    if build_with_enhanced_mcp "build/log_orbit.o"; then
-        log_info "Successfully built target with MCP assistance"
-    else
-        log_error "Failed to build target even with MCP assistance"
+    # Try building a target that we know has issues and iterate until success
+    local target="build/log_orbit.o"
+    log_info "Attempting to build target with known issues: $target"
+
+    attempt=1
+    while [ $attempt -le $MAX_ITERATIONS ]; do
+        log_info "Iteration $attempt/$MAX_ITERATIONS: building $target"
+
+        if build_with_enhanced_mcp "$target"; then
+            log_info "Successfully built $target on iteration $attempt"
+            break
+        else
+            log_warn "Build failed on iteration $attempt; attempting diagnosis + fix via MCP"
+            # After apply_fix inside build_with_enhanced_mcp the script already attempted a rebuild
+            # If it still fails, capture the latest log and continue the loop to attempt further fixes
+            if [ $attempt -lt $MAX_ITERATIONS ]; then
+                log_info "Waiting $ITERATION_DELAY seconds before next iteration"
+                sleep $ITERATION_DELAY
+            fi
+        fi
+
+        attempt=$((attempt+1))
+    done
+
+    if [ $attempt -gt $MAX_ITERATIONS ]; then
+        log_error "Exceeded maximum iterations ($MAX_ITERATIONS) without successful build"
         exit 1
     fi
     
