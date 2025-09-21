@@ -64,8 +64,25 @@ while IFS= read -r line; do
     fi
 done < "$BUILD_LOG"
 
-if [[ $ERROR_COUNT -gt 0 ]]; then
-    echo "🚨 Build failed with $ERROR_COUNT errors - MCP debug turns completed"
+if [[ $BUILD_RESULT -ne 0 ]] || [[ $ERROR_COUNT -gt 0 ]]; then
+    echo "🚨 Build failed (exit code $BUILD_RESULT) with $ERROR_COUNT errors - MCP debug turns completed"
+
+    # If no specific errors found but build failed, create a general debug session
+    if [[ $ERROR_COUNT -eq 0 ]]; then
+        echo "🔍 General build failure - starting MCP analysis"
+        SESSION_ID="cpp2g-general-$(date +%s)"
+        SESSION_LOG="$DEBUG_DIR/mcp_$SESSION_ID.json"
+
+        echo "📱 Starting MCP debug turn for build failure"
+        {
+            echo '{"cmd":"init"}'
+            echo '{"cmd":"build_agenda","sess":"'$SESSION_ID'"}'
+            echo '{"cmd":"build_next","sess":"'$SESSION_ID'"}'
+            echo '{"cmd":"teardown","sess":"'$SESSION_ID'"}'
+        } | $MCP_SERVER > "$SESSION_LOG" 2>&1
+
+        echo "✅ General MCP analysis complete: $SESSION_LOG"
+    fi
 else
     echo "✅ Build succeeded"
 fi
