@@ -1,0 +1,5 @@
+// Simple test case for stage1 transpiler
+main: () -> int = {
+    std::cout << "Hello from cpp2!\n";
+    return 0;
+}

@@ -53,3 +53,7 @@ tests/target
 # BMAD (local only)
 .bmad-core/
 .bmad-*/
+
+litter
+mcp-lcel-bridge/node_modules/
+..bfg-report/

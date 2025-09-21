@@ -1,0 +1,281 @@
+// CAS-IPFS Integration for Raw Database Files
+// Puts all raw CAS files from flimsy database onto IPFS
+
+#include <iostream>
+#include <filesystem>
+#include <string>
+#include <vector>
+#include <map>
+#include <fstream>
+#include <cstdlib>
+#include <sstream>
+
+namespace fs = std::filesystem;
+
+class CASIPFSIntegrator {
+private:
+    std::string db_root;
+    std::string ipfs_gateway = "http://127.0.0.1:5001";
+    std::map<std::string, std::string> cas_to_ipfs_map;
+
+    std::string exec_command(const std::string& cmd) {
+        char buffer[128];
+        std::string result = "";
+        FILE* pipe = popen(cmd.c_str(), "r");
+        if (!pipe) throw std::runtime_error("popen() failed!");
+        try {
+            while (fgets(buffer, sizeof buffer, pipe) != NULL) {
+                result += buffer;
+            }
+        } catch (...) {
+            pclose(pipe);
+            throw;
+        }
+        pclose(pipe);
+        return result;
+    }
+
+    std::string extract_hash_from_ipfs_output(const std::string& output) {
+        // Parse "QmXXXX" hash from ipfs add output
+        std::istringstream iss(output);
+        std::string line;
+        while (std::getline(iss, line)) {
+            if (line.find("added ") == 0) {
+                std::istringstream line_stream(line);
+                std::string word;
+                while (line_stream >> word) {
+                    if (word.length() > 40 && (word.substr(0, 2) == "Qm" || word.substr(0, 2) == "ba")) {
+                        return word;
+                    }
+                }
+            }
+        }
+        return "";
+    }
+
+public:
+    CASIPFSIntegrator(const std::string& database_root)
+        : db_root(database_root) {}
+
+    // Add single file to IPFS and return hash
+    std::string add_file_to_ipfs(const std::string& file_path) {
+        std::string cmd = "ipfs add --pin=true --quiet \"" + file_path + "\"";
+        try {
+            std::string output = exec_command(cmd);
+
+            // Extract hash from output
+            std::string ipfs_hash = extract_hash_from_ipfs_output("added " + output);
+            if (ipfs_hash.empty()) {
+                // Try parsing just the hash directly
+                ipfs_hash = output;
+                // Remove trailing newline
+                if (!ipfs_hash.empty() && ipfs_hash.back() == '\n') {
+                    ipfs_hash.pop_back();
+                }
+            }
+
+            std::cout << "📎 Added to IPFS: " << fs::path(file_path).filename().string()
+                      << " -> " << ipfs_hash << std::endl;
+            return ipfs_hash;
+        } catch (const std::exception& e) {
+            std::cerr << "❌ Failed to add " << file_path << " to IPFS: " << e.what() << std::endl;
+            return "";
+        }
+    }
+
+    // Add directory recursively to IPFS
+    std::string add_directory_to_ipfs(const std::string& dir_path) {
+        std::string cmd = "ipfs add --pin=true --recursive --quiet \"" + dir_path + "\"";
+        try {
+            std::string output = exec_command(cmd);
+            std::string ipfs_hash = extract_hash_from_ipfs_output("added " + output);
+            if (ipfs_hash.empty()) {
+                // Get last line which should be the directory hash
+                std::istringstream iss(output);
+                std::string line;
+                std::string last_hash;
+                while (std::getline(iss, line)) {
+                    if (!line.empty() && line.back() == '\n') {
+                        line.pop_back();
+                    }
+                    if (!line.empty()) {
+                        last_hash = line;
+                    }
+                }
+                ipfs_hash = last_hash;
+            }
+
+            std::cout << "📁 Added directory to IPFS: " << fs::path(dir_path).filename().string()
+                      << " -> " << ipfs_hash << std::endl;
+            return ipfs_hash;
+        } catch (const std::exception& e) {
+            std::cerr << "❌ Failed to add directory " << dir_path << " to IPFS: " << e.what() << std::endl;
+            return "";
+        }
+    }
+
+    // Scan and upload all CAS files from flimsy database
+    void upload_all_cas_files() {
+        std::cout << "🚀 Scanning CAS files in: " << db_root << std::endl;
+
+        if (!fs::exists(db_root)) {
+            std::cout << "❌ Database root not found: " << db_root << std::endl;
+            return;
+        }
+
+        auto collections_dir = fs::path(db_root) / "collections";
+        if (!fs::exists(collections_dir)) {
+            std::cout << "❌ Collections directory not found" << std::endl;
+            return;
+        }
+
+        size_t total_files = 0;
+        size_t uploaded_files = 0;
+
+        // Upload each collection
+        for (const auto& collection_entry : fs::directory_iterator(collections_dir)) {
+            if (collection_entry.is_directory()) {
+                std::string collection_name = collection_entry.path().filename().string();
+                std::cout << "\n📊 Processing collection: " << collection_name << std::endl;
+
+                // Upload entire collection directory
+                std::string collection_ipfs_hash = add_directory_to_ipfs(collection_entry.path().string());
+                if (!collection_ipfs_hash.empty()) {
+                    cas_to_ipfs_map[collection_name + "_collection"] = collection_ipfs_hash;
+                }
+
+                // Upload individual CAS files
+                for (const auto& doc_entry : fs::directory_iterator(collection_entry.path())) {
+                    total_files++;
+
+                    if (doc_entry.path().extension() == ".compressed") {
+                        // Upload compressed document
+                        std::string ipfs_hash = add_file_to_ipfs(doc_entry.path().string());
+                        if (!ipfs_hash.empty()) {
+                            std::string doc_id = doc_entry.path().stem().string();
+                            cas_to_ipfs_map[doc_id + "_compressed"] = ipfs_hash;
+                            uploaded_files++;
+                        }
+
+                        // Upload corresponding hash file
+                        auto hash_file = doc_entry.path().parent_path() / (doc_entry.path().stem().string() + ".hash");
+                        if (fs::exists(hash_file)) {
+                            total_files++;
+                            std::string hash_ipfs = add_file_to_ipfs(hash_file.string());
+                            if (!hash_ipfs.empty()) {
+                                cas_to_ipfs_map[doc_entry.path().stem().string() + "_metadata"] = hash_ipfs;
+                                uploaded_files++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        std::cout << "\n✅ CAS-IPFS upload complete: " << uploaded_files << "/" << total_files << " files" << std::endl;
+    }
+
+    // Create IPFS manifest for the entire database
+    void create_ipfs_manifest() {
+        std::string manifest_path = db_root + "/ipfs_manifest.json";
+        std::ofstream manifest_file(manifest_path);
+
+        manifest_file << "{\n";
+        manifest_file << "  \"database_type\": \"flimsy_couchdb_cas\",\n";
+        manifest_file << "  \"timestamp\": \"" << get_timestamp() << "\",\n";
+        manifest_file << "  \"ipfs_gateway\": \"" << ipfs_gateway << "\",\n";
+        manifest_file << "  \"total_objects\": " << cas_to_ipfs_map.size() << ",\n";
+        manifest_file << "  \"cas_mappings\": {\n";
+
+        bool first = true;
+        for (const auto& [cas_id, ipfs_hash] : cas_to_ipfs_map) {
+            if (!first) manifest_file << ",\n";
+            manifest_file << "    \"" << cas_id << "\": {\n";
+            manifest_file << "      \"ipfs_hash\": \"" << ipfs_hash << "\",\n";
+            manifest_file << "      \"ipfs_url\": \"" << ipfs_gateway << "/ipfs/" << ipfs_hash << "\",\n";
+            manifest_file << "      \"ipfs_gateway_url\": \"https://ipfs.io/ipfs/" << ipfs_hash << "\"\n";
+            manifest_file << "    }";
+            first = false;
+        }
+
+        manifest_file << "\n  }\n";
+        manifest_file << "}\n";
+
+        std::cout << "📋 Created IPFS manifest: " << manifest_path << std::endl;
+
+        // Upload the manifest itself to IPFS
+        std::string manifest_ipfs_hash = add_file_to_ipfs(manifest_path);
+        if (!manifest_ipfs_hash.empty()) {
+            std::cout << "🌐 Manifest available at: https://ipfs.io/ipfs/" << manifest_ipfs_hash << std::endl;
+            std::cout << "🌐 Local gateway: " << ipfs_gateway << "/ipfs/" << manifest_ipfs_hash << std::endl;
+        }
+    }
+
+    // Verify CAS files can be retrieved from IPFS
+    void verify_ipfs_retrieval() {
+        std::cout << "\n🔍 Verifying IPFS retrieval..." << std::endl;
+
+        size_t verified_count = 0;
+        for (const auto& [cas_id, ipfs_hash] : cas_to_ipfs_map) {
+            std::string cmd = "ipfs cat " + ipfs_hash + " | wc -c";
+            try {
+                std::string output = exec_command(cmd);
+                int size = std::stoi(output);
+                if (size > 0) {
+                    verified_count++;
+                    std::cout << "✅ " << cas_id << " (" << size << " bytes)" << std::endl;
+                } else {
+                    std::cout << "❌ " << cas_id << " (empty or failed)" << std::endl;
+                }
+            } catch (const std::exception& e) {
+                std::cout << "❌ " << cas_id << " (verification failed)" << std::endl;
+            }
+        }
+
+        std::cout << "🎯 Verification complete: " << verified_count << "/" << cas_to_ipfs_map.size() << " objects verified" << std::endl;
+    }
+
+    void show_ipfs_stats() {
+        std::cout << "\n📊 IPFS Integration Stats:" << std::endl;
+        std::cout << "   Database root: " << db_root << std::endl;
+        std::cout << "   IPFS gateway: " << ipfs_gateway << std::endl;
+        std::cout << "   CAS objects on IPFS: " << cas_to_ipfs_map.size() << std::endl;
+
+        try {
+            std::string repo_stats = exec_command("ipfs repo stat");
+            std::cout << "   IPFS repo stats:\n" << repo_stats << std::endl;
+        } catch (const std::exception& e) {
+            std::cout << "   IPFS repo stats: unavailable" << std::endl;
+        }
+    }
+
+private:
+    std::string get_timestamp() {
+        auto now = std::chrono::system_clock::now();
+        auto time_t = std::chrono::system_clock::to_time_t(now);
+        std::stringstream ss;
+        ss << std::put_time(std::gmtime(&time_t), "%Y-%m-%dT%H:%M:%SZ");
+        return ss.str();
+    }
+};
+
+int main() {
+    std::cout << "🌍 CAS-IPFS Integration for Flimsy CouchDB" << std::endl;
+
+    CASIPFSIntegrator integrator("build/flimsy_couch_data");
+
+    // Upload all CAS files to IPFS
+    integrator.upload_all_cas_files();
+
+    // Create IPFS manifest
+    integrator.create_ipfs_manifest();
+
+    // Verify retrieval
+    integrator.verify_ipfs_retrieval();
+
+    // Show stats
+    integrator.show_ipfs_stats();
+
+    std::cout << "✅ CAS-IPFS integration complete!" << std::endl;
+    return 0;
+}

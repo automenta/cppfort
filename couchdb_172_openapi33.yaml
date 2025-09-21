@@ -1,0 +1,479 @@
+openapi: 3.3.0
+info:
+  title: CouchDB 1.7.2 Grammar Analytics API
+  description: |
+    Flimsy C++ file-based database API compatible with CouchDB 1.7.2 interface.
+    Provides trustless storage with zstd/lz4 compression and SHA256 integrity verification.
+  version: 1.7.2-flimsy
+  contact:
+    name: CPPFort Grammar Analytics Team
+    url: https://github.com/cppfort/grammar-analytics
+  license:
+    name: AGPL-3.0
+    url: https://www.gnu.org/licenses/agpl-3.0.html
+
+servers:
+  - url: http://localhost:5984
+    description: Local flimsy CouchDB server
+  - url: http://localhost:8080/couchdb
+    description: Alternative port for flimsy database
+
+paths:
+  /_all_dbs:
+    get:
+      summary: List all databases
+      description: Returns list of all available databases in the flimsy file store
+      operationId: getAllDatabases
+      responses:
+        '200':
+          description: List of database names
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                example: ["grammar_analysis", "mcp_sessions", "compilation_artifacts"]
+
+  /{db}:
+    parameters:
+      - name: db
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Database name
+        example: grammar_analysis
+
+    put:
+      summary: Create database
+      description: Creates a new database (collection directory in file system)
+      operationId: createDatabase
+      responses:
+        '201':
+          description: Database created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseResponse'
+        '412':
+          description: Database already exists
+
+    get:
+      summary: Get database info
+      description: Returns database information including document count and storage stats
+      operationId: getDatabaseInfo
+      responses:
+        '200':
+          description: Database information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseInfo'
+
+    delete:
+      summary: Delete database
+      description: Removes database and all documents (recursive directory deletion)
+      operationId: deleteDatabase
+      responses:
+        '200':
+          description: Database deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseResponse'
+
+  /{db}/_all_docs:
+    parameters:
+      - name: db
+        in: path
+        required: true
+        schema:
+          type: string
+
+    get:
+      summary: List all documents
+      description: Returns list of all document IDs with integrity hashes
+      operationId: getAllDocuments
+      parameters:
+        - name: include_docs
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: Include full document content
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+          description: Maximum number of documents to return
+      responses:
+        '200':
+          description: Document list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllDocsResponse'
+
+  /{db}/_design/{ddoc}/_view/{view}:
+    parameters:
+      - name: db
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: ddoc
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Design document name
+        example: analytics
+      - name: view
+        in: path
+        required: true
+        schema:
+          type: string
+        description: View name
+        example: grammar_issues_by_session
+
+    get:
+      summary: Query MapReduce view
+      description: Execute flimsy MapReduce view with pattern matching
+      operationId: queryView
+      parameters:
+        - name: key
+          in: query
+          schema:
+            type: string
+          description: Exact key to match
+        - name: startkey
+          in: query
+          schema:
+            type: string
+          description: Start key for range queries
+        - name: endkey
+          in: query
+          schema:
+            type: string
+          description: End key for range queries
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+          description: Maximum number of rows to return
+        - name: reduce
+          in: query
+          schema:
+            type: boolean
+            default: true
+          description: Execute reduce function
+      responses:
+        '200':
+          description: View query results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewResponse'
+
+  /{db}/{docid}:
+    parameters:
+      - name: db
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: docid
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Document ID (content hash based)
+
+    get:
+      summary: Get document
+      description: Retrieve document with trustless integrity verification
+      operationId: getDocument
+      responses:
+        '200':
+          description: Document retrieved and verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+          headers:
+            X-Content-Hash:
+              schema:
+                type: string
+              description: SHA256 hash of document content
+            X-Compression:
+              schema:
+                type: string
+                enum: [zstd, lz4, none]
+              description: Compression algorithm used
+        '404':
+          description: Document not found
+        '409':
+          description: Document integrity verification failed
+
+    put:
+      summary: Store document
+      description: Store document with compression and integrity hashing
+      operationId: storeDocument
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Document'
+      responses:
+        '201':
+          description: Document stored successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentResponse'
+          headers:
+            X-Content-Hash:
+              schema:
+                type: string
+              description: SHA256 hash of stored content
+        '409':
+          description: Document already exists with different content
+
+    delete:
+      summary: Delete document
+      description: Remove document and its integrity metadata
+      operationId: deleteDocument
+      responses:
+        '200':
+          description: Document deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentResponse'
+
+  /_stats:
+    get:
+      summary: Database statistics
+      description: Returns compression and integrity statistics for all databases
+      operationId: getStats
+      responses:
+        '200':
+          description: Database statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsResponse'
+
+  /_compact:
+    post:
+      summary: Compact database
+      description: Optimize storage by recompressing and removing gaps
+      operationId: compactDatabase
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                target_compression:
+                  type: string
+                  enum: [zstd, lz4]
+                  description: Target compression algorithm
+                force_recompress:
+                  type: boolean
+                  default: false
+                  description: Force recompression of all documents
+      responses:
+        '202':
+          description: Compaction started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  task_id:
+                    type: string
+
+components:
+  schemas:
+    DatabaseResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        database:
+          type: string
+
+    DatabaseInfo:
+      type: object
+      properties:
+        db_name:
+          type: string
+        doc_count:
+          type: integer
+        doc_del_count:
+          type: integer
+        update_seq:
+          type: integer
+        purge_seq:
+          type: integer
+        compact_running:
+          type: boolean
+        disk_size:
+          type: integer
+        data_size:
+          type: integer
+        instance_start_time:
+          type: string
+          format: date-time
+        disk_format_version:
+          type: integer
+        committed_update_seq:
+          type: integer
+        compression_stats:
+          type: object
+          properties:
+            algorithm:
+              type: string
+              enum: [zstd, lz4]
+            total_compressed_size:
+              type: integer
+            total_original_size:
+              type: integer
+            compression_ratio:
+              type: number
+            integrity_checks_passed:
+              type: integer
+            integrity_checks_failed:
+              type: integer
+
+    AllDocsResponse:
+      type: object
+      properties:
+        total_rows:
+          type: integer
+        offset:
+          type: integer
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              key:
+                type: string
+              value:
+                type: object
+                properties:
+                  rev:
+                    type: string
+                  content_hash:
+                    type: string
+                  compression:
+                    type: string
+              doc:
+                $ref: '#/components/schemas/Document'
+
+    ViewResponse:
+      type: object
+      properties:
+        total_rows:
+          type: integer
+        offset:
+          type: integer
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              key:
+                oneOf:
+                  - type: string
+                  - type: array
+                  - type: object
+              value:
+                oneOf:
+                  - type: string
+                  - type: number
+                  - type: object
+                  - type: array
+
+    Document:
+      type: object
+      properties:
+        _id:
+          type: string
+          description: Document ID (hash-based)
+        _rev:
+          type: string
+          description: Revision (content hash)
+        type:
+          type: string
+          enum: [grammar_analysis, mcp_debug_session, compilation_artifact, betanet_operation]
+        timestamp:
+          type: string
+          format: date-time
+      additionalProperties: true
+
+    DocumentResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        id:
+          type: string
+        rev:
+          type: string
+        content_hash:
+          type: string
+
+    StatsResponse:
+      type: object
+      properties:
+        total_databases:
+          type: integer
+        total_documents:
+          type: integer
+        total_disk_size:
+          type: integer
+        total_data_size:
+          type: integer
+        compression_ratio:
+          type: number
+        integrity_status:
+          type: object
+          properties:
+            verified_documents:
+              type: integer
+            failed_verifications:
+              type: integer
+            last_check:
+              type: string
+              format: date-time
+        databases:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/DatabaseInfo'
+
+  securitySchemes:
+    BasicAuth:
+      type: http
+      scheme: basic
+      description: Basic authentication (optional for flimsy mode)
+
+security:
+  - BasicAuth: []
+  - {}
+
+externalDocs:
+  description: CouchDB 1.7.2 Documentation
+  url: https://docs.couchdb.org/en/1.7.2/
