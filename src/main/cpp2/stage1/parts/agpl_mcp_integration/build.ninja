@@ -1,0 +1,7 @@
+rule compile
+  command = g++-13 -std=c++20 -g -I /Users/jim/work/cppfort/src/main/cpp -I /Users/jim/work/cppfort/src/main/cpp2/stage1 $in -o $out
+  description = Compile $in to $out
+
+build build/agpl_mcp_compliance: compile agpl_mcp_compliance.cpp2
+
+default build/agpl_mcp_compliance

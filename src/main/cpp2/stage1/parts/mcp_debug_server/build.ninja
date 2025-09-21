@@ -1,7 +1,35 @@
-rule compile
-  command = g++-13 -std=c++20 -g -I /Users/jim/work/cppfort/src/main/cpp -I /Users/jim/work/cppfort/src/main/cpp2/stage1 $in -o $out
-  description = Compile $in to $out
+# Ninja build file for mcp_debug_server: Minimal MCP debug server (mock backend)
 
-build build/mcp_debug_server: compile mcp_debug_server.cpp
+# Variables
+cpp2_files = mcp_debug_server.cpp2
+cpp_files = mcp_debug_server.cpp
+binaries = mcp_debug_server
+builddir = .
+stage1_bin = ../../../../../../build/stage1_transpiler  # Relative path to stage1 binary
+cxx = g++-13
+cxxflags = -std=c++20 -pedantic -Wall -Wextra -I../../../../../../src/main/cpp -I../../../../../../src/main/cpp2/stage1
+ldflags = -lcurl
 
-default build/mcp_debug_server
+# Rules
+rule transpile_cpp2
+  description = Transpiling $in -> $out
+  command = $stage1_bin --forward $in $out
+
+rule cxx
+  description = Compiling $in -> $out
+  command = $cxx $cxxflags $ldflags $in -o $out
+  depfile = $out.d
+  deps = gcc
+
+# Build statements
+build mcp_debug_server.cpp: transpile_cpp2 mcp_debug_server.cpp2
+
+build mcp_debug_server: cxx mcp_debug_server.cpp
+
+# Default target
+default mcp_debug_server
+
+# Clean
+build clean: phony
+  command = rm -f $cpp_files $binaries
+

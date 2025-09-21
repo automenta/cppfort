@@ -1,0 +1,69 @@
+GNU AFFERO GENERAL PUBLIC LICENSE
+Version 3, 19 November 2007
+
+Copyright (C) 2024 CppFort Trustless Compiler Project
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+Additional permissions under GNU GPL version 3 section 7:
+
+If you modify this Program, or any covered work, by linking or combining it
+with cryptographic libraries, Betanet protocol implementations, or content-
+addressable storage systems (or modified versions of those components),
+containing parts covered by the terms of their respective licenses, the
+licensors of this Program grant you additional permission to convey the
+resulting work.
+
+AGPL Network Service Provision:
+If you run a modified version of this software as a network service, including
+but not limited to:
+- Compilation-as-a-Service using this compiler
+- Betanet node services using this codebase
+- CAS-DAG storage services based on this implementation
+- MCP debugging services derived from this code
+
+You MUST provide users of that service access to the complete corresponding
+source code of your modified version, including any additional components,
+configuration files, and deployment scripts necessary to run the service.
+
+The source code must be available via:
+1. HTTP/HTTPS download with no authentication required
+2. Betanet self-certifying identifier (if applicable)
+3. Content-addressable storage with publicly accessible hash
+4. Any other method that ensures persistent, unrestricted access
+
+BETANET COMPATIBILITY CLAUSE:
+Any distribution of this software that integrates with Betanet protocol MUST:
+1. Preserve the trustless, decentralized nature of the system
+2. Not introduce centralized dependencies that could compromise censorship resistance
+3. Maintain compatibility with the SLSA4+ provenance requirements
+4. Ensure all modifications are verifiable through the CAS-DAG system
+
+COPYLEFT STRENGTHENING:
+This software is designed to remain free and open source. Any attempt to:
+- Create proprietary derivatives
+- Circumvent copyleft requirements through legal or technical means
+- Distribute binary-only versions for network services
+- Restrict user access to source code modifications
+
+Shall be considered a violation of this license and subject to enforcement
+action by the copyright holders.
+
+BOUNTY AND ECONOMIC INTEGRATION:
+Participation in Betanet economic incentives (Cashu payments, bounty systems,
+etc.) does not exempt any party from AGPL obligations. All code receiving
+economic rewards through the Betanet ecosystem remains subject to these
+copyleft requirements.
+
+For the full text of the GNU Affero General Public License v3, see:
+https://www.gnu.org/licenses/agpl-3.0.html

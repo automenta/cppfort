@@ -1,0 +1,6 @@
+// Stage 3 ISAM Cursor Header
+
+stage3_isam_cursor: type = {
+    open: (filename: std::string) -> bool = cpp2::cpp2_default;
+    close: () -> void = cpp2::cpp2_default;
+}

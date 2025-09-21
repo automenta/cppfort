@@ -1,0 +1,73 @@
+#!/bin/bash
+# cpp2g - C++2 compiler with integrated MCP debugging (like gdb for c++)
+# Usage: cpp2g [ninja target] or cpp2g [file.cpp2]
+
+MCP_SERVER="./src/main/cpp2/stage1/parts/mcp_debug_server/build/mcp_debug_server"
+DEBUG_DIR="build/cpp2g_debug"
+NVIDIA_API_KEY="${NVIDIA_API_KEY:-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}"
+
+mkdir -p "$DEBUG_DIR"
+
+# Run ninja or direct compilation
+if [ $# -eq 0 ]; then
+    CMD="ninja"
+elif [[ "$1" == *.cpp2 ]]; then
+    CMD="./build/stage1_transpiler $1"
+else
+    CMD="ninja $*"
+fi
+
+echo "Running: $CMD"
+
+# Execute and monitor for errors
+# Capture build output to file first
+BUILD_LOG="$DEBUG_DIR/build_$(date +%s).log"
+$CMD > "$BUILD_LOG" 2>&1
+BUILD_RESULT=$?
+
+echo "Build output captured to: $BUILD_LOG"
+
+# Parse errors from completed build
+ERROR_COUNT=0
+while IFS= read -r line; do
+    if echo "$line" | grep -qE "error.*\.cpp2:[0-9]+:"; then
+        ERROR_FILE=$(echo "$line" | grep -oE "[^:]*\.cpp2")
+        ERROR_LINE=$(echo "$line" | grep -oE ":[0-9]+:" | tr -d ':')
+
+        if [[ -f "$ERROR_FILE" ]]; then
+            ERROR_COUNT=$((ERROR_COUNT + 1))
+            echo "🔍 Error $ERROR_COUNT: $ERROR_FILE:$ERROR_LINE"
+
+            # Generate MCP turn-taking session
+            SESSION_ID="cpp2g-err$ERROR_COUNT-$(date +%s)"
+            SESSION_LOG="$DEBUG_DIR/mcp_$SESSION_ID.json"
+
+            echo "📱 Starting MCP debug turn for $ERROR_FILE:$ERROR_LINE"
+
+            # Execute MCP turn sequence
+            {
+                echo '{"cmd":"init"}'
+                echo '{"cmd":"load","sess":"'$SESSION_ID'","source":"'$ERROR_FILE'","entry":"main"}'
+                echo '{"cmd":"break","sess":"'$SESSION_ID'","where":"'$ERROR_LINE'"}'
+                echo '{"cmd":"step","sess":"'$SESSION_ID'"}'
+                echo '{"cmd":"teardown","sess":"'$SESSION_ID'"}'
+            } | $MCP_SERVER > "$SESSION_LOG" 2>&1
+
+            echo "✅ MCP turn complete: $SESSION_LOG"
+
+            # Extract trace file from MCP response
+            TRACE_FILE=$(grep -o '"trace_file":"[^"]*"' "$SESSION_LOG" | cut -d'"' -f4)
+            if [[ -n "$TRACE_FILE" ]]; then
+                echo "🔬 Debug trace: $TRACE_FILE"
+            fi
+        fi
+    fi
+done < "$BUILD_LOG"
+
+if [[ $ERROR_COUNT -gt 0 ]]; then
+    echo "🚨 Build failed with $ERROR_COUNT errors - MCP debug turns completed"
+else
+    echo "✅ Build succeeded"
+fi
+
+echo "Build complete. Debug sessions available in $DEBUG_DIR/"

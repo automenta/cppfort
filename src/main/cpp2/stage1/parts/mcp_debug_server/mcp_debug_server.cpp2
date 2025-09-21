@@ -1,0 +1,258 @@
+// Minimal MCP Debug Server (mock backend) - C++20, no external deps
+#include <iostream>
+#include <string>
+#include <map>
+#include <vector>
+#include <optional>
+#include <fstream>
+#include <sstream>
+#include <chrono>
+#include <filesystem>
+#include <cstdlib>
+#include <cctype>
+#include "../../mcp_debug.h"
+
+namespace fs = std::filesystem;
+
+struct Session {
+    std::string id;
+    std::string source;
+    std::string entry;
+    std::vector<std::string> breakpoints;
+    std::vector<std::string> watches;
+    int step_count = 0;
+    bool loaded = false;
+    bool active = true;
+    std::string trace_file;
+    std::vector<std::string> agenda; // optional build agenda
+};
+
+static std::map<std::string, Session> g_sessions;
+
+// ---- Minimal JSON helpers (tolerant, string-only extraction) ----
+static inline std::string trim(const std::string& s) {
+    size_t b = 0, e = s.size();
+    while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
+    while (e > b && std::isspace(static_cast<unsigned char>(s[e-1]))) --e;
+    return s.substr(b, e - b);
+}
+
+static std::optional<std::string> json_get_string(const std::string& json, const std::string& key) {
+    // very small helper for patterns like "\"key\":\"value\""
+    const std::string pat = "\"" + key + "\"";
+    auto kpos = json.find(pat);
+    if (kpos == std::string::npos) return std::nullopt;
+    auto cpos = json.find(':', kpos + pat.size());
+    if (cpos == std::string::npos) return std::nullopt;
+    // skip spaces
+    size_t i = cpos + 1;
+    while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
+    if (i >= json.size()) return std::nullopt;
+    if (json[i] == '"') {
+        size_t start = ++i;
+        std::ostringstream out;
+        bool esc = false;
+        for (; i < json.size(); ++i) {
+            char ch = json[i];
+            if (esc) { out << ch; esc = false; continue; }
+            if (ch == '\\') { esc = true; continue; }
+            if (ch == '"') break;
+            out << ch;
+        }
+        return out.str();
+    }
+    // non-string: read until comma/brace
+    size_t start = i;
+    while (i < json.size() && json[i] != ',' && json[i] != '}' && json[i] != '\n') ++i;
+    return trim(json.substr(start, i - start));
+}
+
+static std::string now_iso8601() {
+    using namespace std::chrono;
+    auto tp = system_clock::now();
+    std::time_t tt = system_clock::to_time_t(tp);
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&tt));
+    return buf;
+}
+
+static std::string trace_dir() {
+    const char* env = std::getenv("MCP_TRACE_DIR");
+    if (env && *env) return std::string(env);
+    return std::string("build/debug_traces");
+}
+
+static void ensure_dir(const std::string& dir) {
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+}
+
+static void append_trace(Session& s, const std::string& entry_json) {
+    if (s.trace_file.empty()) return;
+    std::ofstream out(s.trace_file, std::ios::app);
+    if (!out) return;
+    out << entry_json << "\n";
+}
+
+static void respond(const std::string& payload) {
+    std::cout << payload << "\n";
+    std::cout.flush();
+}
+
+static std::string ok_resp(const std::string& cmd, const std::string& sess, const std::string& extra = "") {
+    std::ostringstream oss;
+    oss << "{\"status\":\"ok\",\"cmd\":\"" << cmd << "\"";
+    if (!sess.empty()) oss << ",\"sess\":\"" << sess << "\"";
+    if (!extra.empty()) oss << "," << extra;
+    oss << "}";
+    return oss.str();
+}
+
+static std::string err_resp(const std::string& cmd, const std::string& msg) {
+    std::ostringstream oss;
+    oss << "{\"status\":\"error\",\"cmd\":\"" << cmd << "\"";
+    oss << ",\"message\":\"" << msg << "\"}";
+    return oss.str();
+}
+
+static void handle_init(const std::string& line) {
+    (void)line;
+    respond("{\"status\":\"ok\",\"cmd\":\"init\",\"features\":[\"stepping\",\"watches\",\"agenda\"]}");
+}
+
+static Session& get_or_create_session(const std::string& sess_id) {
+    auto it = g_sessions.find(sess_id);
+    if (it != g_sessions.end()) return it->second;
+    Session s;
+    s.id = sess_id;
+    const std::string dir = trace_dir();
+    ensure_dir(dir);
+    s.trace_file = dir + "/" + sess_id + ".json";
+    // Start trace file fresh
+    std::ofstream header(s.trace_file, std::ios::trunc);
+    if (header) {
+        header << "{\"session\":\"" << sess_id << "\",\"ts\":\"" << now_iso8601() << "\"}" << "\n";
+    }
+    auto [ins_it, _] = g_sessions.emplace(sess_id, std::move(s));
+    return ins_it->second;
+}
+
+static void handle_load(const std::string& line) {
+    auto sess = json_get_string(line, "sess");
+    auto src  = json_get_string(line, "source");
+    auto ent  = json_get_string(line, "entry");
+    if (!sess || !src || !ent) { respond(err_resp("load", "missing fields")); return; }
+    Session& s = get_or_create_session(*sess);
+    s.source = *src;
+    s.entry = *ent;
+    s.loaded = true;
+    append_trace(s, "{\"event\":\"load\",\"source\":\"" + *src + "\",\"entry\":\"" + *ent + "\"}");
+    respond(ok_resp("load", *sess, std::string("\"trace_file\":\"") + s.trace_file + "\""));
+}
+
+static void handle_break(const std::string& line) {
+    auto sess = json_get_string(line, "sess");
+    auto where = json_get_string(line, "where");
+    if (!sess || !where) { respond(err_resp("break", "missing fields")); return; }
+    Session& s = get_or_create_session(*sess);
+    s.breakpoints.push_back(*where);
+    append_trace(s, "{\"event\":\"break\",\"where\":\"" + *where + "\"}");
+    respond(ok_resp("break", *sess));
+}
+
+static void handle_watch(const std::string& line) {
+    auto sess = json_get_string(line, "sess");
+    auto expr = json_get_string(line, "expr");
+    if (!sess || !expr) { respond(err_resp("watch", "missing fields")); return; }
+    Session& s = get_or_create_session(*sess);
+    s.watches.push_back(*expr);
+    append_trace(s, "{\"event\":\"watch\",\"expr\":\"" + *expr + "\"}");
+    respond(ok_resp("watch", *sess));
+}
+
+static void handle_continue(const std::string& line) {
+    auto sess = json_get_string(line, "sess");
+    if (!sess) { respond(err_resp("continue", "missing sess")); return; }
+    Session& s = get_or_create_session(*sess);
+    // Mock: halt immediately at first breakpoint or entry
+    std::ostringstream ev;
+    ev << "{\"event\":\"halt\",\"pc\":\"" << (s.entry.empty()?"main":s.entry) << "\",\"locals\":{}}";
+    append_trace(s, ev.str());
+    respond(ok_resp("continue", *sess, "\"state\":\"halted\""));
+}
+
+static void handle_step(const std::string& line) {
+    auto sess = json_get_string(line, "sess");
+    if (!sess) { respond(err_resp("step", "missing sess")); return; }
+    Session& s = get_or_create_session(*sess);
+    s.step_count++;
+    // Mock locals/watches update
+    std::ostringstream ev;
+    ev << "{\"event\":\"step\",\"n\":" << s.step_count << ",\"watches\":{";
+    for (size_t i = 0; i < s.watches.size(); ++i) {
+        if (i) ev << ",";
+        ev << "\"" << s.watches[i] << "\":\"mock_" << (s.step_count) << "\"";
+    }
+    ev << "}}";
+    append_trace(s, ev.str());
+    respond(ok_resp("step", *sess, std::string("\"n\":") + std::to_string(s.step_count)));
+}
+
+static void handle_teardown(const std::string& line) {
+    auto sess = json_get_string(line, "sess");
+    if (!sess) { respond(err_resp("teardown", "missing sess")); return; }
+    auto it = g_sessions.find(*sess);
+    if (it != g_sessions.end()) {
+        append_trace(it->second, "{\"event\":\"teardown\"}");
+        g_sessions.erase(it);
+    }
+    respond(ok_resp("teardown", *sess));
+}
+
+static void handle_build_agenda(const std::string& line) {
+    auto sess = json_get_string(line, "sess");
+    if (!sess) { respond(err_resp("build_agenda", "missing sess")); return; }
+    Session& s = get_or_create_session(*sess);
+    // Minimal placeholder agenda
+    s.agenda = {"target:bootstrap", "target:stage1", "target:tests:smoke"};
+    append_trace(s, "{\"event\":\"agenda\",\"size\":3}");
+    respond(ok_resp("build_agenda", *sess, "\"size\":3"));
+}
+
+static void handle_build_next(const std::string& line) {
+    auto sess = json_get_string(line, "sess");
+    if (!sess) { respond(err_resp("build_next", "missing sess")); return; }
+    Session& s = get_or_create_session(*sess);
+    if (s.agenda.empty()) { respond(ok_resp("build_next", *sess, "\"done\":true")); return; }
+    std::string tgt = s.agenda.front();
+    s.agenda.erase(s.agenda.begin());
+    append_trace(s, std::string("{\"event\":\"built\",\"target\":\"") + tgt + "\"}");
+    respond(ok_resp("build_next", *sess, std::string("\"target\":\"") + tgt + "\""));
+}
+
+int main() {
+    // Enable inline debug prints if desired
+    // mcp::DebugContext::enable();
+
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
+
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        auto cmd = json_get_string(line, "cmd");
+        if (!cmd) { respond(err_resp("unknown", "missing cmd")); continue; }
+        const std::string c = *cmd;
+        if (c == "init") { handle_init(line); }
+        else if (c == "load") { handle_load(line); }
+        else if (c == "break") { handle_break(line); }
+        else if (c == "watch") { handle_watch(line); }
+        else if (c == "continue") { handle_continue(line); }
+        else if (c == "step") { handle_step(line); }
+        else if (c == "teardown") { handle_teardown(line); }
+        else if (c == "build_agenda") { handle_build_agenda(line); }
+        else if (c == "build_next") { handle_build_next(line); }
+        else { respond(err_resp(c, "unsupported command")); }
+    }
+    return 0;
+}
+

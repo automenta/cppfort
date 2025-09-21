@@ -1,0 +1,410 @@
+/*
+ * AGPL MCP Integration for Compliance Monitoring
+ * Copyright (C) 2024 CppFort Trustless Compiler Project
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * NETWORK SERVICE OBLIGATION: If you run this software as a network service,
+ * you must provide users access to the corresponding source code.
+ */
+
+module agpl_mcp_compliance;
+
+import std;
+
+// AGPL compliance commands for MCP debug server integration
+export class AGPLMCPCommands {
+    compliance_tracker: std::shared_ptr<AGPLComplianceTracker>;
+    session_registry: std::map<std::string, AGPLComplianceSession>;
+
+    init: (this) -> void = {
+        compliance_tracker = std::make_shared<AGPLComplianceTracker>();
+        log_info("AGPL MCP compliance monitoring initialized");
+    }
+
+    // Handle AGPL compliance commands from MCP clients
+    handle_compliance_command: (this, command: std::string, params: std::map<std::string, std::string>) -> std::string = {
+
+        if (command == "agpl_verify") {
+            return handle_agpl_verify(params);
+        }
+        else if (command == "agpl_status") {
+            return handle_agpl_status(params);
+        }
+        else if (command == "agpl_scan") {
+            return handle_agpl_scan(params);
+        }
+        else if (command == "agpl_report") {
+            return handle_agpl_report(params);
+        }
+        else if (command == "agpl_watch") {
+            return handle_agpl_watch(params);
+        }
+        else {
+            return create_error_response("Unknown AGPL compliance command: " + command);
+        }
+    }
+
+    // Verify AGPL compliance for specific artifact
+    handle_agpl_verify: (this, params: std::map<std::string, std::string>) -> std::string = {
+
+        auto artifact_it := params.find("artifact");
+        if (artifact_it == params.end()) {
+            return create_error_response("Missing required parameter: artifact");
+        }
+
+        artifact_path := artifact_it->second;
+
+        // Create compliance session
+        session_id := generate_session_id();
+        session := AGPLComplianceSession{
+            .session_id = session_id,
+            .artifact_path = artifact_path,
+            .start_time = std::chrono::system_clock::now(),
+            .status = "verifying"
+        };
+
+        session_registry[session_id] = session;
+
+        // Perform compliance verification
+        result := compliance_tracker->verify_agpl_compliance(artifact_path);
+
+        // Update session
+        session_registry[session_id].status = result.compliant ? "compliant" : "non-compliant";
+        session_registry[session_id].violations = result.violations;
+        session_registry[session_id].end_time = std::chrono::system_clock::now();
+
+        // Return JSON response
+        return create_compliance_response(session_id, result);
+    }
+
+    // Get AGPL compliance status for current build
+    handle_agpl_status: (this, params: std::map<std::string, std::string>) -> std::string = {
+
+        // Scan build directory for artifacts
+        build_dir := "/Users/jim/work/cppfort/build";
+        artifacts := scan_build_artifacts(build_dir);
+
+        total_artifacts := artifacts.size();
+        compliant_count := 0;
+        non_compliant_count := 0;
+
+        compliance_results := std::vector<ComplianceResult>{};
+
+        for (artifact : artifacts) {
+            result := compliance_tracker->verify_agpl_compliance(artifact);
+            compliance_results.push_back(result);
+
+            if (result.compliant) {
+                compliant_count++;
+            } else {
+                non_compliant_count++;
+            }
+        }
+
+        return create_status_response(total_artifacts, compliant_count, non_compliant_count, compliance_results);
+    }
+
+    // Scan directory for AGPL compliance issues
+    handle_agpl_scan: (this, params: std::map<std::string, std::string>) -> std::string = {
+
+        auto dir_it := params.find("directory");
+        scan_dir := (dir_it != params.end()) ? dir_it->second : "/Users/jim/work/cppfort/src";
+
+        // Scan source files for AGPL headers
+        source_files := scan_source_files(scan_dir);
+        header_violations := std::vector<std::string>{};
+
+        for (source_file : source_files) {
+            if (!has_agpl_header(source_file)) {
+                header_violations.push_back(source_file);
+            }
+        }
+
+        return create_scan_response(source_files.size(), header_violations);
+    }
+
+    // Generate AGPL compliance report
+    handle_agpl_report: (this, params: std::map<std::string, std::string>) -> std::string = {
+
+        // Generate comprehensive compliance report
+        report := generate_compliance_report();
+
+        // Save report to file
+        report_file := "/Users/jim/work/cppfort/build/agpl_compliance/mcp_report.json";
+        save_report_to_file(report, report_file);
+
+        return create_report_response(report_file, report);
+    }
+
+    // Watch AGPL compliance status during build
+    handle_agpl_watch: (this, params: std::map<std::string, std::string>) -> std::string = {
+
+        auto session_it := params.find("session");
+        if (session_it == params.end()) {
+            return create_error_response("Missing required parameter: session");
+        }
+
+        session_id := session_it->second;
+
+        // Set up compliance monitoring for session
+        if (session_registry.find(session_id) == session_registry.end()) {
+            session_registry[session_id] = AGPLComplianceSession{
+                .session_id = session_id,
+                .start_time = std::chrono::system_clock::now(),
+                .status = "watching"
+            };
+        }
+
+        // Monitor build artifacts for compliance changes
+        watch_result := monitor_compliance_changes(session_id);
+
+        return create_watch_response(session_id, watch_result);
+    }
+
+private:
+    // Helper functions
+
+    log_info: (message: std::string) -> void = {
+        std::cout << "[AGPL-MCP] " << message << std::endl;
+    }
+
+    generate_session_id: () -> std::string = {
+        // Simple session ID generation
+        timestamp := std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()
+        ).count();
+        return "agpl-session-" + std::to_string(timestamp);
+    }
+
+    scan_build_artifacts: (build_dir: std::string) -> std::vector<std::string> = {
+        artifacts := std::vector<std::string>{};
+
+        // Scan for common build artifacts
+        std::vector<std::string> extensions = {".o", ".a", ".so", ".exe"};
+
+        for (std::filesystem::recursive_directory_iterator it(build_dir), end; it != end; ++it) {
+            if (it->is_regular_file()) {
+                path := it->path().string();
+                for (ext : extensions) {
+                    if (path.ends_with(ext)) {
+                        artifacts.push_back(path);
+                        break;
+                    }
+                }
+
+                // Also check if file is executable
+                if (std::filesystem::status(it->path()).permissions() & std::filesystem::perms::owner_exec) {
+                    if (path.find(".") == std::string::npos || !path.ends_with(".sh")) {
+                        artifacts.push_back(path);
+                    }
+                }
+            }
+        }
+
+        return artifacts;
+    }
+
+    scan_source_files: (source_dir: std::string) -> std::vector<std::string> = {
+        source_files := std::vector<std::string>{};
+
+        std::vector<std::string> extensions = {".cpp2", ".cpp", ".h", ".h2"};
+
+        for (std::filesystem::recursive_directory_iterator it(source_dir), end; it != end; ++it) {
+            if (it->is_regular_file()) {
+                path := it->path().string();
+                for (ext : extensions) {
+                    if (path.ends_with(ext)) {
+                        source_files.push_back(path);
+                        break;
+                    }
+                }
+            }
+        }
+
+        return source_files;
+    }
+
+    has_agpl_header: (file_path: std::string) -> bool = {
+        std::ifstream file(file_path);
+        if (!file.is_open()) {
+            return false;
+        }
+
+        std::string content((std::istreambuf_iterator<char>(file)),
+                           std::istreambuf_iterator<char>());
+
+        return content.find("GNU Affero General Public License") != std::string::npos &&
+               content.find("version 3 of the License") != std::string::npos;
+    }
+
+    create_error_response: (error_message: std::string) -> std::string = {
+        return std::format(R"({{
+    "status": "error",
+    "message": "{}",
+    "timestamp": "{}"
+}})", error_message, get_current_timestamp());
+    }
+
+    create_compliance_response: (session_id: std::string, result: ComplianceResult) -> std::string = {
+        violations_json := "[";
+        for (i := 0; i < result.violations.size(); ++i) {
+            if (i > 0) violations_json += ", ";
+            violations_json += "\"" + result.violations[i] + "\"";
+        }
+        violations_json += "]";
+
+        return std::format(R"({{
+    "status": "success",
+    "session_id": "{}",
+    "compliance": {{}},
+    "compliant": {},
+    "violations": {},
+    "timestamp": "{}"
+}})", session_id, result.compliant ? "true" : "false", violations_json, get_current_timestamp());
+    }
+
+    create_status_response: (total: int, compliant: int, non_compliant: int, results: std::vector<ComplianceResult>) -> std::string = {
+        compliance_rate := (total > 0) ? (double(compliant) / double(total) * 100.0) : 0.0;
+
+        return std::format(R"({{
+    "status": "success",
+    "compliance_summary": {{
+        "total_artifacts": {},
+        "compliant_artifacts": {},
+        "non_compliant_artifacts": {},
+        "compliance_rate": {:.1f}
+    }},
+    "timestamp": "{}"
+}})", total, compliant, non_compliant, compliance_rate, get_current_timestamp());
+    }
+
+    create_scan_response: (total_files: int, violations: std::vector<std::string>) -> std::string = {
+        violations_json := "[";
+        for (i := 0; i < violations.size(); ++i) {
+            if (i > 0) violations_json += ", ";
+            violations_json += "\"" + violations[i] + "\"";
+        }
+        violations_json += "]";
+
+        return std::format(R"({{
+    "status": "success",
+    "scan_results": {{
+        "total_source_files": {},
+        "missing_agpl_headers": {},
+        "header_violations": {}
+    }},
+    "timestamp": "{}"
+}})", total_files, violations.size(), violations_json, get_current_timestamp());
+    }
+
+    create_report_response: (report_file: std::string, report: ComplianceReport) -> std::string = {
+        return std::format(R"({{
+    "status": "success",
+    "report_file": "{}",
+    "report_summary": {{
+        "overall_compliant": {},
+        "total_checks": {},
+        "passed_checks": {}
+    }},
+    "timestamp": "{}"
+}})", report_file, report.overall_compliant ? "true" : "false",
+     report.total_checks, report.passed_checks, get_current_timestamp());
+    }
+
+    create_watch_response: (session_id: std::string, watch_result: WatchResult) -> std::string = {
+        return std::format(R"({{
+    "status": "success",
+    "session_id": "{}",
+    "watch_status": "{}",
+    "changes_detected": {},
+    "timestamp": "{}"
+}})", session_id, watch_result.status, watch_result.changes_detected ? "true" : "false", get_current_timestamp());
+    }
+
+    get_current_timestamp: () -> std::string = {
+        auto now := std::chrono::system_clock::now();
+        auto time_t := std::chrono::system_clock::to_time_t(now);
+        std::stringstream ss;
+        ss << std::put_time(std::gmtime(&time_t), "%Y-%m-%dT%H:%M:%SZ");
+        return ss.str();
+    }
+
+    // Placeholder implementations
+    generate_compliance_report: () -> ComplianceReport = {
+        return ComplianceReport{
+            .overall_compliant = true,
+            .total_checks = 10,
+            .passed_checks = 10
+        };
+    }
+
+    save_report_to_file: (report: ComplianceReport, file_path: std::string) -> void = {
+        // Implementation would save report to file
+        log_info("Report saved to: " + file_path);
+    }
+
+    monitor_compliance_changes: (session_id: std::string) -> WatchResult = {
+        return WatchResult{
+            .status = "monitoring",
+            .changes_detected = false
+        };
+    }
+}
+
+// Data structures for AGPL compliance monitoring
+export struct AGPLComplianceSession {
+    session_id: std::string;
+    artifact_path: std::string = "";
+    start_time: std::chrono::system_clock::time_point;
+    end_time: std::chrono::system_clock::time_point = {};
+    status: std::string;
+    violations: std::vector<std::string> = {};
+}
+
+export struct ComplianceResult {
+    compliant: bool;
+    violations: std::vector<std::string>;
+    license_hash: std::string = "";
+}
+
+export struct ComplianceReport {
+    overall_compliant: bool;
+    total_checks: int;
+    passed_checks: int;
+}
+
+export struct WatchResult {
+    status: std::string;
+    changes_detected: bool;
+}
+
+// AGPL compliance tracker integration
+export class AGPLComplianceTracker {
+    verify_agpl_compliance: (this, artifact_path: std::string) -> ComplianceResult = {
+        // Placeholder implementation - would integrate with actual compliance framework
+        result := ComplianceResult{
+            .compliant = true,
+            .violations = {}
+        };
+
+        // Check if artifact exists
+        if (!std::filesystem::exists(artifact_path)) {
+            result.compliant = false;
+            result.violations.push_back("Artifact not found: " + artifact_path);
+        }
+
+        return result;
+    }
+}

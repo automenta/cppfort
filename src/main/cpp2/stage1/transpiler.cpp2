@@ -98,8 +98,13 @@ class Parser {
 
     std::unique_ptr<ASTNode> parse_decl() {
         MCP_FRAME("parse_decl", curr().text);
+        MCP_TRACE("Current token: '" + curr().text + "' kind: " + std::to_string(static_cast<int>(curr().kind)));
         size_t l = curr().line, c = curr().column;
+        MCP_TRACE("Checking namespace");
         if (match_keyword("namespace")) {
+            MCP_TRACE("Matched namespace");
+        } else if (match_ident("@struct")) {
+            MCP_TRACE("Matched @struct");
             std::string name = consume_ident();
             if (name.empty() || !match_punct("{")) return nullptr;
             auto ns = std::make_unique<NamespaceDecl>(name, l, c);
@@ -156,12 +161,16 @@ class Parser {
                 }
             }
         } else if (curr().kind == TokenKind::Identifier && curr().text.back() == ':') {
+            MCP_TRACE("Matched identifier ending with :");
             // function_name: (params) -> return_type = { ... }
             std::string func_name = curr().text;
             func_name.pop_back(); // Remove trailing ':'
             advance(); // consume identifier with :
+            MCP_TRACE("Function name: " + func_name);
             auto f = std::make_unique<FunctionDecl>(func_name, l, c);
+            MCP_TRACE("Created FunctionDecl for " + func_name);
             if (match_punct("(")) {
+                MCP_TRACE("Matched opening paren");
                 // Parse parameters
                 std::string params;
                 while (!at_end() && curr().text != ")") {
@@ -179,9 +188,11 @@ class Parser {
                     if (!at_end() && curr().text != ")") advance();
                 }
                 match_punct(")");
+                MCP_TRACE("Matched closing paren, params: " + params);
                 f->params = params;
 
                 if (match_op("->")) {
+                    MCP_TRACE("Matched -> operator");
                     // Parse return type (could be complex like std::string)
                     std::string ret_type;
                     while (!at_end() && curr().text != "=") {
@@ -194,11 +205,22 @@ class Parser {
                     f->ret_type = "void";
                 }
                 if (match_op("=") && match_punct("{")) {
+                    MCP_TRACE("Matched = and {");
                     while (!match_punct("}")) {
+                        MCP_TRACE("Parsing statement in function body");
                         auto stmt = parse_stmt();
-                        if (stmt) f->body.push_back(std::move(stmt));
+                        if (stmt) {
+                            MCP_TRACE("Got statement: " + stmt->node_type);
+                            f->body.push_back(std::move(stmt));
+                        } else {
+                            MCP_TRACE("parse_stmt returned nullptr");
+                        }
                     }
+                    MCP_TRACE("Completed function body parsing");
+                    MCP_SUCCESS("Returning FunctionDecl for " + func_name);
                     return f;
+                } else {
+                    MCP_TRACE("Failed to match = and {");
                 }
             }
         }
@@ -433,9 +455,12 @@ using stage0::syntax::Token;
 
 int main(int argc, char** argv) {
     std::string source, output_file;
+    bool enable_mcp_debug = false;
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "-o" && i + 1 < argc) {
             output_file = argv[++i];
+        } else if (std::string(argv[i]) == "--debug-mcp") {
+            enable_mcp_debug = true;
         } else {
             // Assume first non-option is input file
             std::ifstream file(argv[i], std::ios::ate | std::ios::binary);
@@ -446,6 +471,9 @@ int main(int argc, char** argv) {
                 file.close();
             }
         }
+    }
+    if (enable_mcp_debug) {
+        mcp::DebugContext::enable();
     }
     if (source.empty()) {
         std::istreambuf_iterator<char> begin(std::cin), end;

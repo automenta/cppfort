@@ -61,12 +61,12 @@ rule ar
 
 # Single link_exe rule
 rule link_exe
-  command = clang++ $cxxflags $ldflags -o $out $in build/libcppfort.a
+  command = g++-13 $cxxflags $ldflags -o $out $in build/libcppfort.a
   description = Link exe $out
 
 # Link without lib (standalone executables)
 rule link_exe_nolib
-  command = clang++ $cxxflags $ldflags -o $out $in
+  command = g++-13 $cxxflags $ldflags -o $out $in
   description = Link exe (no lib) $out
 
 build pinned_root.hash: write_if_changed
@@ -238,3 +238,29 @@ build build/tools/ws_mcp_test.slsa: gen_slsa_provenance build/tools/ws_mcp_test
 build build/tools/ws_mcp_test.sig: cosign_verify_chain build/tools/ws_mcp_test
 build build/tools/ws_mcp_test.merkle: verify_merkle_chain build/tools/ws_mcp_test
   root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+# -----------------------------------------------------------------------------
+# Stage1 MCP Debug Server (mock) subninja and regression harness wrappers
+# -----------------------------------------------------------------------------
+
+subninja src/main/cpp2/stage1/parts/mcp_debug_server/build.ninja
+
+rule run_script
+  command = bash -lc "$script"
+  description = Run script: $name
+
+# Build the MCP server via subninja target
+build mcp_debug_server_build: phony mcp_debug_server
+  description = Build MCP debug server (mock backend)
+
+# Run regression harness via ninja (delegated)
+build stage1_regression_baseline: run_script | mcp_debug_server_build
+  name = ci_test_harness baseline
+  script = scripts/ci_test_harness.sh baseline
+
+build stage1_regression_test: run_script | mcp_debug_server_build
+  name = ci_test_harness test
+  script = scripts/ci_test_harness.sh test --debug-on-fail
+
+build stage1_regression_full: phony stage1_regression_baseline stage1_regression_test
+  description = Run baseline then test with MCP debug traces on fail

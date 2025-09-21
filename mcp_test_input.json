@@ -1,0 +1,5 @@
+{
+  "cmd": "init",
+  "client": "manual-test",
+  "features": ["debugging", "analysis"]
+}

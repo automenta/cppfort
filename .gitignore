@@ -50,3 +50,6 @@ include/
 tests/target
 .ninja_log
 # BMAD (local only)
+# BMAD (local only)
+.bmad-core/
+.bmad-*/

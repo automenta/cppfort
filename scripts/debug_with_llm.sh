@@ -13,7 +13,8 @@ ERROR_JSON="$BUILD_DIR/debug_error.json"
 
 # LLM Configuration (customize these)
 LLM_ENDPOINT="${LLM_ENDPOINT:-http://localhost:11434/api/generate}"
-LLM_MODEL="${LLM_MODEL:-qwen2.5-coder}"
+# Default model updated to primary LCEL model (Kimi)
+LLM_MODEL="${LLM_MODEL:-moonshotai/kimi-k2-instruct-0905}"
 
 # Colors
 RED='\033[0;31m'
@@ -23,6 +24,15 @@ NC='\033[0m'
 
 log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
+
+# Generate LCEL Context ID for turn-taking cooperative dialog
+generate_lcel_context() {
+    MCP_GLOB="${MCP_GLOB:-*.cpp2}"
+    TIMESTAMP=$(date +%s%N)
+    SESSION_FILES=$(ls $MCP_GLOB 2>/dev/null | wc -l)
+    CONTEXT_ID="lcel-$(echo $TIMESTAMP | md5sum | cut -d' ' -f1 | head -c8)-s$SESSION_FILES"
+    echo "{\"context_id\":\"$CONTEXT_ID\",\"turn\":0,\"cooperative\":true,\"mcp_glob\":\"$MCP_GLOB\"}"
+}
 
 # Create a broken cpp2 file to trigger C++ compilation error
 create_broken_test() {
@@ -282,15 +292,20 @@ LLM_EOF
 
 # Main execution
 main() {
-    log_info "Starting LLM-powered stack trace debugging MVP"
-    
+    log_info "Starting LLM-powered stack trace debugging MVP with LCEL turn-taking"
+
+    # Generate LCEL context for cooperative dialog
+    LCEL_CONTEXT=$(generate_lcel_context)
+    log_info "Generated LCEL Context: $LCEL_CONTEXT"
+
     create_broken_test
     capture_error
     send_to_llm
-    
+
     log_info "MVP demonstration complete!"
     log_info "Error JSON: $ERROR_JSON"
     log_info "LLM Response: $BUILD_DIR/llm_response.json"
+    log_info "LCEL Context used: $LCEL_CONTEXT"
 }
 
 # Run main function
