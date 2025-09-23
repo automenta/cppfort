@@ -1,0 +1,14 @@
+{
+  "file": "src/clients/test_ci_client.cpp2",
+  "expected": "pass",
+  "actual": "fail",
+  "delta": {
+    "error": "parse failure at line 42",
+    "line": 42,
+    "tokens": ["var", "i32", "=", "1"],
+    "ast_issue": "Missing type annotation in VarDecl",
+    "merkle_hash": "abc123def456"
+  },
+  "stage": "stage1",
+  "test_name": "test_namespace_parsing"
+}

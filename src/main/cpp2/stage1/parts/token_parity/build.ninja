@@ -5,14 +5,14 @@ cpp2_files = token_parity.cpp2
 cpp_files = token_parity.cpp
 binaries = token_parity
 builddir = .
-stage1_bin = ../../../build/stage1_transpiler  # Relative path to stage1 binary
+bootstrap_bin = ../../../build/bootstrap_transpiler  # Relative path to stage0 bootstrap
 cxx = g++-13
 cxxflags = -std=c++20 -pedantic -Wall -Wextra
 
 # Rules
 rule transpile_cpp2
   description = Transpiling $in -> $out
-  command = $stage1_bin --forward $in $out
+  command = $bootstrap_bin --forward $in $out
 
 rule cxx
   description = Compiling $in -> $out
