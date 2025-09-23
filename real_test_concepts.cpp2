@@ -1,0 +1,14 @@
+// Real concept test - should expose Stage1 concept limitations
+template<typename T>
+concept Comparable = requires(T a, T b) {
+    a < b;
+    a > b;
+};
+
+compare: (a: Comparable auto, b: Comparable auto) -> bool = {
+    return a < b;
+}
+
+main: () -> int = {
+    return compare(5, 10) ? 1 : 0;
+}

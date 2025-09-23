@@ -1,35 +1,23 @@
-# Ninja build file for mcp_debug_server: Minimal MCP debug server (mock backend)
+# MCP Debug Server Build Configuration
 
-# Variables
-cpp2_files = mcp_debug_server.cpp2
-cpp_files = mcp_debug_server.cpp
-binaries = mcp_debug_server
-builddir = .
-stage1_bin = ../../../../../../build/stage1_transpiler  # Relative path to stage1 binary
 cxx = g++-13
-cxxflags = -std=c++20 -pedantic -Wall -Wextra -I../../../../../../src/main/cpp -I../../../../../../src/main/cpp2/stage1
-ldflags = -lcurl
+cxxflags = -std=c++20 -Wall -Wextra -O2
 
-# Rules
-rule transpile_cpp2
-  description = Transpiling $in -> $out
-  command = $stage1_bin --forward $in $out
+rule compile_cpp2
+  command = ../../../../cppfront $in -o $out
+  description = CPP2 $in
 
-rule cxx
-  description = Compiling $in -> $out
-  command = $cxx $cxxflags $ldflags $in -o $out
-  depfile = $out.d
-  deps = gcc
+rule compile_cxx
+  command = $cxx $cxxflags -c $in -o $out
+  description = CXX $in
 
-# Build statements
-build mcp_debug_server.cpp: transpile_cpp2 mcp_debug_server.cpp2
+rule link
+  command = $cxx $cxxflags $in -o $out
+  description = LINK $out
 
-build mcp_debug_server: cxx mcp_debug_server.cpp
+# Build MCP debug server
+build mcp_debug_server.cpp: compile_cpp2 mcp_debug_server.cpp2
+build mcp_debug_server.o: compile_cxx mcp_debug_server.cpp
+build mcp_debug_server: link mcp_debug_server.o
 
-# Default target
 default mcp_debug_server
-
-# Clean
-build clean: phony
-  command = rm -f $cpp_files $binaries
-

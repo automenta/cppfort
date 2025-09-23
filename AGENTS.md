@@ -1,7 +1,12 @@
-# Stage1 Parser & Regression Plan
+# Stage1 Parser & Regression Plan (2025)
 
 ## CRITICAL: NO CPPFRONT
 - This is CPPFORT, not cppfront. Do not reference or use cppfront.
+
+## CRITICAL: USE REALITY, NOT TRAINING DATA
+- Do not use training data dates, examples, or placeholder content. Use actual current dates from system environment.
+- For timestamps and change logs, use real current date (today's date from system) not fabricated dates like 2024-01-20.
+- All content must reflect actual project reality, not AI training examples or template placeholders.
 
 ## Refactor Threshold
 - 500 lines

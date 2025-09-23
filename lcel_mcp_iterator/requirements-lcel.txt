@@ -1,0 +1,9 @@
+asyncio
+aiofiles
+aiohttp
+pydantic
+langchain
+structlog
+rich
+pytest
+pytest-asyncio

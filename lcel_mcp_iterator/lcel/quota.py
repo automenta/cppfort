@@ -134,35 +134,8 @@ class QuotaManager:
                 rate_limit_per_minute=60,
                 rate_limit_per_hour=3600,
             )
-
-        # Anthropic providers
-        if self.settings.llm.anthropic_api_key:
-            self.providers["anthropic_claude"] = LLMProvider(
-                name="anthropic_claude",
-                provider_type="anthropic",
-                api_key=self.settings.llm.anthropic_api_key,
-                model="claude-3-opus-20240229",
-                max_tokens=4000,
-                temperature=0.3,
-                priority=3,
-                rate_limit_per_minute=30,
-                rate_limit_per_hour=1000,
-            )
-
-        # NVIDIA NIM providers
-        if self.settings.llm.nvidia_api_key:
-            self.providers["nvidia_llama"] = LLMProvider(
-                name="nvidia_llama",
-                provider_type="nvidia",
-                api_key=self.settings.llm.nvidia_api_key,
-                model="nvidia/llama3-70b-instruct",
-                max_tokens=4000,
-                temperature=0.3,
-                priority=2,
-                rate_limit_per_minute=30,
-                rate_limit_per_hour=1000,
-            )
-
+ 
+ 
         # OpenRouter providers
         if self.settings.llm.openrouter_api_key:
             # Free models with higher priority

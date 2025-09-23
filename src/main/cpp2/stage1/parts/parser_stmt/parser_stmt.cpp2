@@ -64,7 +64,7 @@ public:
         while (!at_end()) {
             auto s = parse_stmt();
             if (s) body.push_back(std::move(s));
-            else break; // Stub for }
+            else break; // TODO: end of block reached; implement richer statement detection
         }
         return body;
     }

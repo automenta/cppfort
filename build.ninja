@@ -124,17 +124,36 @@ build build/libcppfort.a.merkle: verify_merkle_chain build/libcppfort.a
 # Client (keeping complete version with SLSA below)
 build build/test_ci_client.cpp: transpile_cpp2 src/clients/test_ci_client.cpp2
 build build/test_ci_client.o: cxx build/test_ci_client.cpp
-build build/test_ci_client: link_exe build/test_ci_client.o
+build build/test_ci_client: link_exe build/test_ci_client.o build/libcppfort.a
 build build/test_ci_client.hash: gen_hash build/test_ci_client
 build build/test_ci_client.slsa: gen_slsa_provenance build/test_ci_client
 build build/test_ci_client.sig: cosign_verify_chain build/test_ci_client
 build build/test_ci_client.merkle: verify_merkle_chain build/test_ci_client
   root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 
+# Test executables
+build build/test_simple.cpp: transpile_cpp2 test_simple.cpp2
+build build/test_simple.o: cxx build/test_simple.cpp
+build build/test_simple: link_exe build/test_simple.o build/libcppfort.a
+build build/test_simple.hash: gen_hash build/test_simple
+build build/test_simple.slsa: gen_slsa_provenance build/test_simple
+build build/test_simple.sig: cosign_verify_chain build/test_simple
+build build/test_simple.merkle: verify_merkle_chain build/test_simple
+  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+build build/test_double_delete.cpp: transpile_cpp2 test_double_delete.cpp2
+build build/test_double_delete.o: cxx build/test_double_delete.cpp
+build build/test_double_delete: link_exe build/test_double_delete.o build/libcppfort.a
+build build/test_double_delete.hash: gen_hash build/test_double_delete
+build build/test_double_delete.slsa: gen_slsa_provenance build/test_double_delete
+build build/test_double_delete.sig: cosign_verify_chain build/test_double_delete
+build build/test_double_delete.merkle: verify_merkle_chain build/test_double_delete
+  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
 # Bootstrap transpiler
 build build/bootstrap_transpiler.cpp: transpile_cpp2 src/main/cpp2/bootstrap_transpiler.cpp2
 build build/bootstrap_transpiler.o: cxx build/bootstrap_transpiler.cpp
-build build/bootstrap_transpiler: link_exe build/bootstrap_transpiler.o
+build build/bootstrap_transpiler: link_exe build/bootstrap_transpiler.o build/libcppfort.a
 build build/bootstrap_transpiler.hash: gen_hash build/bootstrap_transpiler
 build build/bootstrap_transpiler.slsa: gen_slsa_provenance build/bootstrap_transpiler
 build build/bootstrap_transpiler.sig: cosign_verify_chain build/bootstrap_transpiler
@@ -150,7 +169,7 @@ build build/self.cpp2: gen_self
 
 build build/self.cpp: transpile_cpp2 build/self.cpp2
 build build/self.o: cxx build/self.cpp
-build build/self: link_exe build/self.o
+build build/self: link_exe build/self.o build/libcppfort.a
 build build/self.hash: gen_hash build/self
 build build/self.slsa: gen_slsa_provenance build/self
 build build/self.sig: cosign_verify_chain build/self
@@ -221,29 +240,39 @@ build x402_test: phony build/x402_repl_harness
   description = Test x402 REPL Harness
 
 # Tools
-build build/tools/isam_test.cpp: transpile_cpp2 tools/isam_test.cpp2 | build/stage3_isam_cursor.h
-build build/tools/isam_test.o: cxx build/tools/isam_test.cpp | build/stage3_isam_cursor.o
-build build/tools/isam_test: link_exe build/tools/isam_test.o build/libcppfort.a
-build build/tools/isam_test.hash: gen_hash build/tools/isam_test
-build build/tools/isam_test.slsa: gen_slsa_provenance build/tools/isam_test
-build build/tools/isam_test.sig: cosign_verify_chain build/tools/isam_test
-build build/tools/isam_test.merkle: verify_merkle_chain build/tools/isam_test
+build build/isam_test.cpp: transpile_cpp2 tools/isam_test.cpp2 | build/stage3_isam_cursor.h
+build build/isam_test.o: cxx build/isam_test.cpp | build/stage3_isam_cursor.o
+build build/isam_test: link_exe build/isam_test.o build/libcppfort.a
+build build/isam_test.hash: gen_hash build/isam_test
+build build/isam_test.slsa: gen_slsa_provenance build/isam_test
+build build/isam_test.sig: cosign_verify_chain build/isam_test
+build build/isam_test.merkle: verify_merkle_chain build/isam_test
   root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 
-build build/tools/ws_mcp_test.cpp: transpile_cpp2 tools/ws_mcp_test.cpp2 | build/mcp_repl_server.h
-build build/tools/ws_mcp_test.o: cxx build/tools/ws_mcp_test.cpp
-build build/tools/ws_mcp_test: link_exe build/tools/ws_mcp_test.o build/libcppfort.a
-build build/tools/ws_mcp_test.hash: gen_hash build/tools/ws_mcp_test
-build build/tools/ws_mcp_test.slsa: gen_slsa_provenance build/tools/ws_mcp_test
-build build/tools/ws_mcp_test.sig: cosign_verify_chain build/tools/ws_mcp_test
-build build/tools/ws_mcp_test.merkle: verify_merkle_chain build/tools/ws_mcp_test
+build build/ws_mcp_test.cpp: transpile_cpp2 tools/ws_mcp_test.cpp2
+build build/ws_mcp_test.o: cxx build/ws_mcp_test.cpp
+build build/ws_mcp_test: link_exe build/ws_mcp_test.o build/libcppfort.a
+build build/ws_mcp_test.hash: gen_hash build/ws_mcp_test
+build build/ws_mcp_test.slsa: gen_slsa_provenance build/ws_mcp_test
+build build/ws_mcp_test.sig: cosign_verify_chain build/ws_mcp_test
+build build/ws_mcp_test.merkle: verify_merkle_chain build/ws_mcp_test
+  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+build build/stage1_parsing_test.cpp: transpile_cpp2 test/stage1_parsing_test.cpp2
+build build/stage1_parsing_test.o: cxx build/stage1_parsing_test.cpp
+build build/stage1_parsing_test: link_exe build/stage1_parsing_test.o build/libcppfort.a
+build build/stage1_parsing_test.hash: gen_hash build/stage1_parsing_test
+build build/stage1_parsing_test.slsa: gen_slsa_provenance build/stage1_parsing_test
+build build/stage1_parsing_test.sig: cosign_verify_chain build/stage1_parsing_test
+build build/stage1_parsing_test.merkle: verify_merkle_chain build/stage1_parsing_test
   root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 
 # -----------------------------------------------------------------------------
 # Stage1 MCP Debug Server (mock) subninja and regression harness wrappers
 # -----------------------------------------------------------------------------
 
-subninja src/main/cpp2/stage1/parts/mcp_debug_server/build.ninja
+# MCP debug server built separately
+# subninja src/main/cpp2/stage1/parts/mcp_debug_server/build.ninja
 
 rule run_script
   command = bash -lc "$script"

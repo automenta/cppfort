@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "mcp-lcel-bridge": {
+      "command": "python3",
+      "args": ["mcp_lcel_bridge.py"],
+      "cwd": "/Users/jim/work/cppfort/mcp-lcel-bridge",
+      "env": {
+      }
+    }
+  }
+}

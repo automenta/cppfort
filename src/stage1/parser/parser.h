@@ -29,7 +29,8 @@ struct ASTNode {
 
 using TranslationUnit = std::vector<std::unique_ptr<ASTNode>>;
 
-// Stubs for parser functions
+// Parser interface - implementations should provide full parsing and emission logic
+// TODO: Implement parse() and emit_cpp() in the Stage1 parser implementation.
 TranslationUnit parse(const std::vector<Token>& tokens);
 std::string emit_cpp(const TranslationUnit& tu);
 

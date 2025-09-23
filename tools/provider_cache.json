@@ -1,0 +1,35 @@
+{
+  "updated": 1758565340,
+  "providers": {
+    "openai": {
+      "name": "openai",
+      "type": "openai",
+      "quota": null,
+      "meta": {
+        "source": "env",
+        "env_var": "OPENAI_API_KEY"
+      },
+      "last_seen": 1758565340
+    },
+    "huggingface": {
+      "name": "huggingface",
+      "type": "huggingface",
+      "quota": null,
+      "meta": {
+        "source": "env",
+        "env_var": "HUGGINGFACE_API_KEY"
+      },
+      "last_seen": 1758565339
+    },
+    "azure_openai": {
+      "name": "azure_openai",
+      "type": "azure_openai",
+      "quota": null,
+      "meta": {
+        "source": "code-scan",
+        "path": "/Users/jim/work/cppfort/venv/lib/python3.13/site-packages/langchain/chat_models/azure_openai.py"
+      },
+      "last_seen": 1758565339
+    }
+  }
+}

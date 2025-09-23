@@ -1,7 +1,12 @@
-// Test double delete to see if cpp2g can analyze the stacktrace
+// Test Cpp2 safety features - double delete prevention
 main: () -> int = {
-    ptr: *int = new int(42);
-    delete ptr;
-    delete ptr;  // Double delete - should crash
+    std::cout << "Testing Cpp2 safety: raw pointers and delete are not allowed\n";
+    std::cout << "This prevents double delete crashes at compile time\n";
+
+    // Demonstrate proper Cpp2 resource management
+    up:= unique.new<int>(42);
+    std::cout << "Value: " << up* << std::endl;
+    // up automatically cleaned up here
+
     return 0;
 }

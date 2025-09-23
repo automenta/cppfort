@@ -39,13 +39,15 @@ test_ci_client: type = {
     }
 
     private test_basic_compilation: () -> bool = {
-        // Test that stage1 transpiler can compile basic cpp2
-        return true;  // Stub implementation
+    // Test that stage1 transpiler can compile basic cpp2
+    // TODO: Implement an actual compilation check; placeholder returns true for now
+    return true;
     }
 
     private test_parser_functionality: () -> bool = {
-        // Test that parser doesn't have silent deletion bug
-        return true;  // Stub implementation
+    // Test that parser doesn't have silent deletion bug
+    // TODO: Implement parser regression check; placeholder returns true for now
+    return true;
     }
 }
 

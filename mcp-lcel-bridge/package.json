@@ -6,7 +6,8 @@
   "type": "commonjs",
   "scripts": {
     "start": "node index.js",
-    "test": "echo \"Run MCP client to test\" && exit 0"
+    "test": "echo \"Run MCP client to test\" && exit 0",
+    "test-bridge": "node test-bridge.js"
   },
   "keywords": [
     "mcp",

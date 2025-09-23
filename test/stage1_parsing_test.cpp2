@@ -1,5 +1,10 @@
 // Stage1 Parsing Test - Test the enhanced parser capabilities
 
+#include "../src/main/cpp/syntax/tokenizer.h"
+
+using stage0::syntax::Token;
+using stage0::syntax::TokenKind;
+
 // Test class declaration
 class TestParser {
 public:
@@ -31,7 +36,7 @@ public:
 // Test struct with metaclass
 TestStruct: @struct type = {
     name: std::string = "default";
-    value: i32 = 42
+    value: i32 = 42;
 }
 
 main: () = {
@@ -42,6 +47,4 @@ main: () = {
 
     test: TestStruct = TestStruct("test", 100);
     std::cout << "Test complete\n";
-
-    return 0;
 }

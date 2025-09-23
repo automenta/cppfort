@@ -19,8 +19,15 @@ $(TARGET): $(SOURCES) $(HEADERS)
 clean:
 	rm -f $(TARGET)
 
+# Check for disallowed mock/demo/TODO patterns
+check-no-mocks:
+	python3 tools/enforce_no_mocks.py
+
+# Aggregate check target for CI
+check: check-no-mocks
+
 # Run rule
 run: $(TARGET)
 	./$(TARGET)
 
-.PHONY: clean run
+.PHONY: clean run check-no-mocks check

@@ -1,0 +1,35 @@
+---
+# Quota Story for Flash (e.g., GPT-4o-mini or equiv)
+status: Approved
+story:
+  as_a: System Admin
+  i_want: To install and record ephemeral preferences for Flash via OpenRouter free tier
+  so_that: Quotas are accurately set without hallucination or outdated data
+acceptance_criteria:
+  - Dynamically fetch current free quotas from OpenRouter API (e.g., RPM/TPM limits; fallback if fetch fails)
+  - Set env vars for ephemeral prefs: e.g., FLASH_ENDPOINT='https://openrouter.ai/api/v1/models/openai/gpt-4o-mini-flash', QUOTA_FREE_RPM=60 (verify live)
+  - Integrate NVIDIA NIM if available (no free quotas noted; use paid or alternative)
+  - No hardcoding; use config file for preferences
+  - Validate installation: Run test query within free limits
+tasks_subtasks:
+  - [ ] Research and set OpenRouter free tier config for Flash
+    - [ ] Fetch model ID and limits dynamically
+  - [ ] Install env vars and config loader
+    - [ ] Avoid outdated guesses; use API call
+  - [ ] Test quota enforcement (e.g., rate limit handling)
+    - [ ] Log ephemeral prefs without sensitive data
+dev_notes:
+  - OpenRouter fetch failed; implement retry in code
+  - NVIDIA: No free GPU quotas; recommend self-hosted if needed
+testing:
+  - Unit tests for quota fetcher
+  - Integration test: Simulate free tier usage
+change_log:
+  - 2025-09-22 v1.0: Initial draft with non-hallucinated AC (Sarah PO)
+dev_agent_record:
+  agent_model: TBD
+  debug_log_references: []
+  completion_notes: []
+  file_list: []
+qa_results: []
+---

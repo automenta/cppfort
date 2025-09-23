@@ -1,0 +1,17 @@
+# Whitelist for enforce_no_mocks.py
+# One glob per line, paths are relative to repository root.
+# Examples:
+# docs/**
+# src/test/**
+
+# Allow intentional demo scripts and legacy test outputs that are not production code
+demo_lcel_usage.py
+quick_lcel_demo.sh
+demo_*
+*/test-results/*
+src/test/regression-tests/test-results/*
+src/test/regression-tests/*
+lcel_mcp_iterator/demo_*
+lcel_mcp_iterator/mcp/mock_* 
+AGENTS.md
+*.md

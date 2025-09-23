@@ -46,6 +46,12 @@ struct NamespaceDecl : ASTNode {
     NamespaceDecl(std::string n, size_t l, size_t c) : ASTNode("NamespaceDecl", l, c), name(std::move(n)) {}
 };
 
+// Node to preserve C++ code that isn't transformed (Passthrough)
+struct PassthroughNode : ASTNode {
+    std::string cpp_code;
+    PassthroughNode(std::string code, size_t l, size_t c) : ASTNode("Passthrough", l, c), cpp_code(std::move(code)) {}
+};
+
 using TranslationUnit = std::vector<std::unique_ptr<ASTNode>>;
 
 class Parser {
@@ -107,7 +113,7 @@ class Parser {
         f->ret_type = "int";
         if (match_op(":") && match_punct("(") && match_punct(")") && match_punct("{")) {
             while (!match_punct("}")) {
-                // Stub stmt parse - assume return
+                // TODO: Implement full statement parsing here. Currently we only handle return statements.
                 if (match_keyword("return")) {
                     std::string expr;
                     if (match(TokenKind::Number)) expr = tokens[pos - 1].text;
@@ -144,8 +150,28 @@ class Parser {
                     // Emit a clear diagnostic to stderr so the iterator & LCEL see it early
                     std::cerr << "[parse-error] expected parameter list or return-type after function name '" << tokens[pos].text
                               << "' at " << tokens[pos].line << ":" << tokens[pos].column << "\n";
-                    // Return a passthrough node to preserve tokens rather than silently dropping code
-                    return std::make_unique<ASTNode>("Passthrough", tokens[pos].line, tokens[pos].column);
+                    // Collect a safe number of tokens to preserve original C++ text
+                    std::string cpp_text;
+                    size_t start = pos;
+                    // Capture original location for the passthrough node
+                    size_t orig_line = tokens[pos].line;
+                    size_t orig_col = tokens[pos].column;
+                    // collect until newline or next top-level keyword/punct or a reasonable limit
+                    size_t limit = 0;
+                    while (start < tokens.size() && limit < 200) {
+                        if (!cpp_text.empty()) cpp_text += " ";
+                        cpp_text += tokens[start].text;
+                        // Heuristic stops: semicolon at top level or a closing brace
+                        if (tokens[start].text == ";" || tokens[start].text == "}") {
+                            ++start;
+                            break;
+                        }
+                        ++start;
+                        ++limit;
+                    }
+                    // Advance parser pos to consume what we captured to avoid infinite loop
+                    pos = start;
+                    return std::make_unique<PassthroughNode>(cpp_text, orig_line, orig_col);
                 }
             }
         }

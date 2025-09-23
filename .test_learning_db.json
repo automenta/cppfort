@@ -1,0 +1,8 @@
+{
+  "patterns": [
+    {
+      "type": "syntax",
+      "pattern": "unexpected token near template"
+    }
+  ]
+}

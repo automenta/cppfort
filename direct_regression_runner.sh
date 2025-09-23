@@ -31,6 +31,11 @@ mkdir -p "$RESULTS_DIR"
 
 # Find or build transpiler
 find_transpiler() {
+    # If TRANSPILER_PATH was provided and is executable, respect it
+    if [[ -n "${TRANSPILER_PATH:-}" ]] && [[ -x "$TRANSPILER_PATH" ]]; then
+        echo -e "${GREEN}Using provided transpiler: $TRANSPILER_PATH${NC}"
+        return 0
+    fi
     local candidates=(
         "./cpp2g"
         "./build/cpp2g"
@@ -67,10 +72,12 @@ run_test_direct() {
 
     echo -n "  Testing $test_name... "
 
-    # Run transpiler
-    if timeout 5s "$TRANSPILER_PATH" "$test_file" "$output_file" > "$log_file" 2> "$error_file"; then
-        # Check if output was generated
+    # Run transpiler. Some transpiler builds print generated C++ to stdout
+    # so capture stdout into the expected output file. stderr goes to error_file.
+    if timeout 5s "$TRANSPILER_PATH" "$test_file" > "$output_file" 2> "$error_file"; then
+        # Mirror output into the log for diagnostics
         if [[ -s "$output_file" ]]; then
+            cp "$output_file" "$log_file" 2>/dev/null || true
             # Optional: compile the output to verify it's valid C++
             if command -v g++ &> /dev/null; then
                 if g++ -std=c++20 -fsyntax-only "$output_file" 2>> "$error_file"; then
