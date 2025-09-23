@@ -1,0 +1,14 @@
+// Test basic variable declarations in Cpp2 grammar.
+// Expected: Transpile to valid C++, compile/run prints values.
+
+// RUN: %cpp2c %s -o %t.cpp
+// RUN: %cxx %t.cpp -o %t.out
+// RUN: %t.out
+// CHECK: x=42
+// CHECK: y=3.14
+
+var x: i32 = 42;
+var y: f64 = 3.14;
+
+print(x);
+print(y);

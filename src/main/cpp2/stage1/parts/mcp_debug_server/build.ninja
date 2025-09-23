@@ -4,7 +4,7 @@ cxx = g++-13
 cxxflags = -std=c++20 -Wall -Wextra -O2
 
 rule compile_cpp2
-  command = ../../../build/cppfort-bootstrap $in -o $out
+  command = ../../../../build/bootstrap_transpiler $in -o $out
   description = CPP2 $in
 
 rule compile_cxx

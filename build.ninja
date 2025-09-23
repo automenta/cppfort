@@ -272,11 +272,16 @@ build build/stage1_parsing_test.merkle: verify_merkle_chain build/stage1_parsing
 # -----------------------------------------------------------------------------
 
 # MCP debug server built separately
-# subninja src/main/cpp2/stage1/parts/mcp_debug_server/build.ninja
+subninja src/main/cpp2/stage1/parts/mcp_debug_server/build.ninja
 
 rule run_script
   command = bash -lc "$script"
   description = Run script: $name
+
+# Python rule for LCEL regression harness (AI/ML exception)
+rule run_python
+  command = python3 lcel_regression_harness/run_regressions.py $test_file
+  description = Run LCEL regression harness on $test_file
 
 # Build the MCP server via subninja target
 build mcp_debug_server_build: phony mcp_debug_server
@@ -293,3 +298,30 @@ build stage1_regression_test: run_script | mcp_debug_server_build
 
 build stage1_regression_full: phony stage1_regression_baseline stage1_regression_test
   description = Run baseline then test with MCP debug traces on fail
+
+# -----------------------------------------------------------------------------
+# LCEL Regression Harness (AI/ML Python Exception)
+# -----------------------------------------------------------------------------
+
+# Run LCEL analysis on all regression tests
+build lcel_regression_test: run_python
+  test_file = src/test/regression-tests/pure2-hello.cpp2 src/test/regression-tests/mixed-hello.cpp2
+  description = Run LCEL-powered regression testing with AI analysis
+
+# Run LCEL analysis on specific test file (usage: ninja lcel_regression_single -v test_file=path/to/test.cpp2)
+build lcel_regression_single: run_python
+  test_file = $test_file
+  description = Run LCEL analysis on single test file
+
+# Specific test targets for common regression tests
+build lcel_test_pure2_hello: run_python
+  test_file = src/test/regression-tests/pure2-hello.cpp2
+  description = Run LCEL analysis on pure2-hello test
+
+build lcel_test_mixed_hello: run_python
+  test_file = src/test/regression-tests/mixed-hello.cpp2
+  description = Run LCEL analysis on mixed-hello test
+
+# Full regression with LCEL analysis
+build full_regression_with_lcel: phony stage1_regression_full lcel_regression_test
+  description = Run complete regression suite with LCEL AI analysis

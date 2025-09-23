@@ -1,0 +1,8 @@
+// Test Cpp2 lifetime safety rejection (expected transpile error for null safe_ptr).
+// XFAIL: *  // Until safety pass in stage1 implemented
+
+// RUN: %cpp2c %s -o %t.cpp
+// EXPECTED-ERROR: {{lifetime safety violation|invalid null init for safe_ptr}}
+
+var p: safe_ptr[i32] = nullptr;  // Safety violation: null safe_ptr init
+*p = 42;  // Additional deref error

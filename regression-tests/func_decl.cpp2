@@ -1,0 +1,13 @@
+// Test function declarations, calls, and return types in Cpp2 grammar.
+// Expected: Transpile to C++ fn, compile/run prints sum.
+
+// RUN: %cpp2c %s -o %t.cpp
+// RUN: %cxx %t.cpp -o %t.out
+// RUN: %t.out
+// CHECK: Sum=15
+
+fn add(a: i32, b: i32) -> i32 {
+    return a + b;
+}
+
+print(add(7, 8));

@@ -1,0 +1,11 @@
+// Test string interpolation in Cpp2 grammar (e.g., "Hello {name}").
+// Expected: Transpile to C++ std::format or ostringstream, compile/run prints formatted string.
+
+// RUN: %cpp2c %s -o %t.cpp
+// RUN: %cxx %t.cpp -o %t.out
+// RUN: %t.out
+// CHECK: Hello, World! x=42
+
+var name: str = "World";
+var x: i32 = 42;
+print("Hello, {name}! x={x}");

@@ -1,0 +1,15 @@
+// Test namespace declarations and qualified access in Cpp2 grammar.
+// Expected: Transpile to C++ namespaces, compile/run prints greeting.
+
+// RUN: %cpp2c %s -o %t.cpp
+// RUN: %cxx %t.cpp -o %t.out
+// RUN: %t.out
+// CHECK: Hello from ns
+
+namespace test_ns {
+    fn greet() {
+        print("Hello from ns");
+    }
+}
+
+test_ns::greet();

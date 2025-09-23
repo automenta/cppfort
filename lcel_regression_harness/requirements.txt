@@ -1,0 +1,15 @@
+# LCEL Regression Harness Dependencies
+# Managed per coding standards: Python exclusively for AI/ML integration
+
+# Core LCEL and LangChain
+langchain-core>=0.2.0
+langchain-openai>=0.1.0
+langchain-google-genai>=1.0.0
+langchain-nvidia-ai-endpoints>=0.1.0
+
+# Output parsing
+langchain-core[output_parsers]
+
+# Optional: Add if using advanced features
+# langgraph>=0.1.0
+# langchain-community>=0.2.0
