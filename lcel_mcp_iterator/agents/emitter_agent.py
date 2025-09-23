@@ -18,11 +18,15 @@ class EmissionFix(BaseModel):
     affected_stage: str = Field(description="Stage where mismatch occurred (e.g., 'emitter_function')")
     confidence: float = Field(ge=0.0, le=1.0, description="Confidence in fix")
 
+class EmissionFixList(BaseModel):
+    """Wrapper for list of emission fixes."""
+    fixes: List[EmissionFix]
+
 class EmitterAgent:
     """LCEL agent for analyzing emission mismatches using Cpp2 traces."""
     def __init__(self, llm_model: str = "grok-4-fast"):
         self.llm = ChatOpenAI(model=llm_model, temperature=0.1)
-        self.parser = JsonOutputParser(pydantic_object=List[EmissionFix])
+        self.parser = JsonOutputParser(pydantic_object=EmissionFixList)
         
         prompt = PromptTemplate(
             template="""You are a Cpp2 Emitter Expert. Analyze emission mismatches in Stage1 transpiler output.
@@ -65,23 +69,22 @@ Issues: {format_instructions}""",
         )
 
     async def analyze_emissions(self, trace: TraceUnit) -> List[EmissionFix]:
-        """Analyze emissions from trace."""
+        """Analyze emission issues from trace."""
         if not trace.emissions:
             return []
-        
+
         inputs = {
             "emissions": trace.emissions,
-            "merkle_hashes": trace.merkle_hashes or {},
-            "ast_nodes": trace.ast_nodes or {},
+            "merkle_hashes": trace.merkle_hashes or [],
+            "ast_nodes": trace.ast_nodes or [],
             "content": trace.content or "",
             "metadata": trace.metadata
         }
-        
+
         try:
-            fixes = await self.chain.ainvoke(inputs)
-            return fixes
+            result = await self.chain.ainvoke(inputs)
+            return result.fixes if hasattr(result, 'fixes') else result
         except Exception as e:
-            # Fallback
             return []
 
     def get_analysis_prompt(self) -> str:

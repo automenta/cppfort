@@ -17,11 +17,15 @@ class ParserIssue(BaseModel):
     suggested_fix: str = Field(description="Suggested code fix or adjustment")
     confidence: float = Field(ge=0.0, le=1.0, description="Confidence in diagnosis")
 
+class ParserIssueList(BaseModel):
+    """Wrapper for list of parser issues."""
+    issues: List[ParserIssue]
+
 class ParserAgent:
     """LCEL agent for diagnosing AST issues using Cpp2 traces."""
     def __init__(self, llm_model: str = "grok-4-fast"):
         self.llm = ChatOpenAI(model=llm_model, temperature=0.1)
-        self.parser = JsonOutputParser(pydantic_object=List[ParserIssue])
+        self.parser = JsonOutputParser(pydantic_object=ParserIssueList)
         
         prompt = PromptTemplate(
             template="""You are a Cpp2 Parser Expert. Analyze the provided AST nodes and tokens for parsing issues in Stage1 transpiler.
@@ -67,8 +71,8 @@ Issues: {format_instructions}""",
         }
         
         try:
-            issues = await self.chain.ainvoke(inputs)
-            return issues
+            result = await self.chain.ainvoke(inputs)
+            return result.issues if hasattr(result, 'issues') else result
         except Exception as e:
             # Fallback to empty list on error
             return []

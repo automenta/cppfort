@@ -33,11 +33,15 @@ class ValidationResult(BaseModel):
     remaining_fails: List[str]
     success: bool
 
+class RegressionHypothesisList(BaseModel):
+    """Wrapper for list of regression hypotheses."""
+    hypotheses: List[RegressionHypothesis]
+
 class RegressionAgent:
     """LCEL agent for generating hypotheses from regression deltas and traces."""
     def __init__(self, llm_model: str = "grok-4-fast", regression_json_path: str = "build/regression_results.json", harness_script: str = "scripts/ci_test_harness.sh"):
         self.llm = ChatOpenAI(model=llm_model, temperature=0.2)
-        self.parser = JsonOutputParser(pydantic_object=List[RegressionHypothesis])
+        self.parser = JsonOutputParser(pydantic_object=RegressionHypothesisList)
         self.regression_json_path = regression_json_path
         self.harness_script = harness_script
         
