@@ -1,0 +1,31 @@
+Metadata-Version: 2.4
+Name: lcel-mcp-bridge
+Version: 0.1.0
+Summary: LCEL MCP Bridge - run LCEL MCP analysis from anywhere
+Author: Cppfort Team
+License: MIT
+Requires-Python: >=3.8
+Description-Content-Type: text/markdown
+Requires-Dist: pydantic>=2.0
+Requires-Dist: asyncio-mqtt>=0.11.0
+Requires-Dist: langchain>=0.1.0
+Requires-Dist: openai>=1.0.0
+Requires-Dist: anthropic>=0.7.0
+Requires-Dist: google-generativeai>=0.3.0
+
+LCEL MCP Bridge
+================
+
+This package provides a CLI `lcel-mcp-bridge` that runs the LCEL MCP bridge. When installed, the entrypoint will delegate to the repository script `lcel_mcp_bridge.py` if present, or expect a module implementation.
+
+Install with:
+
+```bash
+pip install .
+```
+
+Run:
+
+```bash
+lcel-mcp-bridge '{"trace": {...}}'
+```

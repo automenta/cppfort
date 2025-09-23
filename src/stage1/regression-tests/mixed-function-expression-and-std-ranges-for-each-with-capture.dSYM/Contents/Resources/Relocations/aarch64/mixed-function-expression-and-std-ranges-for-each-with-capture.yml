@@ -1,5 +1,0 @@
----
-triple:          'arm64-apple-darwin'
-binary-path:     mixed-function-expression-and-std-ranges-for-each-with-capture
-relocations:     []
-...

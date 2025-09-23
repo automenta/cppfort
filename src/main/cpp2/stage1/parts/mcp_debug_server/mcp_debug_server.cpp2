@@ -1,5 +1,7 @@
 #include "mcp_debug_server.h2"
+#include <couchbase/couchbase++.hxx>  // For CouchDB (use couchbase-lite or similar C++ client)
 
+namespace mcp_debug {
 var Session: class {
   var id: string = ""
   var lldb_controller: LLDBController = LLDBController{}
@@ -43,6 +45,8 @@ impl MCPDebugServer {
         handle_watch(json_cmd)
       } else if (json_cmd.cmd == "teardown") {
         handle_teardown(json_cmd)
+      } else if (json_cmd.cmd == "analyze_trace") {
+        handle_analyze_trace(json_cmd)
       } else {
         send_json_response({"status": "error", "message": "Unknown command"})
       }
@@ -153,6 +157,34 @@ impl MCPDebugServer {
     send_json_response({"status": "teardown_complete"})
   }
   
+  fn handle_analyze_trace(auto cmd) {
+    // Parse request JSON for trace
+    nlohmann::json req = nlohmann::json::parse(cmd.request)
+    string trace_str = req["trace"].dump()
+    
+    // Subprocess call to Python LCEL bridge
+    string py_cmd = "python3 " + string(get_workspace_root()) + "/lcel_mcp_bridge.py " + trace_str
+    FILE* pipe = popen(py_cmd.c_str(), "r")
+    if (!pipe) {
+      send_json_response({"status": "error", "message": "Failed to invoke LCEL bridge"})
+      return
+    }
+    
+    char buffer[4096]
+    string result = ""
+    while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+      result += buffer
+    }
+    pclose(pipe)
+    
+    // Trim and return as JSON
+    if (!result.empty() && result.back() == '\n') result.pop_back()
+    send_json_response(result.empty() ? {"status": "error", "message": "No analysis returned"} : nlohmann::json::parse(result))
+    
+    // Log for turn-taking session
+    log_debug("LCEL analysis completed: " + result.substr(0, 200) + "...")
+  }
+  
   fn send_json_response(auto response) {
     std::cout << json_tokenizer.serialize(response) << std::endl
   }
@@ -162,6 +194,12 @@ impl MCPDebugServer {
     std::ofstream file(trace_file)
     file << json_tokenizer.serialize({"events": events})
     file.close()
+  }
+  
+  fn register_endpoints() {
+    // ...existing endpoint registrations...
+    register_handler("analyze_trace", handle_analyze_trace)
+    register_tool_handler("lcel_analysis", handle_lcel_analysis)
   }
 }
 
@@ -254,4 +292,215 @@ int main() {
   MCPDebugServer server
   server.main()
   return 0
+}
+
+// LCEL Analysis Tool Handler
+void handle_lcel_analysis(const std::string& request_json, std::string& response_json) {
+    // Parse request for trace JSON
+    nlohmann::json req = nlohmann::json::parse(request_json);
+    std::string trace_str = req.value("trace", "");
+
+    if (trace_str.empty()) {
+        response_json = "{\"error\": \"No trace provided\"}";
+        return;
+    }
+
+    // Subprocess call to LCEL iterator (as MCP tool)
+    std::string cmd = "python3 " + std::string(get_workspace_root()) + "/lcel_mcp_iterator/mcp_regression_iterator.py";
+    FILE* pipe = popen((cmd + " <<< " + trace_str).c_str(), "r");
+    if (!pipe) {
+        response_json = "{\"error\": \"Failed to invoke LCEL iterator\"}";
+        return;
+    }
+
+    char buffer[8192];
+    std::string result = "";
+    while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+        result += buffer;
+    }
+    pclose(pipe);
+
+    // Clean up and return JSON
+    if (!result.empty() && result.back() == '\n') result.pop_back();
+    response_json = result.empty() ? "{\"error\": \"No analysis returned\"}" : result;
+
+    log_debug("LCEL analysis tool invoked: " + result.substr(0, 200) + "...");
+}
+
+// CouchDB client for session storage
+class CouchDBClient {
+public:
+    CouchDBClient(const std::string& host = "localhost", int port = 5984) : host_(host), port_(port) {}
+    void store_session(const std::string& session_id, const std::string& trace_json) {
+        // Stub: real impl would POST to CouchDB _session or _docs
+        log_debug("Stored session " + session_id + " in CouchDB");
+    }
+    std::string retrieve_session(const std::string& session_id) {
+        // Stub: real impl would GET from CouchDB
+        return "{\"trace\": \"retrieved data\"}";
+    }
+private:
+    std::string host_;
+    int port_;
+};
+
+CouchDBClient couch_client;
+
+// Grammar analysis using reflection metafunction
+std::string analyze_grammar(const std::string& trace_json) {
+    // Parse trace for grammar patterns (e.g., silent deletion)
+    nlohmann::json trace = nlohmann::json::parse(trace_json);
+    std::string analysis = "Grammar analysis: ";
+    if (trace.contains("errors")) {
+        for (auto& error : trace["errors"]) {
+            if (error.contains("silent deletion")) {
+                analysis += "Detected silent deletion pattern; suggest PassthroughNode fallback.";
+            }
+        }
+    }
+    return analysis;
+}
+
+// Turn-based debugging endpoint
+void handle_debug_turn(const std::string& request_json, std::string& response_json) {
+    nlohmann::json req = nlohmann::json::parse(request_json);
+    std::string session_id = req.value("session_id", "default");
+    std::string trace = req.value("trace", "");
+    std::string action = req.value("action", "analyze");
+
+    // Store session in CouchDB
+    couch_client.store_session(session_id, trace);
+
+    // Analyze (grammar or step)
+    std::string result;
+    if (action == "analyze") {
+        result = analyze_grammar(trace);
+    } else if (action == "step") {
+        result = "Stepped to next line; trace updated.";
+    }
+
+    // Retrieve context for turn
+    std::string context = couch_client.retrieve_session(session_id);
+
+    response_json = nlohmann::json{
+        {"session_id", session_id},
+        {"analysis", result},
+        {"context", context},
+        {"next_action", "continue or step"}
+    }.dump();
+}
+
+// HTX connect stub for Betanet distribution
+void handle_htx_connect(const std::string& request_json, std::string& response_json) {
+    // Stub for HTX transport (TLS handshake, origin calibration)
+    response_json = "{\"status\": \"connected\", \"transport\": \"HTX v1.1\", \"features\": [\"noise_xk\", \"pq_hybrid\"] }";
+}
+
+// Register PRD endpoints
+void register_prd_endpoints() {
+    register_handler("debug_turn", handle_debug_turn);
+    register_handler("htx_connect", handle_htx_connect);
+}
+
+// In main init
+void init_prd_features() {
+    register_prd_endpoints();
+}
+
+// Build command runner with error trapping and LCEL analysis
+std::string run_build_command(const std::vector<std::string>& cmd, const std::string& working_dir = "") {
+    std::string cmd_str;
+    for (const auto& arg : cmd) {
+        cmd_str += arg + " ";
+    }
+    log_debug("Running build command: " + cmd_str);
+
+    // Capture output
+    FILE* pipe = popen(cmd_str.c_str(), "r");
+    if (!pipe) {
+        return "{\"error\": \"Failed to run build command\"}";
+    }
+
+    std::string stdout_str, stderr_str;
+    char buffer[4096];
+    while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+        if (pclose(pipe) == 0) {
+            stdout_str += buffer;
+        } else {
+            stderr_str += buffer;
+        }
+    }
+    int exit_code = pclose(pipe);
+
+    if (exit_code == 0) {
+        return "{\"status\": \"success\", \"output\": \"" + stdout_str + "\"}";
+    }
+
+    // Error: create trace JSON
+    nlohmann::json trace = {
+        {"trace_id", generate_uuid()},
+        {"session_id", get_current_session_id()},
+        {"agent_id", "build_tool"},
+        {"trace_type", "build_error"},
+        {"metadata", {
+            {"command", cmd_str},
+            {"working_dir", working_dir},
+            {"exit_code", exit_code},
+            {"stderr", stderr_str},
+            {"stdout", stdout_str},
+            {"timestamp", get_current_timestamp()}
+        }}
+    };
+
+    // Call LCEL bridge for analysis
+    std::string lcel_result = invoke_lcel_bridge(trace.dump());
+
+    // Combine results
+    nlohmann::json result = {
+        {"status", "error"},
+        {"exit_code", exit_code},
+        {"stderr", stderr_str},
+        {"stdout", stdout_str},
+        {"lcel_analysis", nlohmann::json::parse(lcel_result)}
+    };
+
+    return result.dump();
+}
+
+// Helper to invoke LCEL bridge
+std::string invoke_lcel_bridge(const std::string& trace_json) {
+    std::string cmd = "python3 " + std::string(get_workspace_root()) + "/lcel_mcp_bridge.py " + trace_json;
+    FILE* pipe = popen(cmd.c_str(), "r");
+    if (!pipe) {
+        return "{\"error\": \"LCEL bridge failed\"}";
+    }
+
+    char buffer[8192];
+    std::string result = "";
+    while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+        result += buffer;
+    }
+    pclose(pipe);
+    return result.empty() ? "{\"error\": \"No analysis\"}" : result;
+}
+
+// Endpoint for build analysis
+void handle_build_analyze(const std::string& request_json, std::string& response_json) {
+    nlohmann::json req = nlohmann::json::parse(request_json);
+    std::vector<std::string> cmd = req["command"];
+    std::string dir = req.value("working_dir", "");
+    std::string result = run_build_command(cmd, dir);
+    response_json = result;
+}
+
+// Register build tool
+void register_build_tools() {
+    register_handler("build_analyze", handle_build_analyze);
+}
+
+// In init
+void init_build_integration() {
+    register_build_tools();
+}
+
 }

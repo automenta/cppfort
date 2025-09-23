@@ -1,10 +1,27 @@
-LCEL MCP Iterator - initial skeleton
+# MCP Regression Iterator
 
-This folder contains a skeleton Python package for the LCEL MCP iterator described in the project plan.
+This tool integrates LCEL-powered AI analysis with Cpp2 regression testing, following BMAD methodology for agent coordination and turn-taking debugging.
 
-Quick smoke test:
+## Overview
 
-```bash
-python3 -m pip install -r lcel_mcp_iterator/requirements-lcel.txt
-pytest -q lcel_mcp_iterator/tests/test_smoke.py
-```
+The MCP Regression Iterator runs Cpp2 regression tests through the MCP (Model Context Protocol) framework, using specialized LCEL (LangChain Expression Language) agents to analyze failures and generate fixes.
+
+## Features
+
+- **Comprehensive Test Analysis**: Runs transpile → compile → execute cycle for .cpp2 test files
+- **LCEL Agent Orchestration**: Uses 13 specialized agents for different aspects of Cpp2 analysis:
+  - ParserAgent: AST diagnosis and parsing issues
+  - EmitterAgent: Code emission mismatch analysis
+  - RegressionAgent: Hypothesis generation from regression deltas
+  - TokenizerAgent: Token-level analysis
+  - NamespaceAgent: Namespace isolation and inner parsing
+  - TemplateAgent: Template instantiation analysis
+  - StatementAgent: Statement parsing validation
+  - TypeAgent: Type system analysis
+  - SyntaxAgent: Syntax validation
+  - IntegrationAgent: Cross-component integration analysis
+  - PerformanceAgent: Performance bottleneck detection
+  - SecurityAgent: Security vulnerability analysis
+  - ValidationAgent: Cross-validation of agent outputs
+
+- **Problem-Specific Sequencing**: Automatically selects optimal agent sequences based on problem type

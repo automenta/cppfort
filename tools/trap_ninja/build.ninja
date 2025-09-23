@@ -1,0 +1,13 @@
+rule trap
+  command = bash ./trap_cpp_build.sh $cmd
+
+rule cc
+  command = g++ -std=c++20 -g -o $out $in
+
+build hello: cc hello.cpp
+
+# Example failing compile target (uses C++20 feature but has an intentional error)
+build fail: trap
+  cmd = g++ -std=c++20 -g -o fail fail.cpp
+
+default hello

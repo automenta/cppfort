@@ -325,3 +325,13 @@ build lcel_test_mixed_hello: run_python
 # Full regression with LCEL analysis
 build full_regression_with_lcel: phony stage1_regression_full lcel_regression_test
   description = Run complete regression suite with LCEL AI analysis
+
+# LCEL Analysis Tool Rule (MCP-integrated)
+rule lcel_analyze_failure
+  command = ./build/mcp_debug_server --tool lcel_analysis --input $trace_json > $out
+  description = LCEL analysis via MCP: $in
+  restat = $trace_json
+
+# Example usage in test rules (add to failing test targets)
+build build/lcel_analysis_mixed-init.json: lcel_analyze_failure src/stage1/regression-tests/mixed-initialization-safety-1-error.trace.json
+  trace_json = src/stage1/regression-tests/mixed-initialization-safety-1-error.trace.json

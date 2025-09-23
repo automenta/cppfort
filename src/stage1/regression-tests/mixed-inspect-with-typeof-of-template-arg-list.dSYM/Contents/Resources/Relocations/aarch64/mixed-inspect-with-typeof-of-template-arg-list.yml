@@ -1,5 +1,0 @@
----
-triple:          'arm64-apple-darwin'
-binary-path:     mixed-inspect-with-typeof-of-template-arg-list
-relocations:     []
-...

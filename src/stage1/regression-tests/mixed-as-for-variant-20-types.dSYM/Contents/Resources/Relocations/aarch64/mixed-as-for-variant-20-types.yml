@@ -1,5 +1,0 @@
----
-triple:          'arm64-apple-darwin'
-binary-path:     mixed-as-for-variant-20-types
-relocations:     []
-...

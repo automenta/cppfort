@@ -1,5 +1,5 @@
 from typing import List, Dict, Any
-from .schemas import TraceUnit, CorrelationResult
+from schemas import TraceUnit, CorrelationResult
 
 class TraceCorrelator:
     """Correlator for traces, supporting Cpp2 field matching."""

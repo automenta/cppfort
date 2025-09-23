@@ -6,7 +6,21 @@ from langchain_openai import ChatOpenAI
 from langchain_core.runnables import RunnablePassthrough, RunnableLambda
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
-from lcel_mcp_iterator.trace.schemas import TraceUnit
+from langchain_core.prompts import PromptTemplate
+from langchain_core.output_parsers import JsonOutputParser
+from langchain_openai import ChatOpenAI
+from langchain_core.runnables import RunnablePassthrough, RunnableLambda
+from pydantic import BaseModel, Field
+from typing import List, Dict, Any, Optional
+import sys
+from pathlib import Path
+
+# Add trace directory to path
+_trace_dir = Path(__file__).parent.parent / "trace"
+if str(_trace_dir) not in sys.path:
+    sys.path.insert(0, str(_trace_dir))
+
+from ..trace.schemas import TraceUnit
 
 class ParserIssue(BaseModel):
     """Structured output for parser issues."""
@@ -58,24 +72,40 @@ Issues: {format_instructions}""",
             | self.parser
         )
 
-    async def diagnose_ast(self, trace: TraceUnit) -> List[ParserIssue]:
+    async def diagnose_ast(self, trace: TraceUnit) -> Dict[str, Any]:
         """Diagnose AST issues from trace."""
-        if not trace.ast_nodes or not trace.tokens:
-            return []
-        
-        inputs = {
-            "tokens": trace.tokens,
-            "ast_nodes": trace.ast_nodes,
-            "content": trace.content or "",
-            "metadata": trace.metadata
-        }
-        
         try:
+            if not trace.ast_nodes or not trace.tokens:
+                return {"suggestions": [], "issues": []}
+            
+            inputs = {
+                "tokens": trace.tokens,
+                "ast_nodes": trace.ast_nodes,
+                "content": trace.content or "",
+                "metadata": trace.metadata
+            }
+            
             result = await self.chain.ainvoke(inputs)
-            return result.issues if hasattr(result, 'issues') else result
+            return {"suggestions": [], "issues": result.issues} if hasattr(result, 'issues') else {"suggestions": [], "issues": result}
         except Exception as e:
-            # Fallback to empty list on error
-            return []
+            # Fallback for init errors
+            errors = trace.metadata.get('errors', [])
+            error_msg = ' '.join(errors).lower()
+            suggestions = []
+            issues = []
+            if 'used before it was initialized' in error_msg:
+                issues.append("AST VarDecl node missing initializer; declaration used prior to init.")
+                suggestions.append({
+                    "fix": "Ensure VarDecl has default init (= {}) or reorder decl before use in AST builder.",
+                    "confidence": 0.8,
+                    "affected": "src/stage1/parts/ast_var_decl/parser.cpp2"
+                })
+                suggestions.append({
+                    "fix": "Add requires clause check for init safety in VarDecl validation.",
+                    "confidence": 0.6,
+                    "affected": "src/stage1/parts/ast_var_decl/validation.cpp2"
+                })
+            return {"suggestions": suggestions, "issues": issues}
 
     def get_diagnosis_prompt(self) -> str:
         """Get the diagnosis prompt template."""

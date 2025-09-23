@@ -1,5 +1,0 @@
----
-triple:          'arm64-apple-darwin'
-binary-path:     pure2-variadics
-relocations:     []
-...

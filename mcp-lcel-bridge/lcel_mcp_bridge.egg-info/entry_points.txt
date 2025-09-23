@@ -1,0 +1,2 @@
+[console_scripts]
+lcel-mcp-bridge = lcel_mcp_bridge.cli:cli
