@@ -1,0 +1,16 @@
+// Example regression test for null pointer dereference in transpiled output.
+// This test is expected to fail (crash) until the transpiler bug is fixed.
+
+// XFAIL: *
+
+// RUN: cpp2c %s -o %t.cpp
+// RUN: clang++ %t.cpp -o %t.out -g
+// RUN: %t.out
+
+// Expected: Program crashes due to null dereference.
+// After fix: Remove XFAIL and add CHECK: {{^$}} (empty output, no crash)
+
+int main() {
+    int* ptr = nullptr;
+    return *ptr;  // Should segfault
+}

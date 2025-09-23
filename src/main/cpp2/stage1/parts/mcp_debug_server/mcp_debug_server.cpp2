@@ -1,0 +1,257 @@
+#include "mcp_debug_server.h2"
+
+var Session: class {
+  var id: string = ""
+  var lldb_controller: LLDBController = LLDBController{}
+  var watch_registry: WatchRegistry = WatchRegistry{}
+  var trace_events: vector<TraceEvent> = vector<TraceEvent>{}
+  var active: bool = false
+  var pid: pid_t = 0
+  var timeout: chrono::seconds = chrono::seconds{10}
+}
+
+var MCPDebugServer: class {
+  var sessions: map<string, Session> = map<string, Session>{}
+  var max_sessions: int = 8
+  var active_sessions: int = 0
+  var session_sem: sem_t = sem_open("/mcp_session_sem", O_CREAT, 0644, 0)
+  var trace_dir: string = "build/debug_traces"
+  var json_tokenizer: JSONTokenizer = JSONTokenizer{}
+  var command_dispatcher: CommandDispatcher = CommandDispatcher{}
+}
+
+impl MCPDebugServer {
+  fn main() {
+    // Initialize filesystem
+    fs::create_directories(trace_dir)
+    
+    // Signal handling
+    signal(SIGCHLD, reap_children)
+    atexit(cleanup_sessions)
+    
+    // Main loop: read JSON commands from stdin
+    string line
+    while (std::getline(std::cin, line)) {
+      auto json_cmd = json_tokenizer.parse(line)
+      if (json_cmd.cmd == "init") {
+        handle_init(json_cmd)
+      } else if (json_cmd.cmd == "load") {
+        handle_load(json_cmd)
+      } else if (json_cmd.cmd == "step") {
+        handle_step(json_cmd)
+      } else if (json_cmd.cmd == "watch") {
+        handle_watch(json_cmd)
+      } else if (json_cmd.cmd == "teardown") {
+        handle_teardown(json_cmd)
+      } else {
+        send_json_response({"status": "error", "message": "Unknown command"})
+      }
+    }
+  }
+  
+  fn handle_init(auto cmd) {
+    if (active_sessions >= max_sessions) {
+      send_json_response({"status": "error", "message": "Max sessions reached"})
+      return
+    }
+    
+    string session_id = "sess-" + std::to_string(rand() % 1000)
+    sessions[session_id] = Session{id: session_id}
+    active_sessions++
+    
+    send_json_response({
+      "status": "ok",
+      "session_id": session_id,
+      "features": ["stepping", "watches", "breakpoints"]
+    })
+  }
+  
+  fn handle_load(auto cmd) {
+    auto& session = sessions[cmd.sess]
+    if (!session.active) {
+      send_json_response({"status": "error", "message": "Session not active"})
+      return
+    }
+    
+    // Transpile if needed (placeholder - integrate with stage1 transpiler)
+    string cpp_file = cmd.source.replace(".cpp2", ".cpp")
+    string compile_cmd = "g++-13 -std=c++20 -g " + cpp_file + " -o /tmp/" + session.id + "_binary"
+    auto compile_result = system(compile_cmd)
+    
+    if (compile_result != 0) {
+      send_json_response({"status": "error", "message": "Compile failed"})
+      return
+    }
+    
+    // Launch LLDB
+    string lldb_cmd = "lldb -b -o quit -s /tmp/" + session.id + "_binary"
+    session.lldb_controller.launch(lldb_cmd)
+    session.pid = session.lldb_controller.pid
+    
+    // Set initial breakpoint
+    session.lldb_controller.send("breakpoint set --name main")
+    
+    send_json_response({
+      "status": "loaded",
+      "pid": session.pid,
+      "entry": cmd.entry
+    })
+  }
+  
+  fn handle_step(auto cmd) {
+    auto& session = sessions[cmd.sess]
+    if (!session.active) {
+      send_json_response({"status": "error", "message": "Session not active"})
+      return
+    }
+    
+    session.lldb_controller.send("step")
+    
+    // Parse LLDB output for locals, watches, backtrace
+    string lldb_out = session.lldb_controller.read_output()
+    auto parsed = parse_lldb_output(lldb_out)
+    
+    // Update watches
+    session.watch_registry.evaluate_all(session.lldb_controller)
+    
+    // Append trace
+    session.trace_events.push_back({
+      "command": "step",
+      "locals": parsed.locals,
+      "watches": session.watch_registry.results,
+      "backtrace": parsed.backtrace
+    })
+    
+    // Write trace file
+    write_trace(session.id, session.trace_events)
+    
+    send_json_response({
+      "status": "halted",
+      "locals": parsed.locals,
+      "watches": session.watch_registry.results,
+      "backtrace": parsed.backtrace
+    })
+  }
+  
+  fn handle_watch(auto cmd) {
+    auto& session = sessions[cmd.sess]
+    session.watch_registry.add_watch(cmd.expression)
+    send_json_response({"status": "ok", "watch_added": cmd.expression})
+  }
+  
+  fn handle_teardown(auto cmd) {
+    auto& session = sessions[cmd.sess]
+    if (session.active) {
+      session.lldb_controller.send("quit")
+      session.lldb_controller.cleanup()
+    }
+    
+    write_trace(cmd.sess, session.trace_events)
+    sessions.erase(cmd.sess)
+    active_sessions--
+    
+    send_json_response({"status": "teardown_complete"})
+  }
+  
+  fn send_json_response(auto response) {
+    std::cout << json_tokenizer.serialize(response) << std::endl
+  }
+  
+  fn write_trace(auto session_id, auto events) {
+    string trace_file = trace_dir + "/" + session_id + ".json"
+    std::ofstream file(trace_file)
+    file << json_tokenizer.serialize({"events": events})
+    file.close()
+  }
+}
+
+class LLDBController {
+  var debugger: lldb::SBDebugger = lldb::SBDebugger::Create(false)
+  var target: lldb::SBTarget
+  var process: lldb::SBProcess
+  var pid: pid_t = 0
+  var pipe_in: FILE* = nullptr
+  var pipe_out: FILE* = nullptr
+  
+  fn launch(auto cmd) {
+    string pipe_cmd = cmd + " --core"
+    pid = popen(pipe_cmd, "r+")
+    // Parse output, set up pipes for command/response
+  }
+  
+  fn send(auto command) {
+    fprintf(pipe_in, "%s\n", command.c_str())
+    fflush(pipe_in)
+  }
+  
+  fn read_output() -> string {
+    char buffer[1024]
+    string output
+    while (fgets(buffer, sizeof(buffer), pipe_out)) {
+      output += buffer
+      if (strstr(buffer, "(lldb) ")) break
+    }
+    return output
+  }
+  
+  fn cleanup() {
+    pclose(pipe_in)
+    pclose(pipe_out)
+    kill(pid, SIGTERM)
+  }
+}
+
+class WatchRegistry {
+  var watches: vector<string> = vector<string>{}
+  
+  fn add_watch(auto expr) {
+    watches.push_back(expr)
+  }
+  
+  fn evaluate_all(auto lldb) {
+    for (auto& watch : watches) {
+      string eval_cmd = "expression -- " + watch
+      lldb.send(eval_cmd)
+      // Parse result and store
+    }
+  }
+}
+
+class JSONTokenizer {
+  fn parse(auto input) -> JSONCommand {
+    // Hand-rolled JSON parser for cmd, sess, source, etc.
+    // Simplified: assumes well-formed input
+    JSONCommand cmd
+    // Parse logic here (regex or manual tokenization)
+    return cmd
+  }
+  
+  fn serialize(auto obj) -> string {
+    // Hand-rolled serialization
+    // Simplified: recursive string building
+    return serialized
+  }
+}
+
+fn parse_lldb_output(auto output) -> LLDBParseResult {
+  LLDBParseResult result
+  // Regex for frame info and value assignments
+  // Extract locals, backtrace, etc.
+  return result
+}
+
+fn reap_children(int sig) {
+  while (waitpid(-1, nullptr, WNOHANG) > 0) {}
+}
+
+fn cleanup_sessions() {
+  for (auto& session : sessions) {
+    session.second.lldb_controller.cleanup()
+  }
+}
+
+int main() {
+  MCPDebugServer server
+  server.main()
+  return 0
+}

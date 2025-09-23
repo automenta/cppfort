@@ -5,7 +5,7 @@ cpp2_files = token_parity.cpp2
 cpp_files = token_parity.cpp
 binaries = token_parity
 builddir = .
-bootstrap_bin = ../../../build/bootstrap_transpiler  # Relative path to stage0 bootstrap
+bootstrap_bin = ../../../build/cppfort-bootstrap  # Relative path to cppfort bootstrap
 cxx = g++-13
 cxxflags = -std=c++20 -pedantic -Wall -Wextra
 

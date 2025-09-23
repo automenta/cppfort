@@ -1,0 +1,5 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     mixed-bugfix-for-cpp2-comment-cpp1-sequence
+relocations:     []
+...

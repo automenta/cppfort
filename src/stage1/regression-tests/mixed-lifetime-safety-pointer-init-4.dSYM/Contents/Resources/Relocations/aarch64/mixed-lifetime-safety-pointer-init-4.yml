@@ -1,0 +1,5 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     mixed-lifetime-safety-pointer-init-4
+relocations:     []
+...

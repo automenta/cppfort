@@ -6,8 +6,8 @@ cxxflags = -std=c++20 -O2 -Wall -Wextra
 builddir = build/regression
 
 # Cppfront Transpilers
-stage0_cppfront = stage0/cppfront
-stage1_cppfront = stage1/stage1_minimal
+bootstrap_bin = ./build/cppfort-bootstrap
+stage1_bin = ./build/stage1_transpiler
 
 # Regression Test Sources
 regression_tests = \
@@ -18,11 +18,11 @@ regression_tests = \
 
 # Rules
 rule transpile_stage0
-  command = $stage0_cppfront $in -o $out
+  command = $bootstrap_bin $in -o $out
   description = Stage0 Transpile $in
 
 rule transpile_stage1
-  command = $stage1_cppfront $in -o $out
+  command = $stage1_bin $in -o $out
   description = Stage1 Transpile $in
 
 rule compile
@@ -72,7 +72,7 @@ build regression_delta: compare_outputs $builddir/stage0/outputs.txt $builddir/s
 
 # Regression Test Generation
 rule generate_regression_list
-  command = ls stage0/regression-tests/*.cpp2 > $out
+  command = ls src/test/regression-tests/*.cpp2 > $out
   description = Generate regression test list
 
 build $builddir/regression_tests.txt: generate_regression_list
