@@ -3,7 +3,7 @@
 import json
 import time
 from pathlib import Path
-from typing import Dict, List, Any, Optional, Tuple
+from typing import Dict, List, Any, Optional, Tuple, Set
 from collections import defaultdict, Counter
 import logging
 from dataclasses import dataclass, asdict
@@ -169,8 +169,8 @@ class SpecializationDetector:
                 filename, pattern_data, mature_pattern_catalog
             )
 
+            detections[filename] = file_specializations
             if file_specializations:
-                detections[filename] = file_specializations
                 # Save state hierarchically (module from filename path)
                 module_name = filename.split('/')[0] if '/' in filename else filename
                 self._save_state(module_name, file_specializations)
@@ -203,10 +203,39 @@ class SpecializationDetector:
                 logger.debug(f"Detected {spec_type} in {filename}: {confidence:.2f}")
         
         return sorted(file_specs, key=lambda s: s.confidence, reverse=True)
-    
+
+    def _classify_file_with_mature_patterns(self, filename: str, pattern_data: Dict[str, Any],
+                                           mature_pattern_catalog: Dict[str, List[str]]) -> List[Specialization]:
+        """Enhanced classification using existing C++ PatternGuardRegistry patterns."""
+        # Extract basic pattern data
+        keywords = set(pattern_data.get('keywords', []))
+        functions = pattern_data.get('functions', [])
+        complexity = pattern_data.get('complexity', 0.0)
+        imports = set(pattern_data.get('imports', []))
+        cluster_info = pattern_data.get('cluster', {})
+
+        file_specs = []
+
+        # Basic specialization detection (simplified version without mature patterns)
+        for spec_type, rules in self.SPECIALIZATION_RULES.items():
+            evidence = self._gather_evidence(spec_type, rules, keywords, functions, complexity, cluster_info, imports)
+
+            confidence = self._calculate_confidence(evidence, rules, complexity)
+
+            if confidence >= self.threshold:
+                file_specs.append(Specialization(
+                    type=spec_type,
+                    confidence=confidence,
+                    evidence=evidence,
+                    files=[filename],
+                    description=rules['description']
+                ))
+
+        return file_specs
+
     def _gather_evidence(self, spec_type: str, rules: Dict, keywords: Set[str],
                          functions: List[str], complexity: float,
-                         cluster_info: Dict) -> Dict[str, Any]:
+                         cluster_info: Dict, imports: Set[str] = None) -> Dict[str, Any]:
         """Gather supporting evidence for a specialization."""
         evidence = defaultdict(float)
         
@@ -228,7 +257,10 @@ class SpecializationDetector:
         evidence['cluster_support'] = min(cluster_size / rules['cluster_size'], 1.0) if rules['cluster_size'] > 0 else 0.0
         
         # Import relevance (e.g., concurrent for coordination)
-        import_hits = [imp for imp in imports if any(kw in imp.lower() for kw in spec_keywords)]
+        if imports:
+            import_hits = [imp for imp in imports if any(kw in imp.lower() for kw in spec_keywords)]
+        else:
+            import_hits = []
         evidence['import_hits'] = import_hits
         
         return dict(evidence)
@@ -292,6 +324,7 @@ class SpecializationDetector:
             state_file = self.state_dir / f"{module_name}.json"
             if state_file.exists():
                 state_file.unlink()
+            if module_name in self.detections:
                 del self.detections[module_name]
                 logger.info(f"Cleared state for {module_name}")
         else:

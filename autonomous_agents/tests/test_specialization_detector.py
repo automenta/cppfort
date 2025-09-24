@@ -34,12 +34,12 @@ class TestSpecializationDetector(unittest.TestCase):
         imports = {"threading", "queue"}
         
         evidence = self.detector._gather_evidence(
-            "ConsensusAgent", 
+            "ConsensusAgent",
             self.detector.SPECIALIZATION_RULES["ConsensusAgent"],
-            keywords, functions, complexity, cluster_info
+            keywords, functions, complexity, cluster_info, imports
         )
         
-        self.assertEqual(evidence["keyword_hits"], ["consensus", "vote", "agreement"])
+        self.assertEqual(sorted(evidence["keyword_hits"]), ["agreement", "consensus", "vote"])
         self.assertAlmostEqual(evidence["keyword_ratio"], 1.0)
         self.assertEqual(evidence["function_hits"], functions)
         self.assertAlmostEqual(evidence["complexity_match"], 1.0)
@@ -156,7 +156,7 @@ class TestSpecializationDetector(unittest.TestCase):
         self.assertEqual(report["total_specializations"], 2)
         self.assertEqual(report["by_type"]["ConsensusAgent"], 1)
         self.assertEqual(report["by_type"]["CommunicationAgent"], 1)
-        self.assertIn("0.9", report["confidence_distribution"])
+        self.assertIn(0.9, report["confidence_distribution"])
         self.assertIn("module1", report["modules_by_specialization"]["ConsensusAgent"])
     
     def test_clear_state_module(self):

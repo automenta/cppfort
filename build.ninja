@@ -88,14 +88,18 @@ build .target/autonomous_agents/specialization/specialization_detector.py.hash: 
   depfile = .target/autonomous_agents/specialization/specialization_detector.py.hash.d
 
 # Phony target for specialization detector module
-build autonomous_agents/specialization_detector_module: phony_python_module autonomous_agents/autonomous_agents/specialization/specialization_detector.py
+build autonomous_agents/specialization_detector_module: phony_python_module autonomous_agents/autonomous_agents/specialization/specialization_detector.py | .target/autonomous_agents/specialization/pattern_analyzer.py.hash
   description = Build Python specialization_detector module
-
-# Dep on pattern_analyzer for detector
-build autonomous_agents/specialization_detector_module: | .target/autonomous_agents/specialization/pattern_analyzer.py.hash
 
 # Tests for specialization_detector
 build .target/tests/test_specialization_detector.py.hash: gen_hash autonomous_agents/tests/test_specialization_detector.py
+
+# Run specialization test
+rule run_specialization_test
+  command = PYTHONPATH=. python autonomous_agents/tests/test_specialization_detector.py
+  description = Run specialization detector test
+
+build test_specialization: run_specialization_test | .target/tests/test_specialization_detector.py.hash
 
 # Regional Isolation C++ Tool Build Rules
 
@@ -105,13 +109,7 @@ build build/pattern_guards.h: transpile_cpp2 src/main/cpp2/stage1/parts/regional
 
 # Compile regional isolation tool
 rule compile_regional_isolation
-  command = g++ $cxxflags -DREGIONAL_ISOLATION_CLI -o $out -x c++ - <<< '#include "build/regional_isolation.h"
-#include "build/pattern_guards.h"
-int main(int argc, char** argv) {
-  // CLI wrapper for existing regional isolation functions
-  // Implementation would parse command line args and call appropriate functions
-  return 0;
-}'
+  command = g++ $cxxflags -DREGIONAL_ISOLATION_CLI -o $out src/main/cpp2/stage1/parts/regional_isolation/regional_isolation_cli.cpp
   description = Compile regional isolation CLI tool
 
 build build/regional_isolation_tool: compile_regional_isolation | build/regional_isolation.h build/pattern_guards.h
