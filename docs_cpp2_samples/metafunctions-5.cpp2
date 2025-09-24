@@ -1,0 +1,21 @@
+// skat_game is declaratively a safe enumeration type: it has
+// default/copy/move construction/assignment and <=> with
+// std::strong_ordering, a minimal-size signed underlying type
+// by default if the user didn't specify a type, no implicit
+// conversion to/from the underlying type, in fact no public
+// construction except copy construction so that it can never
+// have a value different from its listed enumerators, inline
+// constexpr enumerators with values that automatically start
+// at 1 and increment by 1 if the user didn't write their own
+// value, and conveniences like to_string()... the word "enum"
+// carries all that meaning as a convenient and readable
+// opt-in, without hardwiring "enum" specially into the language
+//
+skat_game: @enum<i16> type = {
+    diamonds := 9;
+    hearts;  // 10
+    spades;  // 11
+    clubs;   // 12
+    grand    := 20;
+    null     := 23;
+}

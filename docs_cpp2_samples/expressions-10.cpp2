@@ -1,0 +1,6 @@
+push_back: (coll, value)
+    post(coll.ssize() == coll.ssize()$ + 1)
+    //  Paste the value of `coll.ssize()`
+= {
+    // ...
+}

@@ -1,0 +1,14 @@
+function_declaration: @copyable type =
+{
+    // inherits from a base class that provides '.report_violation'
+
+    // ...
+
+    add_initializer: (inout this, source: std::string_view)
+        pre<this> (!has_initializer(), "cannot add an initializer to a function that already has one")
+        pre<this> (parent_is_type(),   "cannot add an initializer to a function that isn't in a type scope")
+    = { /*...*/ }
+
+    // ...
+
+}

@@ -1,0 +1,22 @@
+//  A function returning no value (void)
+increment_in_place: (inout a: i32) -> void = { a++; }
+//  Or, using syntactic defaults, the following has identical meaning:
+increment_in_place: (inout a: i32) = { a++; }
+
+//  A function returning a single value of type i32
+add_one: (a: i32) -> i32 = { return a+1; }
+//  Or, using syntactic defaults, the following has identical meaning:
+add_one: (a: i32) -> i32 = a+1;
+
+//  A generic function returning a single value of deduced type
+add: <T: type, U: type> (a:T, b:U) -> forward _ = { return a+b; }
+//  Or, using syntactic defaults, the following have identical meaning:
+add: (a, b) -> forward _ = a+b;
+add: (a, b) a+b;
+
+//  A generic function expression returning a single value of deduced type
+vec.std::ranges::sort( :(x:_, y:_) -> forward _ = { return y<x; } );
+//  Or, using syntactic defaults, the following has identical meaning:
+vec.std::ranges::sort( :(x,y) = y<x );
+//  Both are identical to this, which uses the most verbose possible syntax:
+vec.std::ranges::sort( :<X:type, Y:type> (x:X, y:Y) -> forward _ = { return y<x; } );

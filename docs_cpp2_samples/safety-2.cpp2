@@ -1,0 +1,8 @@
+main: () = {
+    x := 42;
+    y := 0;
+
+    z := x/y;                               // unsafe, therefore run-time checked
+
+    w := unchecked_div(x,y)                 // ok, explicit "trust me" opt-out
+}

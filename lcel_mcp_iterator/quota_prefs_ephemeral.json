@@ -1,0 +1,33 @@
+{
+  "timestamp": "2025-09-23T20:52:59.785864",
+  "cache_ttl": 3600,
+  "total_configs": 7,
+  "providers": [
+    "openrouter",
+    "vertex_ai"
+  ],
+  "models": [
+    "kimi2",
+    "deepseek31",
+    "gpt5",
+    "grok4",
+    "qwen3max",
+    "flash",
+    "gemini25pro"
+  ],
+  "kimi2_rpm": 20,
+  "kimi2_provider": "openrouter",
+  "deepseek31_rpm": 40,
+  "deepseek31_provider": "openrouter",
+  "gpt5_rpm": 10,
+  "gpt5_provider": "openrouter",
+  "grok4_rpm": 30,
+  "grok4_provider": "openrouter",
+  "qwen3max_rpm": 50,
+  "qwen3max_provider": "openrouter",
+  "flash_rpm": 60,
+  "flash_provider": "openrouter",
+  "gemini25pro_rpm": 0,
+  "gemini25pro_provider": "vertex_ai",
+  "gemini25pro_daily_limit": 10000
+}

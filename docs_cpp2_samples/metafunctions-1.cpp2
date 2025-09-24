@@ -1,0 +1,8 @@
+point2d: @value type = {
+    x: i32 = 0;
+    y: i32 = 0;
+    // @value automatically generates default/copy/move
+    // construction/assignment and <=> strong_ordering comparison,
+    // and emits an error if you try to write a non-public
+    // destructor or any protected or virtual function
+}

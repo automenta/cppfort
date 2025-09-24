@@ -24,14 +24,15 @@ Stage0 (C++ stub) → builds → Stage1 (cpp2 transpiler) → attempts → C++ o
 - Attempts to transpile cpp2 → C++
 - **Will fail initially** - this is expected
 
-### 3. LCEL Brute-Force Reactor
+### 3. LCEL Brute-Force Reactor (Using SOTA Models)
+- Uses state-of-the-art language models (Claude, GPT-4, etc.)
 - Monitors Stage1 transpilation attempts
 - Captures failures via MCP protocol
-- Applies brute-force variations to:
-  - Grammar rules
-  - Lexer patterns
-  - AST transformations
-  - C++ emission templates
+- Applies **intelligent** brute-force variations using SOTA model understanding:
+  - Grammar rules (model understands parsing theory)
+  - Lexer patterns (model knows tokenization rules)
+  - AST transformations (model grasps tree structures)
+  - C++ emission templates (model has deep C++ knowledge)
 - Evolves both:
   - The cpp2→C++ transpiler capabilities
   - Its own LCEL analysis efficiency
@@ -47,8 +48,13 @@ while not stage1_self_hosts():
         # MCP captures failure context
         failure = mcp.capture(result.error, result.partial_ast, result.tokens)
 
-        # LCEL brute-force generates variations
-        variations = lcel.generate_mutations(failure, current_grammar)
+        # LCEL uses SOTA models (Claude/GPT-4) to understand and fix
+        # Not random mutations - intelligent, informed variations
+        variations = lcel.sota_model.analyze_and_generate(
+            failure_context=failure,
+            transpiler_state=current_grammar,
+            knowledge="Deep C++/cpp2 semantics"
+        )
 
         # Test variations in parallel
         for variant in variations:

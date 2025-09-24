@@ -1,0 +1,8 @@
+func: (
+    x: i32,                         // parameter x is a 32-bit int
+    y: std::string,                 // parameter y is a std::string
+    z: std::map<i32, std::string>   // parameter z is a std::map
+    )
+= {
+    // ...
+}

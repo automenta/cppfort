@@ -1,0 +1,122 @@
+//! # Rational Markdown Dialect for Cpp2
+//! Top-level module documentation - this is appropriate
+//! CAS will hash these trimmed lines as byte content
+
+import <CAS.cppm>;  // CAS anchor - noop
+
+//! ## Core Design Philosophy
+//! - Markdown only in declarative contexts
+//! - No markdown in imperative execution
+//! - Clean separation of documentation and code
+
+storage_system: type = {
+    //! ### Content Addressable Storage System
+    //! This class implements CAS functionality with markdown documentation
+    //! at the class level - this makes sense for API documentation
+
+    content_hash: std::array<std::uint8_t, 32>;
+    anchor_map: std::unordered_map<std::string, std::string>;
+
+    //! #### Store Method
+    //! Stores content and returns the CAS anchor
+    store: (inout this, data: std::string) -> std::string = {
+        // Function body has NO markdown - execution should be clean
+        trimmed_data := trim_whitespace(data);
+        hash := compute_sha256(trimmed_data);
+        anchor := encode_base64(hash);
+        anchor_map[anchor] = trimmed_data;
+        return anchor;
+    }
+
+    //! #### Retrieve Method
+    //! Retrieves content by CAS anchor with integrity verification
+    retrieve: (this, anchor: std::string) -> std::optional<std::string> = {
+        // Clean execution without documentation clutter
+        if (anchor_map.contains(anchor)) {
+            content := anchor_map.at(anchor);
+            computed_hash := compute_sha256(content);
+            stored_hash := decode_base64(anchor);
+
+            if (computed_hash == stored_hash) {
+                return content;
+            }
+        }
+        return std::nullopt;
+    }
+}
+
+//! ## Template System with Rational Markdown
+
+template<typename T>
+cas_container: type = {
+    //! ### Generic CAS Container
+    //! Template documentation belongs at the class level
+    //! This provides type-safe content addressable storage
+
+    items: std::vector<T>;
+    cas_refs: std::vector<std::string>;
+
+    //! #### Add Item Method
+    //! Adds an item to the container and stores its CAS reference
+    add: (inout this, item: T) -> std::string = {
+        // Function body is pure execution - no markdown
+        serialized := serialize_item(item);
+        cas_anchor := storage.store(serialized);
+        items.push_back(item);
+        cas_refs.push_back(cas_anchor);
+        return cas_anchor;
+    }
+
+    //! #### Get Item Method
+    //! Retrieves item by index with CAS integrity verification
+    get: (this, index: size_t) -> std::optional<T> = {
+        // Clean execution logic
+        if (index >= items.size()) {
+            return std::nullopt;
+        }
+
+        cas_anchor := cas_refs[index];
+        if (retrieved := storage.retrieve(cas_anchor)) {
+            return deserialize_item<T>(retrieved.value());
+        }
+        return std::nullopt;
+    }
+}
+
+//! ## CAS Hash Generation
+//! The CAS system computes hashes from trimmed markdown lines
+
+generate_cas_hash: (markdown_lines: std::vector<std::string>) -> std::array<std::uint8_t, 32> = {
+    // Function implementation without internal documentation
+    trimmed_content: std::string = "";
+
+    for (line : markdown_lines) {
+        trimmed_line := trim_whitespace(line);
+        if (!trimmed_line.empty()) {
+            trimmed_content += trimmed_line + "\n";
+        }
+    }
+
+    return compute_sha256(trimmed_content);
+}
+
+//! ## Main Application
+
+main: () -> int = {
+    // Main function body - clean execution without embedded docs
+    std::println("=== Rational Markdown Dialect Test ===");
+
+    storage: storage_system = ();
+    container: cas_container<std::string> = ();
+
+    // Test CAS functionality
+    test_data := "Hello, Content Addressable Storage!";
+    anchor := container.add(test_data);
+
+    if (retrieved := container.get(0)) {
+        std::println("Retrieved: {}", retrieved.value());
+        std::println("CAS Anchor: {}", anchor);
+    }
+
+    return 0;
+}

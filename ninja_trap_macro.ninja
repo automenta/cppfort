@@ -1,0 +1,36 @@
+# Ninja macros for LLDB/Vim turn-taking on compile failure
+
+# Trap compilation failures and offer interactive choices
+rule cpp2_compile_trap
+  command = (./build/stage1_transpiler $in -o $out 2>&1 || echo "FAILED:$$?") | \
+            python3 lcel_mcp_iterator/trap_handler.py \
+            --stacktrace --interactive \
+            --options "lldb,vim,lcel_fix,continue"
+  description = Compile $in with failure trap & turn control
+
+# Build rule with automatic LLDB attachment on segfault
+rule cpp2_debug_build
+  command = ninja $out || \
+            (lldb -o "attach $$!" -o "bt" -o "frame info" | \
+             tee build/crash_$$(date +%s).stacktrace | \
+             python3 lcel_mcp_iterator/crash_analyzer.py --suggest-fix)
+  description = Debug build with crash analysis
+
+# Macro for iterative evolution with vim/lldb choice
+rule evolve_transpiler
+  command = while ! ninja stage1_transpiler; do \
+              echo "Build failed. Options:" && \
+              echo "1) LLDB - Debug with lldb" && \
+              echo "2) VIM - Edit failure point" && \
+              echo "3) LCEL - Let AI suggest fix" && \
+              echo "4) CONTINUE - Skip and continue" && \
+              read -p "Choice: " choice && \
+              python3 lcel_mcp_iterator/turn_controller.py --choice $$choice \
+                --last-error build/last_error.log \
+                --stacktrace build/last_stack.trace; \
+            done
+  description = Evolution loop with interactive control
+
+# Default build target that uses the trap
+build build/stage1_transpiler.cpp: cpp2_compile_trap src/main/cpp2/stage1/transpiler.cpp2
+build build/stage1_transpiler: cpp2_debug_build build/stage1_transpiler.cpp

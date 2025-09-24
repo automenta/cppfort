@@ -1,9 +1,6 @@
-# CppFort LCEL and LangGraph Integration Architecture
+# CppFort Architecture
 
-This document outlines the architectural approach for enhancing CppFort with **LCEL and LangGraph Integration Architecture for Advanced Language Parser Development**. Its primary goal is to serve as the guiding architectural blueprint for AI-driven development of automated testing, error analysis, and continuous improvement capabilities while ensuring seamless integration with the existing transpiler system.
-
-**Relationship to Existing Architecture:**
-This document supplements existing project architecture by defining how AI-orchestrated testing and improvement components will integrate with current transpiler systems. Where conflicts arise between new and existing patterns, this document provides guidance on maintaining consistency while implementing cutting-edge automation enhancements.
+This document outlines the architectural approach for the CppFort transpiler system. It serves as the guiding architectural blueprint for transpiler development, testing infrastructure, and continuous improvement capabilities.
 
 ## Existing Project Analysis
 
@@ -32,7 +29,7 @@ This document supplements existing project architecture by defining how AI-orche
 
 | Change | Date | Version | Description | Author |
 |--------|------|---------|-------------|--------|
-| Initial Architecture | 2025-09-22 | v1.0 | LCEL/LangGraph integration architecture definition | BMad Master |
+| Initial Architecture | 2025-09-22 | v1.0 | CppFort transpiler architecture definition | CppFort Team |
 
 ## Stage1 Modularization (Verification Integration)
 

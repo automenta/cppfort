@@ -1,0 +1,18 @@
+main: () = {
+    s := "-ish\n";
+    vec: std::vector = (1, 2, 3, 5, 8, 13 );
+
+    std::ranges::for_each(
+        vec,
+        :(i) = std::cout << i << s$
+        //  Function capture: Paste the value of 's'
+    );
+}
+
+//  prints:
+//      1-ish
+//      2-ish
+//      3-ish
+//      5-ish
+//      8-ish
+//      13-ish

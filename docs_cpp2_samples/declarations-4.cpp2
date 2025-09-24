@@ -1,0 +1,6 @@
+print: <Args...: type>
+       (inout out: std::ostream, args...: Args)
+       requires sizeof...(Args) >= 1u
+= {
+    (out << ... << args);
+}

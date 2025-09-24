@@ -1,0 +1,1 @@
+equals: <T: type, U: type> (in a: T, in b: U) -> _ = { return a == b; }

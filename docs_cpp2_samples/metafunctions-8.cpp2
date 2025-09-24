@@ -1,0 +1,27 @@
+// name_or_number is declaratively a safe union/variant type:
+// it has a discriminant that enforces only one alternative
+// can be active at a time, members always have a name, and
+// each member has .is_member(), .set_member(), and .member()
+// accessors using the member name... the word "union"
+// carries all that meaning as a convenient and readable
+// opt-in without hardwiring "union" specially into the
+// language
+//
+name_or_number: @union type = {
+    name: std::string;
+    num : i32;
+}
+
+main: () = {
+    x: name_or_number = ();
+
+    x.set_name("xyzzy");            // now x is a string
+    assert( x.is_name() );
+    std::cout << x.name();          // prints the string
+
+    // trying to use x.num() here would cause a Type safety
+    // contract violation, because x is currently a string
+
+    x.set_num( 120 );               // now x is a number
+    std::cout << x.num() + 3;       // prints 123
+}

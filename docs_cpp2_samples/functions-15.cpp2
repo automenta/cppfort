@@ -1,0 +1,22 @@
+f: (
+    copy    x: some_type,
+    move    y: some_type,
+    forward z: some_type
+    )
+= {
+    w: some_type = "y";
+
+    prepare(x);                     // NOT a definite last use
+
+    if something() {
+        process(y);
+        z.process(x);		        // definite last uses of x and z
+    }
+    else {
+        cout << z;		            // definite last use of z
+    }
+
+    transfer(y);                    // definite last use of y
+
+    offload(w);                     // definite last use of w
+}

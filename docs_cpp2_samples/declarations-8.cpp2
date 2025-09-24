@@ -1,0 +1,15 @@
+//  'square' is a function defined as a synonym for the value of 'i * i'
+square: (i: i32) -> _ == i * i;
+
+main: () = {
+    //  It can be used at compile time, with compile time values
+    ints: std::array<i32, square(4)> = ();
+
+    //  Assertion that the size is the square of 4
+    static_assert( ints.size() == 16 );
+
+    //  And it can be used at run time, with run time values
+    std::cout << "the square of 4 is (square(4))$\n";
+}
+//  Prints:
+//      the square of 4 is 16

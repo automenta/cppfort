@@ -1,0 +1,10 @@
+mytype: type =
+{
+    // data members are private by default
+    x: std::string;
+
+    // functions are public by default
+    protected f: (this) = { do_something_with(x); }
+
+    // ...
+}

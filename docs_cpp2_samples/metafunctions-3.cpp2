@@ -1,0 +1,14 @@
+shape:/* @interface @print */ type =
+{
+    public draw:(virtual in this);
+
+    public move_by:(
+        virtual in this,
+        in dx: double,
+        in dy: double
+    );
+
+    operator=:(virtual move this) =
+    {
+    }
+}

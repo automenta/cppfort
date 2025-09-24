@@ -1,2 +1,4 @@
 [console_scripts]
 lcel-mcp-bridge = lcel_mcp_bridge.cli:cli
+lcel-mcp-evolve = lcel_mcp_bridge.evolve:main
+lcel-mcp-trap = lcel_mcp_bridge.trap:main

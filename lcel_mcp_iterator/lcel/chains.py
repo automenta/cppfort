@@ -8,23 +8,23 @@ from typing import Dict, Any, List
 import sys
 from pathlib import Path
 
-# Import agents as relative imports
-from ..agents.parser_agent import ParserAgent
-from ..agents.emitter_agent import EmitterAgent
-from ..agents.regression_agent import RegressionAgent
-from ..agents.tokenizer_agent import TokenizerAgent
-from ..agents.namespace_agent import NamespaceAgent
-from ..agents.template_agent import TemplateAgent
-from ..agents.statement_agent import StatementAgent
-from ..agents.type_agent import TypeAgent
-from ..agents.syntax_agent import SyntaxAgent
-from ..agents.integration_agent import IntegrationAgent
-from ..agents.performance_agent import PerformanceAgent
-from ..agents.security_agent import SecurityAgent
-from ..agents.validation_agent import ValidationAgent
+# Import agents using absolute imports
+from lcel_mcp_iterator.agents.parser_agent import ParserAgent
+from lcel_mcp_iterator.agents.emitter_agent import EmitterAgent
+from lcel_mcp_iterator.agents.regression_agent import RegressionAgent
+from lcel_mcp_iterator.agents.tokenizer_agent import TokenizerAgent
+from lcel_mcp_iterator.agents.namespace_agent import NamespaceAgent
+from lcel_mcp_iterator.agents.template_agent import TemplateAgent
+from lcel_mcp_iterator.agents.statement_agent import StatementAgent
+from lcel_mcp_iterator.agents.type_agent import TypeAgent
+from lcel_mcp_iterator.agents.syntax_agent import SyntaxAgent
+from lcel_mcp_iterator.agents.integration_agent import IntegrationAgent
+from lcel_mcp_iterator.agents.performance_agent import PerformanceAgent
+from lcel_mcp_iterator.agents.security_agent import SecurityAgent
+from lcel_mcp_iterator.agents.validation_agent import ValidationAgent
 
 # Import trace schemas
-from ..trace.schemas import TraceUnit
+from lcel_mcp_iterator.trace.schemas import TraceUnit
 
 class AgentRegistry:
     """Comprehensive registry for specialized Cpp2 analysis agents."""

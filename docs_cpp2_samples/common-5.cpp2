@@ -1,0 +1,2 @@
+//  A const pointer to a non-const pointer to a const i32 object
+p: const * * const i32;

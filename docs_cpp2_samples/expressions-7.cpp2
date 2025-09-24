@@ -1,0 +1,32 @@
+test: (v: std::vector<std::string>) =
+{
+    //  Print strings from "Nonesuch" (if present) onward
+    i1 := v.std::ranges::find("Nonesuch");
+    for i1 ..< v.end() do (e) {
+        std::cout << "  (e*)$\n";
+    }
+
+    if v.ssize() > 2 {
+        //  Print indexes 1 and 2 of v
+        for 1 ..= 2 do (e) {
+            std::cout << "  (e)$  (v[e])$\n";
+        }
+    }
+
+    std::cout << "  ((1 ..= 100).sum())$ \n";
+    std::cout << "  ((1 ..< 100).contains(99))$ \n";
+    std::cout << "  ((1 ..< 100).contains(100))$ \n";
+}
+
+main: () = {
+    vec: std::vector<std::string> = ("Beholder", "Grue", "Nonesuch", "Wumpus");
+    test( vec );
+}
+//  Prints:
+//    Nonesuch
+//    Wumpus
+//    1  Grue
+//    2  Nonesuch
+//    5050
+//    true
+//    false

@@ -1,0 +1,16 @@
+item: type = {
+    x: i32         = ();
+    y: std::string = ();
+
+    operator<=>: (this, that) -> std::strong_ordering;
+        //  memberwise by default: first compares x <=> that.x,
+        //  then if those are equal compares y <=> that.y
+
+    // ...
+}
+
+test: (x: item, y: item) = {
+    if x != y {         //  ok
+        //  ...
+    }
+}

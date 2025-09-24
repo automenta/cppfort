@@ -1,0 +1,268 @@
+//! # Comprehensive Markdown Dialect in Cpp2
+//! This demonstrates markdown integration at every syntactic level
+
+import <CAS.cppm>;  // CAS anchor - noop
+
+//! ## Class-level Markdown
+
+my_class: type = {
+    //! ### Inside Class Declaration
+    //! This markdown documentation lives inside the class
+
+    member_var: int = 42;
+
+    //! #### Method Documentation
+    //! Methods can have markdown documentation too
+
+    process_data: (this, input: int) -> int = {
+        //! ##### Inside Function Body
+        //! Even inside function implementations we can have markdown
+
+        result: int = input * 2;
+
+        //! ###### Expression-level Documentation
+        //! This documents the following expression:
+
+        if (result > 100) { //! **Condition**: Check if result exceeds threshold
+            //! ✓ **High value path**
+            return result + 10; //! **Return**: Add bonus for high values
+        }
+        else { //! **Low value path**
+            //! ⚠️ **Warning**: Value is below threshold
+            return result; //! **Return**: No bonus for low values
+        }
+    }
+
+    //! ### Complex Method with Nested Markdown
+
+    complex_method: (this, data: std::vector<int>) -> std::optional<int> = {
+        //! #### Algorithm Overview
+        //! 1. Validate input data
+        //! 2. Process elements
+        //! 3. Return aggregated result
+
+        if (data.empty()) { //! **Edge case**: Empty input
+            //! ❌ **Error condition**: Cannot process empty data
+            return std::nullopt; //! **Return**: Indicate failure
+        }
+
+        sum: int = 0; //! **Accumulator**: Running total
+
+        //! #### Main Processing Loop
+        //! Iterate through all elements:
+
+        for (element : data) { //! **Iterator**: Process each element
+            //! ##### Element Processing
+            //! Transform and accumulate each element:
+
+            transformed := element * 3; //! **Transform**: Multiply by factor
+            sum += transformed; //! **Accumulate**: Add to running total
+
+            //! ###### Conditional Logic Inside Loop
+            if (transformed > 50) { //! **Threshold check**
+                //! ⚡ **High value detected**
+                sum += 5; //! **Bonus**: Add extra points for high values
+            }
+        }
+
+        //! #### Final Result
+        return sum; //! **Success**: Return computed total
+    }
+}
+
+//! ## Template Class with Markdown
+
+template<typename T>
+markdown_container: type = {
+    //! ### Generic Container Documentation
+    //! This template container demonstrates markdown in generic contexts:
+    //! - **Type**: `T` - The contained data type
+    //! - **Storage**: Vector-based storage
+    //! - **Safety**: Bounds-checked access
+
+    data: std::vector<T>; //! **Storage**: Main data container
+
+    //! ### Template Method
+    add: (inout this, item: T) = {
+        //! #### Adding Elements
+        //! Process for adding new elements:
+
+        data.push_back(item); //! **Append**: Add to end of container
+
+        //! ##### Post-addition Validation
+        if (data.size() > 1000) { //! **Capacity check**
+            //! ⚠️ **Warning**: Container approaching capacity limit
+            std::println("Large container: {} elements", data.size()); //! **Log**: Size warning
+        }
+    }
+
+    //! ### Complex Template Logic
+    process_all: (this, processor: std::function<T(T)>) -> std::vector<T> = {
+        //! #### Functional Processing
+        //! Apply processor function to all elements:
+
+        result: std::vector<T> = (); //! **Result**: Output container
+
+        //! ##### Processing Loop with Markdown
+        for (item : data) { //! **Iteration**: Process each item
+            //! ###### Individual Item Processing
+            processed_item := processor(item); //! **Transform**: Apply processor function
+
+            //! ####### Conditional Result Handling
+            if constexpr (std::is_arithmetic_v<T>) { //! **Type constraint**: Numeric types only
+                //! 🔢 **Arithmetic type detected**
+                if (processed_item > T{}) { //! **Positive value check**
+                    //! ✅ **Positive result**
+                    result.push_back(processed_item); //! **Add**: Include positive results
+                }
+                else { //! **Non-positive result**
+                    //! ❌ **Filtered out**: Skip non-positive values
+                }
+            }
+            else { //! **Non-arithmetic type**
+                //! 📦 **Generic type**: Add all results
+                result.push_back(processed_item); //! **Add**: Include all results for non-numeric types
+            }
+        }
+
+        //! #### Return Results
+        return result; //! **Complete**: Return processed data
+    }
+}
+
+//! ## Function with Extensive Markdown
+
+comprehensive_function: (input_data: std::span<int>, options: std::map<std::string, bool>) -> std::pair<int, std::string> = {
+    //! ### Function Implementation
+    //! This function demonstrates markdown at every level:
+
+    //! #### Input Validation
+    if (input_data.empty()) { //! **Validation**: Check for empty input
+        //! ❌ **Error**: Cannot process empty data
+        return std::make_pair(-1, "Error: empty input"); //! **Error return**: Indicate failure
+    }
+
+    //! #### Option Processing
+    enable_logging := options.contains("logging") && options["logging"]; //! **Config**: Check logging option
+    enable_debug := options.contains("debug") && options["debug"]; //! **Config**: Check debug option
+
+    if (enable_logging) { //! **Conditional logging**
+        //! 📝 **Logging enabled**
+        std::println("Processing {} elements", input_data.size()); //! **Log**: Input size
+    }
+
+    //! #### Main Processing Logic
+    total: int = 0; //! **Accumulator**: Running sum
+    processed_count: int = 0; //! **Counter**: Processed elements
+
+    //! ##### Element Processing Loop
+    for (i := 0; i < input_data.size(); ++i) { //! **Loop**: Process each element by index
+        //! ###### Current Element Processing
+        current := input_data[i]; //! **Current**: Get element at index
+
+        //! ####### Debug Information
+        if (enable_debug) { //! **Debug mode check**
+            //! 🐛 **Debug**: Element details
+            std::println("Element {}: value = {}", i, current); //! **Debug log**: Element info
+        }
+
+        //! ####### Value Processing
+        if (current > 0) { //! **Positive value check**
+            //! ✅ **Positive value**: Include in processing
+            total += current; //! **Accumulate**: Add to total
+            ++processed_count; //! **Count**: Increment processed count
+
+            //! ######## Special Case Handling
+            if (current > 100) { //! **High value check**
+                //! ⚡ **High value bonus**
+                total += 10; //! **Bonus**: Extra points for high values
+
+                if (enable_logging) { //! **Log high values**
+                    //! 📊 **High value detected**
+                    std::println("High value bonus applied: {}", current); //! **Log**: High value notification
+                }
+            }
+        }
+        else { //! **Non-positive value**
+            //! ⚠️ **Skipping**: Non-positive value ignored
+
+            if (enable_debug) { //! **Debug non-positive values**
+                //! 🐛 **Debug**: Skipped value
+                std::println("Skipped non-positive value: {}", current); //! **Debug log**: Skipped info
+            }
+        }
+    }
+
+    //! #### Result Generation
+    result_message: std::string; //! **Message**: Result description
+
+    //! ##### Success Path
+    if (processed_count > 0) { //! **Success check**
+        //! ✅ **Processing successful**
+        result_message = std::format("Processed {} elements, total: {}", processed_count, total); //! **Success message**
+
+        if (enable_logging) { //! **Log success**
+            //! 📝 **Success logged**
+            std::println("Processing complete: {}", result_message); //! **Log**: Success notification
+        }
+    }
+    else { //! **No elements processed**
+        //! ❌ **No valid elements**
+        result_message = "No positive elements found"; //! **Failure message**
+
+        if (enable_logging) { //! **Log failure**
+            //! 📝 **Failure logged**
+            std::println("Processing failed: {}", result_message); //! **Log**: Failure notification
+        }
+    }
+
+    //! #### Final Return
+    return std::make_pair(total, result_message); //! **Return**: Complete result with message
+}
+
+//! ## Main Function with Markdown
+
+main: () -> int = {
+    //! ### Application Entry Point
+    //! Comprehensive demonstration of markdown dialect integration
+
+    std::println("=== Comprehensive Markdown Dialect Test ==="); //! **Header**: Application start
+
+    //! #### Test Object Creation
+    obj: my_class = (); //! **Instance**: Create test object
+
+    //! #### Basic Method Testing
+    result := obj.process_data(75); //! **Test**: Basic method call
+    std::println("Basic result: {}", result); //! **Output**: Display basic result
+
+    //! #### Container Testing
+    container: markdown_container<int> = (); //! **Container**: Create template instance
+
+    //! ##### Add Test Data
+    container.add(10); //! **Data**: Add first element
+    container.add(20); //! **Data**: Add second element
+    container.add(30); //! **Data**: Add third element
+
+    //! ##### Process Container Data
+    processed := container.process_all([](x: int) -> int { //! **Lambda**: Processing function
+        //! ###### Lambda Body with Markdown
+        return x * 2; //! **Transform**: Double the input value
+    });
+
+    //! #### Function Testing
+    test_data: std::vector<int> = {1, -2, 3, 150, -5, 75}; //! **Test data**: Mixed values
+    options: std::map<std::string, bool> = { //! **Options**: Configuration map
+        {"logging", true}, //! **Enable**: Logging enabled
+        {"debug", false}   //! **Disable**: Debug disabled
+    };
+
+    //! ##### Call Comprehensive Function
+    auto [total, message] = comprehensive_function(test_data, options); //! **Call**: Main processing function
+
+    //! #### Display Results
+    std::println("Final total: {}", total); //! **Output**: Final result
+    std::println("Message: {}", message); //! **Output**: Result message
+
+    //! #### Success Return
+    return 0; //! **Exit**: Successful completion
+}

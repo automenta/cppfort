@@ -1,0 +1,31 @@
+words: std::vector<std::string> = ("Adam", "Betty");
+i := 0;
+
+while i < words.ssize() // while this condition is true
+next  i++               // and increment i after each loop body is run
+{                       // do this loop body
+    std::cout << "word: (words[i])$\n";
+}
+//  prints:
+//      word: Adam
+//      word: Betty
+
+do {                    // do this loop body
+    std::cout << "**\n";
+}
+next  i--               // and decrement i after each loop body is run
+while i > 0;            // while this condition is true
+//  prints:
+//      **
+//      **
+
+for  words              // for each element in 'words'
+next i++                // and increment i after each loop body is run
+do   (inout word)       // declare via 'inout' the loop can change the contents
+{                       // do this loop body
+    word = "[" + word + "]";
+    std::cout << "counter: (i)$, word: (word)$\n";
+}
+//  prints:
+//      counter: 0, word: [Adam]
+//      counter: 1, word: [Betty]

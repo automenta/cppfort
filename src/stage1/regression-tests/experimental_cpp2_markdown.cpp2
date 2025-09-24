@@ -1,0 +1,140 @@
+//! # Experimental Cpp2 with Markdown Integration
+//!
+//! This demonstrates how Cpp2 can integrate markdown-style documentation
+//! with Content Addressable Storage (CAS) imports.
+//!
+//! ## CAS Import System
+//!
+//! The `import <CAS.cppm>` syntax should resolve Content Addressable Storage
+//! anchors to specific module implementations based on content hashes.
+
+import <CAS.cppm>;  // CAS anchor - transpiles to noop, preserves metadata
+
+//! ## Core CAS Integration
+//!
+//! ```cpp2
+//! cas_store: type = {
+//!     anchor: std::string;
+//!     content_hash: std::array<std::uint8_t, 32>;
+//!
+//!     resolve: (this) -> std::optional<module_ref> = {
+//!         // Resolve CAS anchor to actual module
+//!         return cas::resolve_anchor(anchor);
+//!     }
+//! }
+//! ```
+
+cas_markdown_experiment: () = {
+    //! ### Experimental Features
+    //!
+    //! 1. **Markdown Documentation**: Integrated documentation using `//!` comments
+    //! 2. **CAS Imports**: Content-addressed module resolution
+    //! 3. **Hash-based Verification**: Cryptographic integrity for modules
+
+    // Initialize CAS system
+    store: cas_store = ("CAS.cppm", std::array<std::uint8_t, 32>{});
+
+    //! #### Module Resolution Process
+    //!
+    //! The transpiler should:
+    //! - Parse `import <CAS.cppm>` as a CAS anchor
+    //! - Resolve the content hash from the anchor
+    //! - Locate the corresponding module implementation
+    //! - Verify integrity before compilation
+
+    if (resolved_module := store.resolve()) {
+        std::println("CAS module resolved successfully");
+
+        //! ##### Content Verification
+        //!
+        //! ```
+        //! Expected behavior:
+        //! - Hash verification: ✓
+        //! - Module loading: ✓
+        //! - Symbol resolution: ✓
+        //! ```
+
+        // Use resolved CAS module
+        cas_api := resolved_module.value().get_api();
+        cas_api.initialize();
+    }
+    else {
+        std::println("Failed to resolve CAS anchor");
+    }
+}
+
+//! ## Template Metaprogramming with CAS
+//!
+//! Templates can also work with CAS-resolved modules:
+
+template<typename T>
+cas_container: type = {
+    //! ### Generic CAS Container
+    //!
+    //! This container stores data with content-addressable references:
+    //!
+    //! - **Type**: `T` - The stored data type
+    //! - **Hash**: Content hash for integrity
+    //! - **Anchor**: CAS reference string
+
+    data: T;
+    hash: std::array<std::uint8_t, 32>;
+    anchor: std::string;
+
+    //! #### Storage Method
+    //!
+    //! Stores data in the CAS system and returns the anchor:
+    store: (inout this, value: T) -> std::string = {
+        data = value;
+        hash = cas::compute_hash(value);
+        anchor = cas::store_content(hash, value);
+        return anchor;
+    }
+
+    //! #### Retrieval Method
+    //!
+    //! Retrieves and verifies data from CAS:
+    retrieve: (this, cas_anchor: std::string) -> std::optional<T> = {
+        if (content := cas::retrieve_content(cas_anchor)) {
+            // Verify integrity
+            computed_hash := cas::compute_hash(content.value());
+            if (computed_hash == hash) {
+                return content.value();
+            }
+        }
+        return std::nullopt;
+    }
+}
+
+//! ## Main Experiment Function
+//!
+//! This tests the integration of markdown documentation, CAS imports,
+//! and template metaprogramming:
+
+main: () -> int = {
+    //! ### Experiment Execution
+    //!
+    //! Testing the following scenarios:
+
+    std::println("=== Cpp2 Markdown + CAS Experiment ===");
+
+    // Test basic CAS functionality
+    cas_markdown_experiment();
+
+    //! #### Template CAS Container Test
+    //!
+    //! Create a CAS container for string data:
+    container: cas_container<std::string> = ();
+    anchor := container.store("Hello, CAS World!");
+
+    if (retrieved := container.retrieve(anchor)) {
+        std::println("Retrieved: {}", retrieved.value());
+        //! ✓ **Success**: CAS storage and retrieval working
+    }
+    else {
+        std::println("Failed to retrieve from CAS");
+        //! ✗ **Error**: CAS system malfunction
+    }
+
+    return 0;
+}

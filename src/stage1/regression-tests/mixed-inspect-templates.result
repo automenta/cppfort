@@ -1,0 +1,8 @@
+{
+  "test_file": "mixed-inspect-templates.cpp2",
+  "transpiler": "./failing_transpiler.py",
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "Template parsing failed at line 5\nError: Expected 'class' or 'concept' after template declaration\nmixed-inspect-templates.cpp2:5:12: syntax error\n",
+  "success": false
+}

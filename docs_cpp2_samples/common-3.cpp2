@@ -1,0 +1,13 @@
+print: <T,U> (t: T, u: U) = { std::cout << t << u << "\n"; }
+
+main: () = {
+    array: std::array = ('A', 'B', 'C');
+
+    for (0, 1, 2) do (e) {
+        print( e, array[e] );
+    }
+    //  Prints:
+    //      0A
+    //      1B
+    //      2C
+}

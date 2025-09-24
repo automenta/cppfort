@@ -1,0 +1,20 @@
+name_or_other: @union <T:type> type
+= {
+    name  : std::string;
+    other : T;
+
+    // a custom member function
+    to_string: (this) -> std::string = {
+        if is_name()       { return name(); }
+        else if is_other() { return other() as std::string; }
+        else               { return "invalid value"; }
+    }
+}
+
+main: () = {
+    x: name_or_other<int> = ();
+    x.set_other(42);
+    std::cout << x.other() * 3.14 << "\n";
+    std::cout << x.to_string(); // prints "42" here, but is legal
+                                // whichever alternative is active
+}

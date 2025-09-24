@@ -51,9 +51,8 @@ tests/target
 .ninja_log
 # BMAD (local only)
 # BMAD (local only)
-.bmad-core/
-.bmad-*/
 
 litter
 mcp-lcel-bridge/node_modules/
 ..bfg-report/
+# BMAD (local only)

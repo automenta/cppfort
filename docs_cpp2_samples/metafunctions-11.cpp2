@@ -1,0 +1,14 @@
+//  .match() requires matches to match the entire string, from start to end
+//  .search() finds a match anywhere within the target string
+
+match :        (this, str: std::string_view)                -> search_return;
+search:        (this, str: std::string_view)                -> search_return;
+
+match :        (this, str: std::string_view, start)         -> search_return;
+search:        (this, str: std::string_view, start)         -> search_return;
+
+match :        (this, str: std::string_view, start, length) -> search_return;
+search:        (this, str: std::string_view, start, length) -> search_return;
+
+match : <Iter> (this, start: Iter, end: Iter)               -> search_return;
+search: <Iter> (this, start: Iter, end: Iter)               -> search_return;

@@ -1,6 +1,6 @@
 # MCP Regression Iterator
 
-This tool integrates LCEL-powered AI analysis with Cpp2 regression testing, following BMAD methodology for agent coordination and turn-taking debugging.
+This tool integrates LCEL-powered AI analysis with Cpp2 regression testing using agent coordination and turn-taking debugging.
 
 ## Overview
 

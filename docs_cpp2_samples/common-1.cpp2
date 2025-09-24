@@ -1,0 +1,11 @@
+//  Print out command line arguments, then invoke
+//  a Qt event loop for a non-UI Qt application
+main: (args) -> int
+= {
+    for args do (arg) {
+        std::cout << arg << "\n";
+    }
+
+    app: QCoreApplication = (args.argc, args.argv);
+    return app.exec();
+}

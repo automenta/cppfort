@@ -1,0 +1,54 @@
+//  n is a namespace defined as the following scope
+n: namespace
+= {
+    //  shape is a templated type with one type parameter T
+    //  (equivalent to '<T: type>') defined as the following scope
+    shape: <T> type
+    = {
+        //  point is a type defined as being always the same as
+        //  (i.e., an alias for) T
+        point_type: type == T;
+
+        //  points is an object of type std::vector<point_type>,
+        //  defined as having an empty default value
+        //  (type-scope objects are private by default)
+        points: std::vector<point_type> = ();
+
+        //  draw is a function taking 'this' and 'canvas' parameters
+        //  and returning bool, defined as the following body
+        //  (type-scope functions are public by default)
+        //
+        //  this is an object of type shape (as if written 'this: shape')
+        //
+        //  where is an object of type canvas
+        draw: (this, where: canvas) -> bool
+        = {
+            //  pen is an object of deduced (omitted) type 'color',
+            //  defined as having initial value 'color::red'
+            pen := color::red;
+
+            //  success is an object of deduced (omitted) type bool,
+            //  defined as having initial value 'false'
+            success := false;
+
+            // ...
+
+            return success;
+        }
+
+        //  count is a function taking 'this' and returning a type
+        //  deduced from its body, defined as a single-expression body
+        //  (equivalent to '= { return points.ssize(); }' but omitting
+        //  syntax where we're using the language defaults)
+        count: (this) -> _ = points.ssize();
+
+        //  ...
+    }
+
+    //  color is an @enum type (see Note) defined as having these enumerators
+    color: @enum type = { red; green; blue; }
+
+    //  calc_next_year is a function defined as always returning the same
+    //  value for the same input (i.e., 'constexpr', side effect-free)
+    calc_next_year: (year: i32) -> i32 == year + 1;
+}

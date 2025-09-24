@@ -1,0 +1,329 @@
+[
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/mixed-hello.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [
+        {
+          "line": 5,
+          "declaration": "name: () -> std::string = {"
+        }
+      ],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/mixed-inspect-templates.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [
+        {
+          "line": 8,
+          "declaration": "fun: (v : _) -> std::string = {"
+        },
+        {
+          "line": 18,
+          "declaration": "fun2: (v : _) -> std::string = {"
+        },
+        {
+          "line": 26,
+          "declaration": "main: () -> int = {"
+        }
+      ],
+      "inspect_statements": [
+        {
+          "line": 9,
+          "statement": "return inspect v -> std::string {"
+        },
+        {
+          "line": 32,
+          "statement": "std::cout << \"inspected vec : (fun(vec))$\" << std::endl;"
+        },
+        {
+          "line": 33,
+          "statement": "std::cout << \"inspected arr : (fun(arr))$\" << std::endl;"
+        },
+        {
+          "line": 34,
+          "statement": "std::cout << \"inspected var : (fun(var))$\" << std::endl;"
+        },
+        {
+          "line": 35,
+          "statement": "std::cout << \"inspected myt : (fun(myt))$\" << std::endl;"
+        },
+        {
+          "line": 37,
+          "statement": "std::cout << \"inspected vec : (fun2(vec))$\" << std::endl;"
+        },
+        {
+          "line": 38,
+          "statement": "std::cout << \"inspected arr : (fun2(arr))$\" << std::endl;"
+        },
+        {
+          "line": 39,
+          "statement": "std::cout << \"inspected var : (fun2(var))$\" << std::endl;"
+        },
+        {
+          "line": 40,
+          "statement": "std::cout << \"inspected myt : (fun2(myt))$\" << std::endl;"
+        }
+      ],
+      "template_declarations": [
+        {
+          "line": 5,
+          "template": "template <typename A, typename B>"
+        }
+      ],
+      "main_function": true,
+      "potential_issues": [
+        "Complex interaction between templates and inspect statements"
+      ]
+    },
+    "lcel_recommendations": [
+      {
+        "issue": "Complex interaction between templates and inspect statements",
+        "recommendation": "Review template and inspect interaction patterns",
+        "confidence": 0.75,
+        "suggested_fix": "Manual review and testing required"
+      }
+    ]
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/mixed-bounds-check.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [
+        {
+          "line": 4,
+          "declaration": "main: () -> int = {"
+        }
+      ],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/mixed-captures-in-expressions-and-postconditions.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [
+        {
+          "line": 5,
+          "declaration": "main: () -> int = {"
+        }
+      ],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/pure2-defaulted-comparisons-and-final-types.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/pure2-trailing-commas.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [
+        {
+          "line": 5,
+          "declaration": "doubler: (a: int,) -> (i : int,) = {"
+        }
+      ],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/pure2-trailing-comma-assert.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/pure2-contracts.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [
+        {
+          "line": 1,
+          "declaration": "test_condition_evaluation: (tag) -> bool = { std::cout << tag << \"\\n\"; return true; }"
+        }
+      ],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/pure2-bugfix-for-non-local-function-expression.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/pure2-regex_18_branch_reset.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [
+        {
+          "line": 1,
+          "declaration": "create_result: (resultExpr: std::string, r) -> std::string = {"
+        },
+        {
+          "line": 4,
+          "declaration": "get_next := :(iter) -> _ = {"
+        },
+        {
+          "line": 17,
+          "declaration": "extract_group_and_advance := :(inout iter) -> _ = {"
+        },
+        {
+          "line": 24,
+          "declaration": "extract_until := :(inout iter, to: char) -> _ = {"
+        }
+      ],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/pure2-bugfix-for-non-local-initialization.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/pure2-statement-parse-error.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": false,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  },
+  {
+    "file": "/Users/jim/work/cppfort/src/stage1/regression-tests/pure2-types-inheritance.cpp2",
+    "template_analysis": {
+      "patterns_found": [],
+      "has_struct_after_template": false,
+      "has_union_after_template": false,
+      "has_class_after_template": false
+    },
+    "syntax_analysis": {
+      "function_declarations": [],
+      "inspect_statements": [],
+      "template_declarations": [],
+      "main_function": true,
+      "potential_issues": []
+    },
+    "lcel_recommendations": []
+  }
+]

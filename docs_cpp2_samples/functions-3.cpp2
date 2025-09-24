@@ -1,0 +1,6 @@
+//  ordinary generic function, x's type is deduced
+print: (x: _) = { std::cout << x; }
+print: (x)    = { std::cout << x; } // same, using the _ default
+
+//  number's type is deduced, but must match the std::integral concept
+calc: (number: _ is std::integral) = { /*...*/ }

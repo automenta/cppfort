@@ -1,0 +1,16 @@
+{
+  "fixes": [
+    {
+      "detected_pattern": "template <...> struct",
+      "issue_description": "Parser rejects 'struct' after template declaration",
+      "original_code": "#include <vector>\n#include <array>\n#include <string>\n\ntemplate <typename A, typename B>\nstruct my_type {};\n\nfun: (v : _) -> std::string = {\n    return inspect v -> std::string {\n        is std::vector  = \"std::vector\";\n        is std::array   = \"std::array\";\n        is std::variant = \"std::variant\";\n        is my_type      = \"my_type\";\n        is _ = \"unknown\";\n    };\n}",
+      "fixed_code": "#include <vector>\n#include <array>\n#include <string>\n\ntemplate <typename A, typename B>\nstruct my_type {};\n\nfun: (v : _) -> std::string = {\n    return inspect v -> std::string {\n        is std::vector  = \"std::vector\";\n        is std::array   = \"std::array\";\n        is std::variant = \"std::variant\";\n        is my_type      = \"my_type\";\n        is _ = \"unknown\";\n    };\n}",
+      "parser_rule_update": "template_declaration: 'template' '<' template_params '>' (class_decl | struct_decl | union_decl | concept_decl)",
+      "test_case": "template <typename T> struct test {};",
+      "confidence": 0.95
+    }
+  ],
+  "requires_parser_update": true,
+  "grammar_patch": "Update template_declaration rule to accept struct/union/class constructs",
+  "summary": "Generated 1 fixes for template declaration issues"
+}

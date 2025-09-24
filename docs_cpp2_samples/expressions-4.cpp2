@@ -1,0 +1,17 @@
+main: () = {
+    a: std::any = 0;                // a's type is now int, value 0
+    test(a);                        // prints "zero"
+    a = "plugh" as std::string;     // a's type is now std::string, value "plugh"
+    test(a);                        // prints "plugh"
+    test("xyzzy" as std::string);   // prints "xyzzy"
+}
+
+//  A generic function that takes an argument 'x' of any type,
+//  same as "void test( auto const& x )" in C++20 syntax
+test: (x) = {
+    std::cout << inspect x -> std::string {
+        is 0           = "zero";
+        is std::string = x as std::string;
+        is _           = "(no match)";
+    } << "\n";
+}
