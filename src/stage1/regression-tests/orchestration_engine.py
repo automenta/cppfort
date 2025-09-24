@@ -58,6 +58,8 @@ class SelfConfiguringOrchestrationEngine:
         self.consensus_history: List[Dict] = []
         self.execution_graph = None
         self.memory = MemorySaver()
+        # Direct agent registry bypass for live testing
+        self._direct_agents = {}
 
     def discover_agents(self, scan_path: str = "."):
         """
@@ -113,7 +115,8 @@ class SelfConfiguringOrchestrationEngine:
                             agent_scores[agent_name] += 0.8 if capability in ['parse', 'template'] else 0.6
 
         # Get full agent info with confidence scores
-        for agent in self.agent_registry.get_agents():
+        all_agents = self.agent_registry.get_agents() + list(self._direct_agents.values())
+        for agent in all_agents:
             agent_name = agent['name']
             if agent_name in agent_scores:
                 agent_copy = agent.copy()

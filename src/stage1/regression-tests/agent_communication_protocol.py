@@ -128,13 +128,17 @@ class AgentCommunicationProtocol:
         # Convert capabilities to structured format
         agent_capabilities = []
         for cap in capabilities:
-            agent_capabilities.append(AgentCapability(
-                name=cap,
-                confidence=0.8,  # Default confidence
-                token_cost_estimate=1000,  # Default estimate
-                preferred_providers=["openrouter", "openai"],
-                async_capable=True
-            ))
+            if isinstance(cap, str):
+                agent_capabilities.append(AgentCapability(
+                    name=cap,
+                    confidence=0.8,  # Default confidence
+                    token_cost_estimate=1000,  # Default estimate
+                    preferred_providers=["openrouter", "openai"],
+                    async_capable=True
+                ))
+            else:
+                # Already a dict/AgentCapability
+                agent_capabilities.append(cap)
 
         self.capabilities_cache[agent_id] = agent_capabilities
 
@@ -382,11 +386,11 @@ class AgentCommunicationProtocol:
             "capabilities_cache": {
                 agent_id: [
                     {
-                        "name": cap.name,
-                        "confidence": cap.confidence,
-                        "token_cost_estimate": cap.token_cost_estimate,
-                        "preferred_providers": cap.preferred_providers,
-                        "async_capable": cap.async_capable
+                        "name": cap.get("name") if isinstance(cap, dict) else cap.name,
+                        "confidence": cap.get("confidence", 0.8) if isinstance(cap, dict) else cap.confidence,
+                        "token_cost_estimate": cap.get("token_cost_estimate", 1000) if isinstance(cap, dict) else cap.token_cost_estimate,
+                        "preferred_providers": cap.get("preferred_providers", ["openrouter"]) if isinstance(cap, dict) else cap.preferred_providers,
+                        "async_capable": cap.get("async_capable", True) if isinstance(cap, dict) else cap.async_capable
                     }
                     for cap in caps
                 ]

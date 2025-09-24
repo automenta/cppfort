@@ -60,3 +60,9 @@ mcp-lcel-bridge/node_modules/
 # BMAD (local only)
 */__pycache__
 .kilocode
+*.pyc
+__pycache__/
+*.egg-info/
+build_transcript.txt
+regression_log.txt
+.ninja_log
