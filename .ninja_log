@@ -138,3 +138,9 @@
 0	18905	1758661474797676897	lcel_regression_test	dab9fe3b968b14ba
 0	42	1758686195113072470	build/stage1_transpiler.cpp	deac01e408acd6f6
 42	1407	1758686195154664634	build/stage1_transpiler.o	9f7d66eccefec228
+0	57	1758740588608877898	.target/tests/test_specialization_detector.py.hash	d4448fe682f3de88
+0	6	1758740787522570495	.target/tests/test_specialization_detector.py.hash	d4448fe682f3de88
+0	10	1758741071920628090	.target/tests/test_specialization_detector.py.hash	d4448fe682f3de88
+10	176	1758741071930762264	test_specialization	42978e223a493c01
+0	134	1758741262215979333	test_specialization	42978e223a493c01
+1	139	1758741345562730246	test_specialization	42978e223a493c01
