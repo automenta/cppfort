@@ -1,0 +1,12 @@
+{
+  "patterns": {
+    "evolution": "evolution_iterator_trap.py",
+    "lcel": "proper_lcel_trap.py",
+    "regression": "lcel_regression_trap.py",
+    "orchestration": "enhanced_lcel_orchestration_trap.py",
+    "failure": "lcel_regression_trap.py",
+    "mutation": "evolution_iterator_trap.py",
+    "parse": "agent_discovery.py"
+  },
+  "default": "agent_discovery.py"
+}

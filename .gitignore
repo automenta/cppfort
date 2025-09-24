@@ -56,3 +56,5 @@ litter
 mcp-lcel-bridge/node_modules/
 ..bfg-report/
 # BMAD (local only)
+*/__pycache__
+.kilocode

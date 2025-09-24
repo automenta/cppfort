@@ -1,0 +1,79 @@
+# TokenIterator: Idiomatic iterator interface for deterministic token streams
+# Provides lazy access to tokens with position and trivia invariants
+
+#include <vector>
+#include <optional>
+#include <string_view>
+
+#include "syntax/tokenizer.h"
+
+using stage0::syntax::Token;
+using stage0::syntax::TokenKind;
+
+namespace stage1 {
+namespace lexer {
+
+class TokenIterator {
+public:
+    // Constructor takes a source string and tokenizes it
+    TokenIterator(std::string_view source);
+
+    // Iterator interface
+    bool hasNext() const;
+    std::optional<Token> next();
+    std::optional<Token> peek() const;
+
+    // Position and trivia access
+    size_t currentLine() const;
+    size_t currentColumn() const;
+
+    // Invariants: deterministic ordering, token identity preservation
+    // Position advances with each next() call
+    // Trivia (whitespace/comments) handled according to cpp2 rules
+
+private:
+    std::vector<Token> tokens_;
+    size_t current_index_ = 0;
+    std::string_view source_;
+};
+
+// Implementation
+TokenIterator::TokenIterator(std::string_view source) : source_(source) {
+    stage0::syntax::Tokenizer tokenizer(source);
+    tokens_ = tokenizer.lex();
+}
+
+bool TokenIterator::hasNext() const {
+    return current_index_ < tokens_.size();
+}
+
+std::optional<Token> TokenIterator::next() {
+    if (!hasNext()) {
+        return std::nullopt;
+    }
+    return tokens_[current_index_++];
+}
+
+std::optional<Token> TokenIterator::peek() const {
+    if (!hasNext()) {
+        return std::nullopt;
+    }
+    return tokens_[current_index_];
+}
+
+size_t TokenIterator::currentLine() const {
+    if (current_index_ < tokens_.size()) {
+        return tokens_[current_index_].line;
+    }
+    return 0;
+}
+
+size_t TokenIterator::currentColumn() const {
+    if (current_index_ < tokens_.size()) {
+        return tokens_[current_index_].column;
+    }
+    return 0;
+}
+
+} // namespace lexer
+} // namespace stage1

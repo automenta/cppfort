@@ -1,0 +1,24 @@
+{
+  "agents": {
+    "AgentRegistry": {
+      "file": "src/stage1/regression-tests/agent_discovery.py",
+      "capabilities": ["scan_directory", "parse_file", "register_class", "extract_capabilities", "generate_registry"],
+      "type": "registry"
+    },
+    "EvolutionIteratorTrap": {
+      "file": "src/stage1/regression-tests/evolution_iterator_trap.py",
+      "capabilities": ["run_evolution_iteration", "generate_mutations", "test_mutation", "parse_file", "extract_agent_info"],
+      "type": "evolution"
+    },
+    "ProperLCELTrap": {
+      "file": "src/stage1/regression-tests/proper_lcel_trap.py",
+      "capabilities": ["analyze_lcel", "detect_patterns", "register_capabilities"],
+      "type": "lcel"
+    },
+    "LCELRegressionTrap": {
+      "file": "src/stage1/regression-tests/lcel_regression_trap.py",
+      "capabilities": ["run_regression_suite", "capture_failure_modes", "update_registry"],
+      "type": "regression"
+    }
+  }
+}

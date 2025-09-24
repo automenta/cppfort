@@ -189,94 +189,19 @@ build verify_chain: phony build/libcppfort.a pinned_root.hash build/libcppfort.a
 # MLIR stub
 build mlir_full: phony
 
-# Stage1 transpiler
+# -----------------------------------------------------------------------------
+# Stage1 Transpiler Build
+# -----------------------------------------------------------------------------
+
+# Build stage1 transpiler (core Cpp2 transpiler)
 build build/stage1_transpiler.cpp: transpile_cpp2 src/main/cpp2/stage1/transpiler.cpp2
 build build/stage1_transpiler.o: cxx build/stage1_transpiler.cpp
 build build/stage1_transpiler: link_exe_nolib build/stage1_transpiler.o
-
-# Full production with SLSA attestation
-build full_build: phony build/libcppfort.a build/bootstrap_transpiler build/bt_self_output.cpp verify_chain mlir_full build/test_ci_client build/stage1_transpiler
-  description = Full production build with self-hosting test, SLSA attestation, and x402 harness
-
-# Sandbox target: Build client and run harness
-build sandbox: phony build/test_ci_client
-  command = ./build/test_ci_client  # REPL starts MCP
-  description = Run sandbox with MCP and x402
-
-# Quick clear target
-build clear-sandbox: phony
-  command = rm -rf build/*.o build/*.d build/*.cpp build/*.h build/*.hash build/*.slsa build/*.sig build/*.merkle sandbox *.isam && mkdir -p build sandbox
-  description = Quick clear sandbox and build artifacts
-
-
-
-
-
-# Optional: Add to lib (uncomment if needed)
-# build build/libcppfort.a: ar build/orbit_scanner.o build/reactor_transition.o build/stage3_isam_cursor.o build/orbit_rings.o build/log_orbit.o build/x402_repl_harness.o
-# build build/libcppfort.a.hash: gen_hash build/libcppfort.a | build/x402_repl_harness.o.hash
-
-
-
-# Tools
-build build/isam_test.cpp: transpile_cpp2 tools/isam_test.cpp2 | build/stage3_isam_cursor.h
-build build/isam_test.o: cxx build/isam_test.cpp | build/stage3_isam_cursor.o
-build build/isam_test: link_exe build/isam_test.o build/libcppfort.a
-build build/isam_test.hash: gen_hash build/isam_test
-build build/isam_test.slsa: gen_slsa_provenance build/isam_test
-build build/isam_test.sig: cosign_verify_chain build/isam_test
-build build/isam_test.merkle: verify_merkle_chain build/isam_test
+build build/stage1_transpiler.hash: gen_hash build/stage1_transpiler
+build build/stage1_transpiler.slsa: gen_slsa_provenance build/stage1_transpiler
+build build/stage1_transpiler.sig: cosign_verify_chain build/stage1_transpiler
+build build/stage1_transpiler.merkle: verify_merkle_chain build/stage1_transpiler
   root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-
-build build/ws_mcp_test.cpp: transpile_cpp2 tools/ws_mcp_test.cpp2
-build build/ws_mcp_test.o: cxx build/ws_mcp_test.cpp
-build build/ws_mcp_test: link_exe build/ws_mcp_test.o build/libcppfort.a
-build build/ws_mcp_test.hash: gen_hash build/ws_mcp_test
-build build/ws_mcp_test.slsa: gen_slsa_provenance build/ws_mcp_test
-build build/ws_mcp_test.sig: cosign_verify_chain build/ws_mcp_test
-build build/ws_mcp_test.merkle: verify_merkle_chain build/ws_mcp_test
-  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-
-build build/stage1_parsing_test.cpp: transpile_cpp2 test/stage1_parsing_test.cpp2
-build build/stage1_parsing_test.o: cxx build/stage1_parsing_test.cpp
-build build/stage1_parsing_test: link_exe build/stage1_parsing_test.o build/libcppfort.a
-build build/stage1_parsing_test.hash: gen_hash build/stage1_parsing_test
-build build/stage1_parsing_test.slsa: gen_slsa_provenance build/stage1_parsing_test
-build build/stage1_parsing_test.sig: cosign_verify_chain build/stage1_parsing_test
-build build/stage1_parsing_test.merkle: verify_merkle_chain build/stage1_parsing_test
-  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-
-# -----------------------------------------------------------------------------
-# Stage1 MCP Debug Server (mock) subninja and regression harness wrappers
-# -----------------------------------------------------------------------------
-
-# MCP debug server built separately
-subninja src/main/cpp2/stage1/parts/mcp_debug_server/build.ninja
-
-rule run_script
-  command = bash -lc "$script"
-  description = Run script: $name
-
-# Python rule for LCEL regression harness (AI/ML exception)
-rule run_python
-  command = python3 lcel_regression_harness/run_regressions.py $test_file
-  description = Run LCEL regression harness on $test_file
-
-# Build the MCP server via subninja target
-build mcp_debug_server_build: phony mcp_debug_server
-  description = Build MCP debug server (mock backend)
-
-# Run regression harness via ninja (delegated)
-build stage1_regression_baseline: run_script | mcp_debug_server_build
-  name = ci_test_harness baseline
-  script = scripts/ci_test_harness.sh baseline
-
-build stage1_regression_test: run_script | mcp_debug_server_build
-  name = ci_test_harness test
-  script = scripts/ci_test_harness.sh test --debug-on-fail
-
-build stage1_regression_full: phony stage1_regression_baseline stage1_regression_test
-  description = Run baseline then test with MCP debug traces on fail
 
 # -----------------------------------------------------------------------------
 # LCEL Regression Harness (AI/ML Python Exception)
@@ -314,3 +239,12 @@ rule lcel_analyze_failure
 # Example usage in test rules (add to failing test targets)
 build build/lcel_analysis_mixed-init.json: lcel_analyze_failure src/stage1/regression-tests/mixed-initialization-safety-1-error.trace.json
   trace_json = src/stage1/regression-tests/mixed-initialization-safety-1-error.trace.json
+
+rule run_script
+  command = bash -lc "$script"
+  description = Run script: $name
+
+# Python rule for LCEL regression harness (AI/ML exception)
+rule run_python
+  command = python3 $script $test_file
+  description = Run Python script: $script

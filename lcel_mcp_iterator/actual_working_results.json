@@ -1,0 +1,22 @@
+{
+  "file": "../src/stage1/regression-tests/mixed-inspect-templates.cpp2",
+  "success": true,
+  "issues_found": 1,
+  "issues": [
+    {
+      "line": 5,
+      "type": "parser_limitation",
+      "pattern": "template_struct",
+      "matched_text": "template <typename A, typename B> struct",
+      "issue": "Parser rejects 'struct' after template declaration",
+      "fix": {
+        "description": "Update parser grammar rule",
+        "current_rule": "template_declaration: 'template' '<' template_params '>' (class_decl | concept_decl)",
+        "required_rule": "template_declaration: 'template' '<' template_params '>' (class_decl | struct_decl | union_decl | concept_decl)",
+        "file_to_modify": "src/stage1/parts/ast_template/parser.cpp2",
+        "confidence": 0.95
+      }
+    }
+  ],
+  "summary": "Found 1 template parsing issues that need grammar fixes"
+}

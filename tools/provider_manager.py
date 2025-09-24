@@ -71,15 +71,10 @@ class ProviderManager:
 
         # 2) Environment variables hints
         env_map = {
-            "OPENAI_API_KEY": "openai",
-            "AZURE_OPENAI_KEY": "azure_openai",
-            "HUGGINGFACE_API_KEY": "huggingface",
-            "XAI_API_KEY": "xai",
-            "NVIDIA_API_KEY": "nvidia",
+                "NVIDIA_API_KEY": "nvidia",
             "OPENROUTER_API_KEY": "openrouter",
             "GOOGLE_API_KEY": "gemini",
-            "GEMINI_API_KEY": "gemini",
-            "ANTHROPIC_API_KEY": "anthropic",
+            "GEMINI_API_KEY": "gemini", 
         }
         for env, name in env_map.items():
             if os.getenv(env):
