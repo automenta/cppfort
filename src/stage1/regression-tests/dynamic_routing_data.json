@@ -1,0 +1,199 @@
+{
+  "routing_table": {
+    "capability_routing": {
+      "parse": [
+        "analyze_cpp2_template_error",
+        "FlexibleAgentRegistry",
+        "analyze_cpp2_syntax_patterns"
+      ],
+      "analyze": [
+        "analyze_cpp2_template_error",
+        "MinimalLCELTrap",
+        "analyze_failure_pattern",
+        "analyze_cpp2_syntax_patterns"
+      ],
+      "template": [
+        "analyze_cpp2_template_error"
+      ],
+      "regression": [
+        "analyze_cpp2_template_error",
+        "MinimalLCELTrap",
+        "analyze_failure_pattern",
+        "generate_remediation",
+        "EnhancedLCELOrchestrationTrap",
+        "create_trace_from_failure"
+      ],
+      "generate": [
+        "MinimalLCELTrap",
+        "generate_remediation",
+        "EnhancedLCELOrchestrationTrap",
+        "CASImportHandler",
+        "generate_cas_metadata",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation",
+        "AdvancedConsensusBuilder",
+        "build_consensus",
+        "generate_consensus_report",
+        "SelfConfiguringOrchestrationEngine",
+        "build_consensus",
+        "build_graph"
+      ],
+      "execute": [
+        "MinimalLCELTrap",
+        "EnhancedLCELOrchestrationTrap",
+        "SelfConfiguringOrchestrationEngine"
+      ],
+      "emit": [
+        "generate_remediation",
+        "EnhancedLCELOrchestrationTrap",
+        "generate_cas_metadata",
+        "generate_enhanced_remediation",
+        "generate_consensus_report"
+      ],
+      "validate": [
+        "generate_remediation",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation"
+      ],
+      "trace": [
+        "EnhancedLCELOrchestrationTrap",
+        "create_trace_from_failure"
+      ],
+      "optimize": [
+        "EnhancedLCELOrchestrationTrap",
+        "generate_enhanced_remediation"
+      ],
+      "validation": [
+        "EnhancedLCELOrchestrationTrap"
+      ],
+      "consensus": [
+        "EnhancedLCELOrchestrationTrap",
+        "AdvancedConsensusBuilder",
+        "build_consensus",
+        "generate_consensus_report",
+        "build_consensus"
+      ],
+      "learn": [
+        "EnhancedLCELOrchestrationTrap",
+        "SelfConfiguringOrchestrationEngine",
+        "build_consensus"
+      ],
+      "orchestrate": [
+        "generate_enhanced_remediation",
+        "SelfConfiguringOrchestrationEngine",
+        "build_graph"
+      ],
+      "plan": [
+        "build_consensus"
+      ]
+    },
+    "type_routing": {
+      "analysis_type": [
+        "analyze_cpp2_template_error",
+        "MinimalLCELTrap",
+        "analyze_failure_pattern",
+        "analyze_cpp2_syntax_patterns"
+      ],
+      "capability_type_generate-emit": [
+        "generate_remediation",
+        "EnhancedLCELOrchestrationTrap",
+        "generate_cas_metadata",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation",
+        "generate_consensus_report"
+      ],
+      "consensus_type": [
+        "CASImportHandler",
+        "AdvancedConsensusBuilder",
+        "build_consensus",
+        "build_consensus",
+        "build_graph"
+      ],
+      "capability_type_": [
+        "process_cpp2_source"
+      ],
+      "capability_type_parse": [
+        "FlexibleAgentRegistry"
+      ],
+      "orchestration_type": [
+        "SelfConfiguringOrchestrationEngine"
+      ]
+    },
+    "pattern_routing": {
+      "tool_function": [
+        "analyze_cpp2_template_error",
+        "analyze_failure_pattern",
+        "generate_remediation",
+        "process_cpp2_source",
+        "generate_cas_metadata",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation",
+        "analyze_cpp2_syntax_patterns",
+        "build_consensus",
+        "generate_consensus_report",
+        "build_consensus",
+        "build_graph"
+      ],
+      "stateless": [
+        "MinimalLCELTrap",
+        "EnhancedLCELOrchestrationTrap",
+        "CASImportHandler",
+        "FlexibleAgentRegistry",
+        "AdvancedConsensusBuilder",
+        "SelfConfiguringOrchestrationEngine"
+      ],
+      "complex": [
+        "MinimalLCELTrap",
+        "EnhancedLCELOrchestrationTrap",
+        "FlexibleAgentRegistry",
+        "AdvancedConsensusBuilder",
+        "SelfConfiguringOrchestrationEngine"
+      ],
+      "async_capable": [
+        "EnhancedLCELOrchestrationTrap",
+        "SelfConfiguringOrchestrationEngine"
+      ],
+      "moderate": [
+        "CASImportHandler"
+      ]
+    },
+    "complexity_routing": {
+      "moderate": [
+        "analyze_cpp2_template_error",
+        "analyze_failure_pattern",
+        "generate_remediation",
+        "CASImportHandler",
+        "process_cpp2_source",
+        "generate_cas_metadata",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation",
+        "analyze_cpp2_syntax_patterns",
+        "build_consensus",
+        "generate_consensus_report",
+        "build_consensus",
+        "build_graph"
+      ],
+      "complex": [
+        "MinimalLCELTrap",
+        "EnhancedLCELOrchestrationTrap",
+        "FlexibleAgentRegistry",
+        "AdvancedConsensusBuilder",
+        "SelfConfiguringOrchestrationEngine"
+      ]
+    }
+  },
+  "pattern_weights": {
+    "template": 0.9,
+    "parsing": 0.85,
+    "compilation": 0.8,
+    "namespace": 0.75,
+    "mutation": 0.7,
+    "consensus": 0.65,
+    "error": 0.6,
+    "failure": 0.6,
+    "unknown": 0.3
+  },
+  "success_metrics": {},
+  "routing_history": [],
+  "export_timestamp": "/Users/jim/work/cppfort/src/stage1/regression-tests"
+}

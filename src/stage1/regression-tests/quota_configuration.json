@@ -1,0 +1,297 @@
+{
+  "quota_limits": {},
+  "quota_usage": {},
+  "agent_requirements": {
+    "analyze_cpp2_template_error": {
+      "agent_name": "analyze_cpp2_template_error",
+      "estimated_tokens_per_request": 3900,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "medium",
+      "can_batch": true,
+      "max_concurrent": 1
+    },
+    "MinimalLCELTrap": {
+      "agent_name": "MinimalLCELTrap",
+      "estimated_tokens_per_request": 4500,
+      "preferred_providers": [
+        "openrouter",
+        "gemini",
+        "openai"
+      ],
+      "fallback_providers": [
+        "xai",
+        "nvidia"
+      ],
+      "urgency": "medium",
+      "can_batch": true,
+      "max_concurrent": 3
+    },
+    "analyze_failure_pattern": {
+      "agent_name": "analyze_failure_pattern",
+      "estimated_tokens_per_request": 1500,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "medium",
+      "can_batch": true,
+      "max_concurrent": 1
+    },
+    "generate_remediation": {
+      "agent_name": "generate_remediation",
+      "estimated_tokens_per_request": 8250,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "low",
+      "can_batch": true,
+      "max_concurrent": 1
+    },
+    "EnhancedLCELOrchestrationTrap": {
+      "agent_name": "EnhancedLCELOrchestrationTrap",
+      "estimated_tokens_per_request": 7199,
+      "preferred_providers": [
+        "openai",
+        "azure_openai",
+        "gemini"
+      ],
+      "fallback_providers": [
+        "openrouter",
+        "xai"
+      ],
+      "urgency": "high",
+      "can_batch": false,
+      "max_concurrent": 3
+    },
+    "CASImportHandler": {
+      "agent_name": "CASImportHandler",
+      "estimated_tokens_per_request": 3000,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "medium",
+      "can_batch": true,
+      "max_concurrent": 1
+    },
+    "process_cpp2_source": {
+      "agent_name": "process_cpp2_source",
+      "estimated_tokens_per_request": 1000,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "medium",
+      "can_batch": true,
+      "max_concurrent": 1
+    },
+    "generate_cas_metadata": {
+      "agent_name": "generate_cas_metadata",
+      "estimated_tokens_per_request": 7500,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "medium",
+      "can_batch": true,
+      "max_concurrent": 1
+    },
+    "FlexibleAgentRegistry": {
+      "agent_name": "FlexibleAgentRegistry",
+      "estimated_tokens_per_request": 1300,
+      "preferred_providers": [
+        "openai",
+        "azure_openai",
+        "gemini"
+      ],
+      "fallback_providers": [
+        "openrouter",
+        "xai"
+      ],
+      "urgency": "medium",
+      "can_batch": true,
+      "max_concurrent": 3
+    },
+    "create_trace_from_failure": {
+      "agent_name": "create_trace_from_failure",
+      "estimated_tokens_per_request": 3960,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "low",
+      "can_batch": true,
+      "max_concurrent": 1
+    },
+    "generate_enhanced_remediation": {
+      "agent_name": "generate_enhanced_remediation",
+      "estimated_tokens_per_request": 8250,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "high",
+      "can_batch": false,
+      "max_concurrent": 1
+    },
+    "DynamicRoutingEngine": {
+      "agent_name": "DynamicRoutingEngine",
+      "estimated_tokens_per_request": 1430,
+      "preferred_providers": [
+        "openai",
+        "azure_openai",
+        "gemini"
+      ],
+      "fallback_providers": [
+        "openrouter",
+        "xai"
+      ],
+      "urgency": "low",
+      "can_batch": true,
+      "max_concurrent": 3
+    },
+    "analyze_cpp2_syntax_patterns": {
+      "agent_name": "analyze_cpp2_syntax_patterns",
+      "estimated_tokens_per_request": 1950,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "medium",
+      "can_batch": true,
+      "max_concurrent": 1
+    },
+    "AdvancedConsensusBuilder": {
+      "agent_name": "AdvancedConsensusBuilder",
+      "estimated_tokens_per_request": 2400,
+      "preferred_providers": [
+        "openai",
+        "azure_openai",
+        "gemini"
+      ],
+      "fallback_providers": [
+        "openrouter",
+        "xai"
+      ],
+      "urgency": "high",
+      "can_batch": false,
+      "max_concurrent": 3
+    },
+    "build_consensus": {
+      "agent_name": "build_consensus",
+      "estimated_tokens_per_request": 2400,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "high",
+      "can_batch": false,
+      "max_concurrent": 1
+    },
+    "generate_consensus_report": {
+      "agent_name": "generate_consensus_report",
+      "estimated_tokens_per_request": 6000,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "high",
+      "can_batch": false,
+      "max_concurrent": 1
+    },
+    "SelfConfiguringOrchestrationEngine": {
+      "agent_name": "SelfConfiguringOrchestrationEngine",
+      "estimated_tokens_per_request": 3000,
+      "preferred_providers": [
+        "openai",
+        "azure_openai",
+        "gemini"
+      ],
+      "fallback_providers": [
+        "openrouter",
+        "xai"
+      ],
+      "urgency": "high",
+      "can_batch": false,
+      "max_concurrent": 3
+    },
+    "build_graph": {
+      "agent_name": "build_graph",
+      "estimated_tokens_per_request": 3000,
+      "preferred_providers": [
+        "openrouter",
+        "huggingface",
+        "xai"
+      ],
+      "fallback_providers": [
+        "nvidia",
+        "openai"
+      ],
+      "urgency": "high",
+      "can_batch": false,
+      "max_concurrent": 1
+    }
+  },
+  "provider_health": {},
+  "export_timestamp": "2025-09-24T09:13:40.677271",
+  "system_version": "flexible_quota_manager_v1"
+}

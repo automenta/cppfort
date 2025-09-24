@@ -1,0 +1,885 @@
+{
+  "agents": [
+    {
+      "name": "analyze_cpp2_template_error",
+      "file": "proper_lcel_trap.py",
+      "line": 17,
+      "docstring": "Analyzes Cpp2 template declaration errors and suggests parser fixes\n\nArgs:\n    cpp2_code (str): The Cpp2 source code with template issues\n    error_message (str): The error message from compilation\n\nReturns:\n    str: Analysis and suggested fix for the template issue",
+      "capabilities": [
+        "parse",
+        "analyze",
+        "template",
+        "regression"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "cpp2"
+      ],
+      "type": "analysis_type",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_0"
+    },
+    {
+      "name": "MinimalLCELTrap",
+      "file": "lcel_regression_trap.py",
+      "line": 26,
+      "docstring": "Minimal LCEL trap for regression failures using quota-friendly patterns",
+      "capabilities": [
+        "generate",
+        "analyze",
+        "regression",
+        "execute"
+      ],
+      "behavior_patterns": [
+        "stateless",
+        "complex"
+      ],
+      "domain_context": [
+        "testing"
+      ],
+      "type": "analysis_type",
+      "is_trap": true,
+      "is_agent": false,
+      "is_tool": false,
+      "complexity_score": 0.7,
+      "interaction_patterns": [
+        "external_process",
+        "data_exchange",
+        "llm_interaction"
+      ],
+      "cluster_id": "cluster_0"
+    },
+    {
+      "name": "analyze_failure_pattern",
+      "file": "lcel_regression_trap.py",
+      "line": 77,
+      "docstring": "Pattern-based failure analysis without LLM calls for quota efficiency",
+      "capabilities": [
+        "analyze",
+        "regression"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "testing"
+      ],
+      "type": "analysis_type",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_0"
+    },
+    {
+      "name": "generate_remediation",
+      "file": "lcel_regression_trap.py",
+      "line": 119,
+      "docstring": "Generate remediation steps based on failure analysis",
+      "capabilities": [
+        "emit",
+        "generate",
+        "validate",
+        "regression"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "testing"
+      ],
+      "type": "capability_type_generate-emit",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_1"
+    },
+    {
+      "name": "EnhancedLCELOrchestrationTrap",
+      "file": "enhanced_lcel_orchestration_trap.py",
+      "line": 41,
+      "docstring": "Enhanced trap using full LCEL infrastructure for regression failure analysis.\nCapabilities:\n- 13 specialized agents with expert prompting\n- Multi-agent consensus building\n- Code shaping with hypothesis generation and validation\n- Rich trace correlation and learning",
+      "capabilities": [
+        "generate",
+        "trace",
+        "optimize",
+        "execute",
+        "emit",
+        "validation",
+        "regression",
+        "consensus",
+        "learn"
+      ],
+      "behavior_patterns": [
+        "stateless",
+        "async_capable",
+        "complex"
+      ],
+      "domain_context": [
+        "consensus",
+        "cpp2",
+        "evolution",
+        "testing"
+      ],
+      "type": "capability_type_generate-emit",
+      "is_trap": true,
+      "is_agent": true,
+      "is_tool": false,
+      "complexity_score": 1.0,
+      "interaction_patterns": [
+        "async_interaction",
+        "external_process",
+        "data_exchange"
+      ],
+      "cluster_id": "cluster_1"
+    },
+    {
+      "name": "CASImportHandler",
+      "file": "cas_import_handler.py",
+      "line": 11,
+      "docstring": "Handles CAS imports in Cpp2 source code.\n\nCAS imports like `import <CAS.cppm>;` are treated as noops during transpilation\nbut their anchor information is preserved for build system resolution.",
+      "capabilities": [
+        "generate"
+      ],
+      "behavior_patterns": [
+        "stateless",
+        "moderate"
+      ],
+      "domain_context": [
+        "cpp2"
+      ],
+      "type": "consensus_type",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": false,
+      "complexity_score": 0.3,
+      "interaction_patterns": [],
+      "cluster_id": "cluster_2"
+    },
+    {
+      "name": "process_cpp2_source",
+      "file": "cas_import_handler.py",
+      "line": 37,
+      "docstring": "Process Cpp2 source code to handle CAS imports and markdown documentation.\n\nArgs:\n    source_code: The original Cpp2 source\n\nReturns:\n    Tuple of (processed_source, cas_anchors, markdown_docs)\n    - processed_source: Source with CAS imports and markdown converted to noops\n    - cas_anchors: List of CAS anchors found\n    - markdown_docs: List of markdown documentation lines",
+      "capabilities": [],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "cpp2"
+      ],
+      "type": "capability_type_",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_3"
+    },
+    {
+      "name": "generate_cas_metadata",
+      "file": "cas_import_handler.py",
+      "line": 81,
+      "docstring": "Generate CAS metadata for build system with markdown hash.",
+      "capabilities": [
+        "emit",
+        "generate"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [],
+      "type": "capability_type_generate-emit",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_1"
+    },
+    {
+      "name": "FlexibleAgentRegistry",
+      "file": "flexible_agent_registry.py",
+      "line": 18,
+      "docstring": "Flexible registry that dynamically infers agent types from capabilities and patterns.\nNo hardcoded types - all classifications emerge from actual agent behavior.",
+      "capabilities": [
+        "parse"
+      ],
+      "behavior_patterns": [
+        "stateless",
+        "complex"
+      ],
+      "domain_context": [
+        "cpp2"
+      ],
+      "type": "capability_type_parse",
+      "is_trap": true,
+      "is_agent": true,
+      "is_tool": false,
+      "complexity_score": 1.0,
+      "interaction_patterns": [
+        "async_interaction",
+        "external_process",
+        "data_exchange",
+        "llm_interaction"
+      ],
+      "cluster_id": "cluster_4"
+    },
+    {
+      "name": "create_trace_from_failure",
+      "file": "lcel_team_analysis.py",
+      "line": 34,
+      "docstring": "Create a trace unit from failure data",
+      "capabilities": [
+        "generate",
+        "trace",
+        "validate",
+        "regression"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "testing"
+      ],
+      "type": "capability_type_generate-emit",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_1"
+    },
+    {
+      "name": "generate_enhanced_remediation",
+      "file": "lcel_team_analysis.py",
+      "line": 111,
+      "docstring": "Generate enhanced remediation based on team analysis",
+      "capabilities": [
+        "emit",
+        "generate",
+        "validate",
+        "orchestrate",
+        "optimize"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "consensus"
+      ],
+      "type": "capability_type_generate-emit",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_1"
+    },
+    {
+      "name": "analyze_cpp2_syntax_patterns",
+      "file": "run_lcel_analysis.py",
+      "line": 46,
+      "docstring": "Analyze Cpp2 syntax patterns for potential issues.",
+      "capabilities": [
+        "parse",
+        "analyze"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "cpp2",
+        "compilation"
+      ],
+      "type": "analysis_type",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_0"
+    },
+    {
+      "name": "AdvancedConsensusBuilder",
+      "file": "consensus_builder.py",
+      "line": 44,
+      "docstring": "Advanced consensus building for multi-agent analysis.\nCombines voting, expertise weighting, and domain routing.",
+      "capabilities": [
+        "consensus",
+        "generate"
+      ],
+      "behavior_patterns": [
+        "stateless",
+        "complex"
+      ],
+      "domain_context": [
+        "consensus"
+      ],
+      "type": "consensus_type",
+      "is_trap": false,
+      "is_agent": true,
+      "is_tool": false,
+      "complexity_score": 0.9,
+      "interaction_patterns": [
+        "data_exchange"
+      ],
+      "cluster_id": "cluster_2"
+    },
+    {
+      "name": "build_consensus",
+      "file": "consensus_builder.py",
+      "line": 308,
+      "docstring": "Main consensus building method with multiple strategies",
+      "capabilities": [
+        "consensus",
+        "generate",
+        "plan"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "consensus"
+      ],
+      "type": "consensus_type",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_2"
+    },
+    {
+      "name": "generate_consensus_report",
+      "file": "consensus_builder.py",
+      "line": 343,
+      "docstring": "Generate detailed consensus report for logging/analysis",
+      "capabilities": [
+        "consensus",
+        "generate",
+        "emit"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "consensus"
+      ],
+      "type": "capability_type_generate-emit",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_1"
+    },
+    {
+      "name": "SelfConfiguringOrchestrationEngine",
+      "file": "orchestration_engine.py",
+      "line": 50,
+      "docstring": "Self-configuring orchestration engine that discovers agents and routes automatically.",
+      "capabilities": [
+        "generate",
+        "learn",
+        "orchestrate",
+        "execute"
+      ],
+      "behavior_patterns": [
+        "stateless",
+        "async_capable",
+        "complex"
+      ],
+      "domain_context": [],
+      "type": "orchestration_type",
+      "is_trap": false,
+      "is_agent": true,
+      "is_tool": false,
+      "complexity_score": 0.9,
+      "interaction_patterns": [
+        "async_interaction",
+        "data_exchange",
+        "llm_interaction"
+      ],
+      "cluster_id": "cluster_5"
+    },
+    {
+      "name": "build_consensus",
+      "file": "orchestration_engine.py",
+      "line": 204,
+      "docstring": "Consensus building node - aggregates agent responses with adaptive thresholds.",
+      "capabilities": [
+        "consensus",
+        "generate",
+        "learn"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "consensus"
+      ],
+      "type": "consensus_type",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_2"
+    },
+    {
+      "name": "build_graph",
+      "file": "orchestration_engine.py",
+      "line": 304,
+      "docstring": "Build the orchestration workflow graph.",
+      "capabilities": [
+        "generate",
+        "orchestrate"
+      ],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_context": [
+        "orchestration"
+      ],
+      "type": "consensus_type",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true,
+      "complexity_score": 0.3,
+      "interaction_patterns": [
+        "synchronous_call"
+      ],
+      "cluster_id": "cluster_2"
+    }
+  ],
+  "dynamic_types": {
+    "analysis_type": {
+      "common_capabilities": [
+        "parse",
+        "analyze",
+        "regression"
+      ],
+      "behavior_patterns": [
+        "tool_function",
+        "stateless",
+        "complex"
+      ],
+      "domain_contexts": [],
+      "complexity_range": [
+        0.3,
+        0.7
+      ],
+      "agents": [
+        "analyze_cpp2_template_error",
+        "MinimalLCELTrap",
+        "analyze_failure_pattern",
+        "analyze_cpp2_syntax_patterns"
+      ]
+    },
+    "capability_type_generate-emit": {
+      "common_capabilities": [
+        "emit",
+        "generate",
+        "validate",
+        "regression"
+      ],
+      "behavior_patterns": [
+        "tool_function",
+        "stateless",
+        "async_capable"
+      ],
+      "domain_contexts": [],
+      "complexity_range": [
+        0.3,
+        1.0
+      ],
+      "agents": [
+        "generate_remediation",
+        "EnhancedLCELOrchestrationTrap",
+        "generate_cas_metadata",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation",
+        "generate_consensus_report"
+      ]
+    },
+    "consensus_type": {
+      "common_capabilities": [
+        "generate",
+        "consensus"
+      ],
+      "behavior_patterns": [
+        "tool_function",
+        "stateless",
+        "moderate"
+      ],
+      "domain_contexts": [],
+      "complexity_range": [
+        0.3,
+        0.9
+      ],
+      "agents": [
+        "CASImportHandler",
+        "AdvancedConsensusBuilder",
+        "build_consensus",
+        "build_consensus",
+        "build_graph"
+      ]
+    },
+    "capability_type_": {
+      "common_capabilities": [],
+      "behavior_patterns": [
+        "tool_function"
+      ],
+      "domain_contexts": [],
+      "complexity_range": [
+        0.3,
+        0.3
+      ],
+      "agents": [
+        "process_cpp2_source"
+      ]
+    },
+    "capability_type_parse": {
+      "common_capabilities": [
+        "parse"
+      ],
+      "behavior_patterns": [
+        "stateless",
+        "complex"
+      ],
+      "domain_contexts": [],
+      "complexity_range": [
+        1.0,
+        1.0
+      ],
+      "agents": [
+        "FlexibleAgentRegistry"
+      ]
+    },
+    "orchestration_type": {
+      "common_capabilities": [
+        "generate",
+        "learn",
+        "orchestrate",
+        "execute"
+      ],
+      "behavior_patterns": [
+        "stateless",
+        "async_capable",
+        "complex"
+      ],
+      "domain_contexts": [],
+      "complexity_range": [
+        0.9,
+        0.9
+      ],
+      "agents": [
+        "SelfConfiguringOrchestrationEngine"
+      ]
+    }
+  },
+  "routing_table": {
+    "capability_routing": {
+      "parse": [
+        "analyze_cpp2_template_error",
+        "FlexibleAgentRegistry",
+        "analyze_cpp2_syntax_patterns"
+      ],
+      "analyze": [
+        "analyze_cpp2_template_error",
+        "MinimalLCELTrap",
+        "analyze_failure_pattern",
+        "analyze_cpp2_syntax_patterns"
+      ],
+      "template": [
+        "analyze_cpp2_template_error"
+      ],
+      "regression": [
+        "analyze_cpp2_template_error",
+        "MinimalLCELTrap",
+        "analyze_failure_pattern",
+        "generate_remediation",
+        "EnhancedLCELOrchestrationTrap",
+        "create_trace_from_failure"
+      ],
+      "generate": [
+        "MinimalLCELTrap",
+        "generate_remediation",
+        "EnhancedLCELOrchestrationTrap",
+        "CASImportHandler",
+        "generate_cas_metadata",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation",
+        "AdvancedConsensusBuilder",
+        "build_consensus",
+        "generate_consensus_report",
+        "SelfConfiguringOrchestrationEngine",
+        "build_consensus",
+        "build_graph"
+      ],
+      "execute": [
+        "MinimalLCELTrap",
+        "EnhancedLCELOrchestrationTrap",
+        "SelfConfiguringOrchestrationEngine"
+      ],
+      "emit": [
+        "generate_remediation",
+        "EnhancedLCELOrchestrationTrap",
+        "generate_cas_metadata",
+        "generate_enhanced_remediation",
+        "generate_consensus_report"
+      ],
+      "validate": [
+        "generate_remediation",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation"
+      ],
+      "trace": [
+        "EnhancedLCELOrchestrationTrap",
+        "create_trace_from_failure"
+      ],
+      "optimize": [
+        "EnhancedLCELOrchestrationTrap",
+        "generate_enhanced_remediation"
+      ],
+      "validation": [
+        "EnhancedLCELOrchestrationTrap"
+      ],
+      "consensus": [
+        "EnhancedLCELOrchestrationTrap",
+        "AdvancedConsensusBuilder",
+        "build_consensus",
+        "generate_consensus_report",
+        "build_consensus"
+      ],
+      "learn": [
+        "EnhancedLCELOrchestrationTrap",
+        "SelfConfiguringOrchestrationEngine",
+        "build_consensus"
+      ],
+      "orchestrate": [
+        "generate_enhanced_remediation",
+        "SelfConfiguringOrchestrationEngine",
+        "build_graph"
+      ],
+      "plan": [
+        "build_consensus"
+      ]
+    },
+    "type_routing": {
+      "analysis_type": [
+        "analyze_cpp2_template_error",
+        "MinimalLCELTrap",
+        "analyze_failure_pattern",
+        "analyze_cpp2_syntax_patterns"
+      ],
+      "capability_type_generate-emit": [
+        "generate_remediation",
+        "EnhancedLCELOrchestrationTrap",
+        "generate_cas_metadata",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation",
+        "generate_consensus_report"
+      ],
+      "consensus_type": [
+        "CASImportHandler",
+        "AdvancedConsensusBuilder",
+        "build_consensus",
+        "build_consensus",
+        "build_graph"
+      ],
+      "capability_type_": [
+        "process_cpp2_source"
+      ],
+      "capability_type_parse": [
+        "FlexibleAgentRegistry"
+      ],
+      "orchestration_type": [
+        "SelfConfiguringOrchestrationEngine"
+      ]
+    },
+    "pattern_routing": {
+      "tool_function": [
+        "analyze_cpp2_template_error",
+        "analyze_failure_pattern",
+        "generate_remediation",
+        "process_cpp2_source",
+        "generate_cas_metadata",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation",
+        "analyze_cpp2_syntax_patterns",
+        "build_consensus",
+        "generate_consensus_report",
+        "build_consensus",
+        "build_graph"
+      ],
+      "stateless": [
+        "MinimalLCELTrap",
+        "EnhancedLCELOrchestrationTrap",
+        "CASImportHandler",
+        "FlexibleAgentRegistry",
+        "AdvancedConsensusBuilder",
+        "SelfConfiguringOrchestrationEngine"
+      ],
+      "complex": [
+        "MinimalLCELTrap",
+        "EnhancedLCELOrchestrationTrap",
+        "FlexibleAgentRegistry",
+        "AdvancedConsensusBuilder",
+        "SelfConfiguringOrchestrationEngine"
+      ],
+      "async_capable": [
+        "EnhancedLCELOrchestrationTrap",
+        "SelfConfiguringOrchestrationEngine"
+      ],
+      "moderate": [
+        "CASImportHandler"
+      ]
+    },
+    "complexity_routing": {
+      "moderate": [
+        "analyze_cpp2_template_error",
+        "analyze_failure_pattern",
+        "generate_remediation",
+        "CASImportHandler",
+        "process_cpp2_source",
+        "generate_cas_metadata",
+        "create_trace_from_failure",
+        "generate_enhanced_remediation",
+        "analyze_cpp2_syntax_patterns",
+        "build_consensus",
+        "generate_consensus_report",
+        "build_consensus",
+        "build_graph"
+      ],
+      "complex": [
+        "MinimalLCELTrap",
+        "EnhancedLCELOrchestrationTrap",
+        "FlexibleAgentRegistry",
+        "AdvancedConsensusBuilder",
+        "SelfConfiguringOrchestrationEngine"
+      ]
+    }
+  },
+  "capability_patterns": {
+    "parse": [
+      "FlexibleAgentRegistry",
+      "analyze_cpp2_template_error",
+      "analyze_cpp2_syntax_patterns"
+    ],
+    "analyze": [
+      "analyze_cpp2_syntax_patterns",
+      "analyze_cpp2_template_error",
+      "analyze_failure_pattern",
+      "MinimalLCELTrap"
+    ],
+    "template": [
+      "analyze_cpp2_template_error"
+    ],
+    "regression": [
+      "analyze_cpp2_template_error",
+      "create_trace_from_failure",
+      "EnhancedLCELOrchestrationTrap",
+      "analyze_failure_pattern",
+      "MinimalLCELTrap",
+      "generate_remediation"
+    ],
+    "generate": [
+      "AdvancedConsensusBuilder",
+      "build_graph",
+      "SelfConfiguringOrchestrationEngine",
+      "CASImportHandler",
+      "create_trace_from_failure",
+      "generate_cas_metadata",
+      "EnhancedLCELOrchestrationTrap",
+      "generate_enhanced_remediation",
+      "MinimalLCELTrap",
+      "build_consensus",
+      "generate_consensus_report",
+      "generate_remediation"
+    ],
+    "execute": [
+      "SelfConfiguringOrchestrationEngine",
+      "EnhancedLCELOrchestrationTrap",
+      "MinimalLCELTrap"
+    ],
+    "emit": [
+      "generate_cas_metadata",
+      "EnhancedLCELOrchestrationTrap",
+      "generate_enhanced_remediation",
+      "generate_consensus_report",
+      "generate_remediation"
+    ],
+    "validate": [
+      "generate_enhanced_remediation",
+      "generate_remediation",
+      "create_trace_from_failure"
+    ],
+    "trace": [
+      "create_trace_from_failure",
+      "EnhancedLCELOrchestrationTrap"
+    ],
+    "optimize": [
+      "generate_enhanced_remediation",
+      "EnhancedLCELOrchestrationTrap"
+    ],
+    "validation": [
+      "EnhancedLCELOrchestrationTrap"
+    ],
+    "consensus": [
+      "AdvancedConsensusBuilder",
+      "generate_consensus_report",
+      "EnhancedLCELOrchestrationTrap",
+      "build_consensus"
+    ],
+    "learn": [
+      "build_consensus",
+      "SelfConfiguringOrchestrationEngine",
+      "EnhancedLCELOrchestrationTrap"
+    ],
+    "orchestrate": [
+      "build_graph",
+      "generate_enhanced_remediation",
+      "SelfConfiguringOrchestrationEngine"
+    ],
+    "plan": [
+      "build_consensus"
+    ]
+  },
+  "discovery_timestamp": "2025-09-24T03:38:50.410656",
+  "total_agents": 18,
+  "total_dynamic_types": 6,
+  "registry_type": "flexible_dynamic"
+}

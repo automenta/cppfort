@@ -1,0 +1,218 @@
+{
+  "agents": [
+    {
+      "name": "analyze_cpp2_template_error",
+      "file": "proper_lcel_trap.py",
+      "line": 17,
+      "docstring": "Analyzes Cpp2 template declaration errors and suggests parser fixes\n\nArgs:\n    cpp2_code (str): The Cpp2 source code with template issues\n    error_message (str): The error message from compilation\n\nReturns:\n    str: Analysis and suggested fix for the template issue",
+      "capabilities": [
+        "analyze",
+        "parse",
+        "regression",
+        "template"
+      ],
+      "type": "tool_function",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": true
+    },
+    {
+      "name": "MinimalLCELTrap",
+      "file": "lcel_regression_trap.py",
+      "line": 26,
+      "docstring": "Minimal LCEL trap for regression failures using quota-friendly patterns",
+      "capabilities": [
+        "regression"
+      ],
+      "type": "general",
+      "is_trap": true,
+      "is_agent": false,
+      "is_tool": false
+    },
+    {
+      "name": "EnhancedLCELOrchestrationTrap",
+      "file": "enhanced_lcel_orchestration_trap.py",
+      "line": 41,
+      "docstring": "Enhanced trap using full LCEL infrastructure for regression failure analysis.\nCapabilities:\n- 13 specialized agents with expert prompting\n- Multi-agent consensus building\n- Code shaping with hypothesis generation and validation\n- Rich trace correlation and learning",
+      "capabilities": [
+        "analyze",
+        "regression",
+        "consensus",
+        "trace"
+      ],
+      "type": "orchestration",
+      "is_trap": true,
+      "is_agent": false,
+      "is_tool": false
+    },
+    {
+      "name": "EvolutionTarget",
+      "file": "evolution_iterator_trap.py",
+      "line": 28,
+      "docstring": "What system component to evolve",
+      "capabilities": [
+        "mutate"
+      ],
+      "type": "evolution",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": false
+    },
+    {
+      "name": "EvolutionIteration",
+      "file": "evolution_iterator_trap.py",
+      "line": 36,
+      "docstring": "Single iteration in the evolution process",
+      "capabilities": [],
+      "type": "evolution",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": false
+    },
+    {
+      "name": "EvolutionStrategy",
+      "file": "evolution_iterator_trap.py",
+      "line": 47,
+      "docstring": "Strategy for system evolution",
+      "capabilities": [],
+      "type": "evolution",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": false
+    },
+    {
+      "name": "EvolutionIteratorTrap",
+      "file": "evolution_iterator_trap.py",
+      "line": 56,
+      "docstring": "The Evolution Iterator Trap - Core of the LCEL Meta-Story.\n\nThis implements the evolutionary feedback loop where:\n1. LCEL analyzes failures across all systems\n2. Generates mutations for LCEL, Stage 0, and Cpp2 transpiler\n3. Tests mutations and learns from results\n4. Evolves all three systems simultaneously",
+      "capabilities": [
+        "generate",
+        "regression",
+        "analyze",
+        "mutate",
+        "emit"
+      ],
+      "type": "evolution",
+      "is_trap": true,
+      "is_agent": false,
+      "is_tool": false
+    },
+    {
+      "name": "ConsensusMethod",
+      "file": "consensus_builder.py",
+      "line": 14,
+      "docstring": "Methods for building consensus among agents",
+      "capabilities": [
+        "consensus"
+      ],
+      "type": "consensus",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": false
+    },
+    {
+      "name": "AgentVote",
+      "file": "consensus_builder.py",
+      "line": 23,
+      "docstring": "Individual agent vote with confidence and reasoning",
+      "capabilities": [
+        "consensus"
+      ],
+      "type": "general",
+      "is_trap": false,
+      "is_agent": true,
+      "is_tool": false
+    },
+    {
+      "name": "ConsensusResult",
+      "file": "consensus_builder.py",
+      "line": 33,
+      "docstring": "Result of consensus building process",
+      "capabilities": [
+        "consensus"
+      ],
+      "type": "consensus",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": false
+    },
+    {
+      "name": "AdvancedConsensusBuilder",
+      "file": "consensus_builder.py",
+      "line": 44,
+      "docstring": "Advanced consensus building for multi-agent analysis.\nCombines voting, expertise weighting, and domain routing.",
+      "capabilities": [
+        "analyze",
+        "consensus"
+      ],
+      "type": "consensus",
+      "is_trap": false,
+      "is_agent": false,
+      "is_tool": false
+    },
+    {
+      "name": "AgentRegistry",
+      "file": "agent_discovery.py",
+      "line": 19,
+      "docstring": "Flexible registry for discovered LCEL agents and traps.\nSupports dynamic loading and capability extraction.",
+      "capabilities": [],
+      "type": "general",
+      "is_trap": false,
+      "is_agent": true,
+      "is_tool": false
+    },
+    {
+      "name": "AgentRegistry",
+      "file": "orchestration_engine.py",
+      "line": 35,
+      "docstring": null,
+      "capabilities": [],
+      "type": "general",
+      "is_trap": false,
+      "is_agent": true,
+      "is_tool": false
+    }
+  ],
+  "routing_table": {
+    "analyze": [
+      "analyze_cpp2_template_error",
+      "EnhancedLCELOrchestrationTrap",
+      "EvolutionIteratorTrap",
+      "AdvancedConsensusBuilder"
+    ],
+    "parse": [
+      "analyze_cpp2_template_error"
+    ],
+    "regression": [
+      "analyze_cpp2_template_error",
+      "MinimalLCELTrap",
+      "EnhancedLCELOrchestrationTrap",
+      "EvolutionIteratorTrap"
+    ],
+    "template": [
+      "analyze_cpp2_template_error"
+    ],
+    "consensus": [
+      "EnhancedLCELOrchestrationTrap",
+      "ConsensusMethod",
+      "AgentVote",
+      "ConsensusResult",
+      "AdvancedConsensusBuilder"
+    ],
+    "trace": [
+      "EnhancedLCELOrchestrationTrap"
+    ],
+    "mutate": [
+      "EvolutionTarget",
+      "EvolutionIteratorTrap"
+    ],
+    "generate": [
+      "EvolutionIteratorTrap"
+    ],
+    "emit": [
+      "EvolutionIteratorTrap"
+    ]
+  },
+  "discovery_timestamp": "2025-09-24T03:35:38.362478",
+  "total_agents": 13
+}
