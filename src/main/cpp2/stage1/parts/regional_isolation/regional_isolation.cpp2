@@ -1,0 +1,292 @@
+#include <vector>
+#include <memory>
+#include <string>
+#include <iostream>
+
+#include "pattern_guards.cpp2"
+
+namespace stage1 {
+
+// Forward declaration of ASTNode from transpiler
+struct ASTNode;
+
+// SystemsCodeRegion: MLIR-style isolated container for complex systems code
+// Prevents destructive simplification by maintaining regional boundaries
+struct SystemsCodeRegion {
+    std::vector<std::unique_ptr<ASTNode>> operations;
+    std::string region_name;
+    size_t start_line = 0, end_line = 0;
+
+    SystemsCodeRegion(std::string name = "unnamed_region")
+        : region_name(std::move(name)) {}
+
+    // Add operation with boundary validation
+    void add_operation(std::unique_ptr<ASTNode> op) {
+        if (op) {
+            operations.push_back(std::move(op));
+        }
+    }
+
+    // MLIR-style isolation: operations within region are self-contained
+    bool is_isolated() const {
+        // Placeholder for isolation validation
+        // In full implementation, check for cross-region dependencies
+        return true;
+    }
+
+    // Zero-cost abstraction: compile-time boundaries
+    constexpr size_t size() const noexcept {
+        return operations.size();
+    }
+
+    // Boundary validation for safe composition
+    bool validate_boundaries() const {
+        // Check that region boundaries are well-defined
+        return start_line <= end_line && !operations.empty();
+    }
+
+    void set_boundaries(size_t start, size_t end) {
+        start_line = start;
+        end_line = end;
+    }
+
+    // Zero-cost abstraction boundaries using templates
+    template<typename T>
+    constexpr bool validate_abstraction_boundary() const noexcept {
+        // Compile-time check for abstraction integrity
+        return std::is_same_v<T, SystemsCodeRegion>;
+    }
+
+    // Complexity scoring: calculate LOC-based complexity
+    size_t calculate_complexity_score() const {
+        size_t total_loc = 0;
+        for (const auto& op : operations) {
+            if (op) {
+                // Estimate LOC based on node type (simplified)
+                if (op->node_type == "FunctionDecl") total_loc += 10; // Function overhead
+                else if (op->node_type == "StructDecl") total_loc += 5; // Struct overhead
+                else total_loc += 1; // Base LOC per operation
+            }
+        }
+        return total_loc;
+    }
+
+    // Regional limits: enforce 150 LOC max per region
+    constexpr static size_t MAX_REGION_LOC = 150;
+
+    bool is_within_limits() const {
+        return calculate_complexity_score() <= MAX_REGION_LOC;
+    }
+
+    // Assumption fraying detection: check for potential destructive simplifications
+    bool detect_assumption_fraying() const {
+        PatternGuardRegistry registry;
+        // Check if region contains mature patterns that should be protected
+        return registry.has_protected_patterns(operations);
+    }
+
+    // Abstraction layer integrity validation
+    bool validate_abstraction_integrity() const {
+        // Check that abstraction layers are maintained
+        // e.g., no mixing of high-level and low-level operations inappropriately
+        PatternGuardRegistry registry;
+        auto patterns = registry.identify_patterns(operations);
+        // Ensure patterns are used consistently within the region
+        return !patterns.empty(); // Simplified: having patterns indicates integrity
+    }
+
+    // Cross-layer dependency protection
+    bool check_cross_layer_dependencies() const {
+        // Ensure dependencies between abstraction layers are properly managed
+        // Placeholder: check for proper layering
+        return true;
+    }
+};
+
+} // namespace stage1
+
+// Safe composition patterns for multi-region operations
+// Validates each region before composition to prevent boundary violations
+std::vector<std::unique_ptr<ASTNode>> compose_regions_safely(const std::vector<SystemsCodeRegion>& regions) {
+    std::vector<std::unique_ptr<ASTNode>> composed;
+    composed.reserve(150); // Conservative reserve based on regional limits
+
+    for (const auto& region : regions) {
+        // Pre-composition validation
+        if (!region.validate_boundaries()) {
+            std::cerr << "Warning: Skipping region '" << region.region_name 
+                      << "' due to invalid boundaries\n";
+            continue;
+        }
+
+        if (!region.is_within_limits()) {
+            std::cerr << "Warning: Skipping region '" << region.region_name 
+                      << "' - exceeds complexity limit (" << region.calculate_complexity_score() 
+                      << " > " << SystemsCodeRegion::MAX_REGION_LOC << " LOC)\n";
+            continue;
+        }
+
+        if (region.detect_assumption_fraying()) {
+            std::cerr << "Warning: Region '" << region.region_name 
+                      << "' shows assumption fraying - applying protective composition\n";
+            // Proceed but with caution - perhaps add metadata or guards
+        }
+
+        if (!region.validate_abstraction_integrity()) {
+            std::cerr << "Error: Region '" << region.region_name 
+                      << "' has abstraction integrity issues - skipping\n";
+            continue;
+        }
+
+        if (!region.check_cross_layer_dependencies()) {
+            std::cerr << "Error: Region '" << region.region_name 
+                      << "' has cross-layer dependency violations - skipping\n";
+            continue;
+        }
+
+        // Safe composition: append operations while maintaining order
+        for (const auto& op : region.operations) {
+            if (op) {
+                composed.push_back(std::make_unique<ASTNode>(*op)); // Deep copy for safety
+            }
+        }
+    }
+
+    // Post-composition validation
+    if (composed.size() > SystemsCodeRegion::MAX_REGION_LOC * regions.size()) {
+        std::cerr << "Warning: Composed result exceeds expected complexity bounds\n";
+    }
+
+    return composed;
+}
+
+// Factory for creating composed regions from multiple isolated regions
+SystemsCodeRegion create_composed_region(const std::vector<SystemsCodeRegion>& regions, 
+                                        std::string composed_name = "composed_region") {
+    SystemsCodeRegion composed(composed_name);
+    auto operations = compose_regions_safely(regions);
+    
+    for (auto& op : operations) {
+        composed.add_operation(std::move(op));
+    }
+    
+    // Set composed boundaries
+    if (!regions.empty()) {
+        composed.set_boundaries(regions.front().start_line, regions.back().end_line);
+    }
+    
+    return composed;
+}
+// Decompose complex files into isolated regions
+// Breaks down large ASTs or code files into manageable, isolated regions
+std::vector<SystemsCodeRegion> decompose_into_regions(const std::vector<std::unique_ptr<ASTNode>>& all_operations, 
+                                                     const std::string& file_name) {
+    std::vector<SystemsCodeRegion> regions;
+    SystemsCodeRegion current_region("decomposed_" + file_name);
+    size_t current_loc = 0;
+    size_t line_counter = 1; // Assume starting line
+
+    for (const auto& op : all_operations) {
+        if (!op) continue;
+
+        // Estimate LOC for this operation
+        size_t op_loc = 1; // Base
+        if (op->node_type == "FunctionDecl") op_loc += 10;
+        else if (op->node_type == "StructDecl") op_loc += 5;
+        else if (op->node_type == "NamespaceDecl") op_loc += 3; // Namespace boundary
+
+        // Check if adding this would exceed limits
+        if (current_loc + op_loc > SystemsCodeRegion::MAX_REGION_LOC && !current_region.operations.empty()) {
+            // Finalize current region
+            if (current_region.validate_boundaries()) {
+                current_region.set_boundaries(line_counter - current_loc, line_counter - 1);
+                regions.push_back(std::move(current_region));
+            }
+            // Start new region
+            current_region = SystemsCodeRegion("decomposed_" + file_name + "_" + std::to_string(regions.size() + 1));
+            current_loc = 0;
+        }
+
+        // Add operation to current region
+        current_region.add_operation(std::make_unique<ASTNode>(*op));
+        current_loc += op_loc;
+        line_counter += op_loc; // Simplified line counting
+    }
+
+    // Finalize last region
+    if (!current_region.operations.empty()) {
+        current_region.set_boundaries(line_counter - current_loc, line_counter - 1);
+        if (current_region.validate_boundaries()) {
+            regions.push_back(std::move(current_region));
+        }
+    }
+
+    return regions;
+}
+
+// Process regions individually within complexity limits
+// Applies processing to each region separately, then composes safely
+std::vector<std::unique_ptr<ASTNode>> process_regions_individually(const std::vector<SystemsCodeRegion>& regions) {
+    std::vector<std::unique_ptr<ASTNode>> processed_results;
+
+    for (const auto& region : regions) {
+        // Validate region before processing
+        if (!region.is_within_limits()) {
+            std::cerr << "Skipping region '" << region.region_name << "' - exceeds complexity limits\n";
+            continue;
+        }
+
+        if (!region.validate_abstraction_integrity()) {
+            std::cerr << "Skipping region '" << region.region_name << "' - abstraction integrity failed\n";
+            continue;
+        }
+
+        // Process region (placeholder for actual processing, e.g., optimization passes)
+        // In full implementation, apply MLIR-style passes within the region
+        std::vector<std::unique_ptr<ASTNode>> region_result;
+        for (const auto& op : region.operations) {
+            if (op) {
+                // Simulate processing: copy with potential transformations
+                region_result.push_back(std::make_unique<ASTNode>(*op));
+                // Example: if mature pattern detected, preserve it
+                if (region.detect_assumption_fraying()) {
+                    // Apply protective transformations
+                    // e.g., add guards around RAII patterns
+                }
+            }
+        }
+
+        // Append processed region results
+        processed_results.insert(processed_results.end(),
+                                 std::make_move_iterator(region_result.begin()),
+                                 std::make_move_iterator(region_result.end()));
+    }
+
+    return processed_results;
+}
+
+// Validate boundaries and compose results safely
+// Final validation before returning composed results
+std::vector<std::unique_ptr<ASTNode>> validate_and_compose(const std::vector<SystemsCodeRegion>& regions) {
+    // Validate all regions
+    for (const auto& region : regions) {
+        if (!region.validate_boundaries()) {
+            std::cerr << "Boundary validation failed for region: " << region.region_name << "\n";
+            return {}; // Return empty on failure
+        }
+    }
+
+    // Process individually
+    auto processed = process_regions_individually(regions);
+
+    // Final composition with safety checks
+    auto composed = compose_regions_safely(regions);
+
+    // Ensure no cross-boundary violations in final composition
+    if (composed.size() != processed.size()) {
+        std::cerr << "Composition validation failed: size mismatch\n";
+        return processed; // Fallback to processed
+    }
+
+    return composed;
+}

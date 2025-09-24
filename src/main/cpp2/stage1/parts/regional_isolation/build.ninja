@@ -1,0 +1,2 @@
+build build/regional_isolation.o: cxx regional_isolation.cpp2
+    includes = -I src/main/cpp -I src/main/cpp2/stage1

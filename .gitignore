@@ -1,5 +1,7 @@
 # Build artifacts
 target/
+.target/
+.local/
 build/
 *.o
 *.gcm

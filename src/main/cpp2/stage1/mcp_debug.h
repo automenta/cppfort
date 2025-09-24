@@ -67,6 +67,64 @@ public:
         }
     };
 
+    // Regional boundary adaptation
+    class ScopedRegion {
+        ScopedFrame frame;
+        std::shared_ptr<stage1::SystemsCodeRegion> region;
+
+    public:
+        ScopedRegion(const std::string& region_name, size_t start_line, size_t end_line)
+            : frame("RegionEntry", region_name, start_line) {
+            if (frame) {
+                region = std::make_shared<stage1::SystemsCodeRegion>(region_name);
+                region->set_boundaries(start_line, end_line);
+                frame.trace("Entering regional boundary");
+                
+                // Pre-region validation hook
+                if (!region->validate_boundaries()) {
+                    frame.fail("Invalid regional boundaries");
+                }
+                
+                if (!region->is_within_limits()) {
+                    frame.fail("Region exceeds complexity limits");
+                }
+                
+                if (region->detect_assumption_fraying()) {
+                    frame.trace("Mature patterns detected - protecting from simplification");
+                }
+                
+                // Set region in current frame for access
+                call_stack.back().region_ptr = region;
+            }
+        }
+
+        ~ScopedRegion() {
+            if (frame) {
+                // Post-region validation hook
+                if (call_stack.back().region_ptr) {
+                    auto& current_region = call_stack.back().region_ptr;
+                    if (!current_region->validate_abstraction_integrity()) {
+                        frame.fail("Abstraction layer integrity violated");
+                    }
+                    
+                    if (!current_region->check_cross_layer_dependencies()) {
+                        frame.fail("Cross-layer dependency issues detected");
+                    }
+                    
+                    frame.trace("Exiting regional boundary - validation complete");
+                    frame.success("Region processed safely");
+                }
+            }
+        }
+
+        // Access current region for operations
+        std::shared_ptr<stage1::SystemsCodeRegion> get_region() const {
+            if (!call_stack.empty() && call_stack.back().region_ptr) {
+                return call_stack.back().region_ptr;
+            }
+            return nullptr;
+        }
+    };
     static void enable() { enabled = true; }
     static void disable() { enabled = false; }
     static bool is_enabled() { return enabled; }

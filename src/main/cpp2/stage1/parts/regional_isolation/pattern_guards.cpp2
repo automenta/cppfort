@@ -1,0 +1,143 @@
+#include <vector>
+#include <memory>
+#include <string>
+#include <unordered_set>
+#include <algorithm>
+
+namespace stage1 {
+
+// Forward declarations
+struct ASTNode;
+
+// Mature pattern catalog: patterns that must be preserved to prevent destructive simplification
+enum class MaturePattern {
+    RAII,           // Resource Acquisition Is Initialization
+    SFINAE,         // Substitution Failure Is Not An Error
+    CRTP,           // Curiously Recurring Template Pattern
+    PIMPL,          // Pointer to Implementation
+    TEMPLATE_META,  // Template Metaprogramming
+    MLIR_PASSES,    // MLIR-style pass infrastructure
+    TYPE_TRAITS,    // Type traits and metaprogramming
+    POLICY_BASED,   // Policy-based design
+    TAG_DISPATCH,   // Tag dispatching
+    EXPRESSION_TEMPLATES // Expression templates
+};
+
+// Pattern guard: prevents LLM oversimplification of mature patterns
+struct PatternGuard {
+    MaturePattern pattern;
+    std::string description;
+    std::unordered_set<std::string> keywords; // Keywords that indicate this pattern
+
+    PatternGuard(MaturePattern p, std::string desc, std::initializer_list<std::string> kw)
+        : pattern(p), description(std::move(desc)), keywords(kw) {}
+
+    // Check if an AST node exhibits this mature pattern
+    bool matches_pattern(const ASTNode* node) const {
+        if (!node) return false;
+
+        // Check node type and content for pattern indicators
+        switch (pattern) {
+            case MaturePattern::RAII:
+                return detect_raii(node);
+            case MaturePattern::SFINAE:
+                return detect_sfinae(node);
+            case MaturePattern::TEMPLATE_META:
+                return detect_template_meta(node);
+            // Add other pattern detections
+            default:
+                return false;
+        }
+    }
+
+private:
+    bool detect_raii(const ASTNode* node) const {
+        // RAII: classes with constructors/destructors managing resources
+        return node->node_type == "StructDecl" || node->node_type == "ClassDecl";
+        // In full implementation, check for resource management patterns
+    }
+
+    bool detect_sfinae(const ASTNode* node) const {
+        // SFINAE: template overloads with enable_if
+        return node->node_type == "FunctionDecl" && contains_keywords(node, {"enable_if", "is_same", "decltype"});
+    }
+
+    bool detect_template_meta(const ASTNode* node) const {
+        // Template metaprogramming: recursive templates, constexpr, etc.
+        return contains_keywords(node, {"template", "constexpr", "static_assert"});
+    }
+
+    bool contains_keywords(const ASTNode* node, const std::vector<std::string>& keys) const {
+        // Simplified keyword check - in full implementation, analyze node content
+        return std::any_of(keys.begin(), keys.end(), [this](const std::string& key) {
+            return keywords.count(key) > 0;
+        });
+    }
+};
+
+// Pattern guard registry: catalog of all mature patterns to protect
+class PatternGuardRegistry {
+    std::vector<PatternGuard> guards;
+
+public:
+    PatternGuardRegistry() {
+        initialize_guards();
+    }
+
+    void initialize_guards() {
+        guards.emplace_back(MaturePattern::RAII, "Resource Acquisition Is Initialization",
+                           {"unique_ptr", "shared_ptr", "lock_guard", "scoped_lock"});
+
+        guards.emplace_back(MaturePattern::SFINAE, "Substitution Failure Is Not An Error",
+                           {"enable_if", "is_same", "conditional", "decltype"});
+
+        guards.emplace_back(MaturePattern::CRTP, "Curiously Recurring Template Pattern",
+                           {"template", "derived", "static_cast"});
+
+        guards.emplace_back(MaturePattern::TEMPLATE_META, "Template Metaprogramming",
+                           {"template", "constexpr", "static_assert", "integral_constant"});
+
+        guards.emplace_back(MaturePattern::MLIR_PASSES, "MLIR-style Pass Infrastructure",
+                           {"Pass", "PassManager", "Operation", "Region"});
+
+        guards.emplace_back(MaturePattern::TYPE_TRAITS, "Type Traits",
+                           {"is_integral", "is_pointer", "remove_reference", "add_const"});
+
+        guards.emplace_back(MaturePattern::POLICY_BASED, "Policy-Based Design",
+                           {"policy", "template", "mixin"});
+
+        guards.emplace_back(MaturePattern::TAG_DISPATCH, "Tag Dispatching",
+                           {"tag", "dispatch", "overload"});
+
+        guards.emplace_back(MaturePattern::EXPRESSION_TEMPLATES, "Expression Templates",
+                           {"operator+", "operator*", "template", "expression"});
+    }
+
+    // Check if a region contains mature patterns that should be protected
+    bool has_protected_patterns(const std::vector<std::unique_ptr<ASTNode>>& operations) const {
+        for (const auto& op : operations) {
+            for (const auto& guard : guards) {
+                if (guard.matches_pattern(op.get())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Get list of patterns found in operations
+    std::vector<MaturePattern> identify_patterns(const std::vector<std::unique_ptr<ASTNode>>& operations) const {
+        std::vector<MaturePattern> found_patterns;
+        for (const auto& op : operations) {
+            for (const auto& guard : guards) {
+                if (guard.matches_pattern(op.get()) &&
+                    std::find(found_patterns.begin(), found_patterns.end(), guard.pattern) == found_patterns.end()) {
+                    found_patterns.push_back(guard.pattern);
+                }
+            }
+        }
+        return found_patterns;
+    }
+};
+
+} // namespace stage1

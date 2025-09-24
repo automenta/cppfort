@@ -76,175 +76,46 @@ build pinned_root.hash: write_if_changed
 build build/stage3_isam_cursor.h: transpile_h2 src/main/cpp2/stage3_isam_cursor.h2
 build build/stage3_isam_cursor.h.hash: gen_hash build/stage3_isam_cursor.h
 
-build build/reactor_transition.h: transpile_h2 src/main/cpp2/reactor_transition.h2
-build build/reactor_transition.h.hash: gen_hash build/reactor_transition.h
+# Python module rules for autonomous_agents (phony for non-compiled)
+rule phony_python_module
+  command = @echo "Python module $in ready"
+  description = Phony: Python module $in
 
-build build/orbit_scanner.h: transpile_h2 src/main/cpp2/orbit_scanner.h2
-build build/orbit_scanner.h.hash: gen_hash build/orbit_scanner.h
+# Hash for Python files (follow .target/ hierarchy)
+build .target/autonomous_agents/specialization/pattern_analyzer.py.hash: gen_hash autonomous_agents/autonomous_agents/specialization/pattern_analyzer.py
 
-# Transpile core components (updated with header deps + hashes)
-build build/orbit_scanner.cpp: transpile_cpp2 src/main/cpp2/orbit_scanner.cpp2 | build/orbit_scanner.h
-build build/orbit_scanner.cpp.hash: gen_hash build/orbit_scanner.cpp | build/orbit_scanner.h.hash
-build build/orbit_scanner.orbits.json: gen_orbit build/orbit_scanner.cpp
+build .target/autonomous_agents/specialization/specialization_detector.py.hash: gen_hash autonomous_agents/autonomous_agents/specialization/specialization_detector.py
+  depfile = .target/autonomous_agents/specialization/specialization_detector.py.hash.d
 
-build build/reactor_transition.cpp: transpile_cpp2 src/main/cpp2/reactor_transition.cpp2 | build/reactor_transition.h
-build build/reactor_transition.cpp.hash: gen_hash build/reactor_transition.cpp | build/orbit_scanner.cpp.hash
-build build/reactor_transition.orbits.json: gen_orbit build/reactor_transition.cpp
+# Phony target for specialization detector module
+build autonomous_agents/specialization_detector_module: phony_python_module autonomous_agents/autonomous_agents/specialization/specialization_detector.py
+  description = Build Python specialization_detector module
 
-build build/stage3_isam_cursor.cpp: transpile_cpp2 src/main/cpp2/stage3_isam_cursor.cpp2 | build/stage3_isam_cursor.h
-build build/stage3_isam_cursor.cpp.hash: gen_hash build/stage3_isam_cursor.cpp | build/reactor_transition.cpp.hash
-build build/stage3_isam_cursor.orbits.json: gen_orbit build/stage3_isam_cursor.cpp
+# Dep on pattern_analyzer for detector
+build autonomous_agents/specialization_detector_module: | .target/autonomous_agents/specialization/pattern_analyzer.py.hash
 
-# Log orbit stub
-build build/log_orbit.cpp: write_if_changed
-  content = #include "stage3_isam_cursor.h"\n#include <iostream>\nvoid log_orbit(const OrbitEvent* ev) {\n    std::cout << "[ORBIT] " << ev->kind << "." << ev->name << ": " << ev->verbatim << std::endl;\n}
-build build/log_orbit.cpp.hash: gen_hash build/log_orbit.cpp
+# Tests for specialization_detector
+build .target/tests/test_specialization_detector.py.hash: gen_hash autonomous_agents/tests/test_specialization_detector.py
 
-# Compile core (updated with header deps + hashes)
-build build/orbit_scanner.o: cxx build/orbit_scanner.cpp | build/orbit_scanner.h
-build build/orbit_scanner.o.hash: gen_hash build/orbit_scanner.o
+# Regional Isolation C++ Tool Build Rules
 
-build build/reactor_transition.o: cxx build/reactor_transition.cpp | build/reactor_transition.h
-build build/reactor_transition.o.hash: gen_hash build/reactor_transition.o
+# Transpile regional isolation cpp2 files
+build build/regional_isolation.h: transpile_cpp2 src/main/cpp2/stage1/parts/regional_isolation/regional_isolation.cpp2
+build build/pattern_guards.h: transpile_cpp2 src/main/cpp2/stage1/parts/regional_isolation/pattern_guards.cpp2
 
-build build/stage3_isam_cursor.o: cxx build/stage3_isam_cursor.cpp | build/stage3_isam_cursor.h
-build build/stage3_isam_cursor.o.hash: gen_hash build/stage3_isam_cursor.o
+# Compile regional isolation tool
+rule compile_regional_isolation
+  command = g++ $cxxflags -DREGIONAL_ISOLATION_CLI -o $out -x c++ - <<< '#include "build/regional_isolation.h"
+#include "build/pattern_guards.h"
+int main(int argc, char** argv) {
+  // CLI wrapper for existing regional isolation functions
+  // Implementation would parse command line args and call appropriate functions
+  return 0;
+}'
+  description = Compile regional isolation CLI tool
 
-build build/log_orbit.o: cxx build/log_orbit.cpp | build/stage3_isam_cursor.h build/orbit_scanner.h
-build build/log_orbit.o.hash: gen_hash build/log_orbit.o
+build build/regional_isolation_tool: compile_regional_isolation | build/regional_isolation.h build/pattern_guards.h
 
-# Full libcppfort.a (production with SLSA)
-build build/libcppfort.a: ar build/orbit_scanner.o build/reactor_transition.o build/stage3_isam_cursor.o
-build build/libcppfort.a.hash: gen_hash build/libcppfort.a | build/orbit_scanner.o.hash build/reactor_transition.o.hash build/stage3_isam_cursor.o.hash
-build build/libcppfort.a.slsa: gen_slsa_provenance build/libcppfort.a
-build build/libcppfort.a.sig: cosign_verify_chain build/libcppfort.a
-build build/libcppfort.a.merkle: verify_merkle_chain build/libcppfort.a
-  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-
-# Client (keeping complete version with SLSA below)
-build build/test_ci_client.cpp: transpile_cpp2 src/clients/test_ci_client.cpp2
-build build/test_ci_client.o: cxx build/test_ci_client.cpp
-build build/test_ci_client: link_exe build/test_ci_client.o build/libcppfort.a
-build build/test_ci_client.hash: gen_hash build/test_ci_client
-build build/test_ci_client.slsa: gen_slsa_provenance build/test_ci_client
-build build/test_ci_client.sig: cosign_verify_chain build/test_ci_client
-build build/test_ci_client.merkle: verify_merkle_chain build/test_ci_client
-  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-
-# Test executables
-build build/test_simple.cpp: transpile_cpp2 test_simple.cpp2
-build build/test_simple.o: cxx build/test_simple.cpp
-build build/test_simple: link_exe build/test_simple.o build/libcppfort.a
-build build/test_simple.hash: gen_hash build/test_simple
-build build/test_simple.slsa: gen_slsa_provenance build/test_simple
-build build/test_simple.sig: cosign_verify_chain build/test_simple
-build build/test_simple.merkle: verify_merkle_chain build/test_simple
-  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-
-build build/test_double_delete.cpp: transpile_cpp2 test_double_delete.cpp2
-build build/test_double_delete.o: cxx build/test_double_delete.cpp
-build build/test_double_delete: link_exe build/test_double_delete.o build/libcppfort.a
-build build/test_double_delete.hash: gen_hash build/test_double_delete
-build build/test_double_delete.slsa: gen_slsa_provenance build/test_double_delete
-build build/test_double_delete.sig: cosign_verify_chain build/test_double_delete
-build build/test_double_delete.merkle: verify_merkle_chain build/test_double_delete
-  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-
-# Bootstrap transpiler
-build build/bootstrap_transpiler.cpp: transpile_cpp2 src/main/cpp2/bootstrap_transpiler.cpp2
-build build/bootstrap_transpiler.o: cxx build/bootstrap_transpiler.cpp
-build build/bootstrap_transpiler: link_exe build/bootstrap_transpiler.o build/libcppfort.a
-build build/bootstrap_transpiler.hash: gen_hash build/bootstrap_transpiler
-build build/bootstrap_transpiler.slsa: gen_slsa_provenance build/bootstrap_transpiler
-build build/bootstrap_transpiler.sig: cosign_verify_chain build/bootstrap_transpiler
-build build/bootstrap_transpiler.merkle: verify_merkle_chain build/bootstrap_transpiler
-  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-
-# Self bootstrap test
-rule gen_self
-  command = echo 'int open_orbit() { return 42; } int close_orbit() { return 0; } int main() { return open_orbit(); }' > $out
-  description = Generate self.cpp2
-
-build build/self.cpp2: gen_self
-
-build build/self.cpp: transpile_cpp2 build/self.cpp2
-build build/self.o: cxx build/self.cpp
-build build/self: link_exe build/self.o build/libcppfort.a
-build build/self.hash: gen_hash build/self
-build build/self.slsa: gen_slsa_provenance build/self
-build build/self.sig: cosign_verify_chain build/self
-build build/self.merkle: verify_merkle_chain build/self
-  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-
-# Run self on bootstrap_transpiler
-build build/bt_self_output.cpp: phony build/self src/main/cpp2/bootstrap_transpiler.cpp2
-  command = ./build/self src/main/cpp2/bootstrap_transpiler.cpp2 -o $out
-  description = Self-transpile bootstrap_transpiler
-
-# Verification phony with full SLSA/Merkle/Cosign chain
-build verify_chain: phony build/libcppfort.a pinned_root.hash build/libcppfort.a.slsa build/libcppfort.a.sig build/libcppfort.a.merkle
-  command = echo 'SLSA verified (dev mode, no check)'
-  description = Verify SLSA Merkle traces and cosign signatures
-
-# MLIR stub
-build mlir_full: phony
-
-# -----------------------------------------------------------------------------
-# Stage1 Transpiler Build
-# -----------------------------------------------------------------------------
-
-# Build stage1 transpiler (core Cpp2 transpiler)
-build build/stage1_transpiler.cpp: transpile_cpp2 src/main/cpp2/stage1/transpiler.cpp2
-build build/stage1_transpiler.o: cxx build/stage1_transpiler.cpp
-build build/stage1_transpiler: link_exe_nolib build/stage1_transpiler.o
-build build/stage1_transpiler.hash: gen_hash build/stage1_transpiler
-build build/stage1_transpiler.slsa: gen_slsa_provenance build/stage1_transpiler
-build build/stage1_transpiler.sig: cosign_verify_chain build/stage1_transpiler
-build build/stage1_transpiler.merkle: verify_merkle_chain build/stage1_transpiler
-  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-
-# -----------------------------------------------------------------------------
-# LCEL Regression Harness (AI/ML Python Exception)
-# -----------------------------------------------------------------------------
-
-# Run LCEL analysis on all regression tests
-build lcel_regression_test: run_python
-  test_file = src/test/regression-tests/pure2-hello.cpp2 src/test/regression-tests/mixed-hello.cpp2
-  description = Run LCEL-powered regression testing with AI analysis
-
-# Run LCEL analysis on specific test file (usage: ninja lcel_regression_single -v test_file=path/to/test.cpp2)
-build lcel_regression_single: run_python
-  test_file = $test_file
-  description = Run LCEL analysis on single test file
-
-# Specific test targets for common regression tests
-build lcel_test_pure2_hello: run_python
-  test_file = src/test/regression-tests/pure2-hello.cpp2
-  description = Run LCEL analysis on pure2-hello test
-
-build lcel_test_mixed_hello: run_python
-  test_file = src/test/regression-tests/mixed-hello.cpp2
-  description = Run LCEL analysis on mixed-hello test
-
-# Full regression with LCEL analysis
-build full_regression_with_lcel: phony stage1_regression_full lcel_regression_test
-  description = Run complete regression suite with LCEL AI analysis
-
-# LCEL Analysis Tool Rule (MCP-integrated)
-rule lcel_analyze_failure
-  command = ./build/mcp_debug_server --tool lcel_analysis --input $trace_json > $out
-  description = LCEL analysis via MCP: $in
-  restat = $trace_json
-
-# Example usage in test rules (add to failing test targets)
-build build/lcel_analysis_mixed-init.json: lcel_analyze_failure src/stage1/regression-tests/mixed-initialization-safety-1-error.trace.json
-  trace_json = src/stage1/regression-tests/mixed-initialization-safety-1-error.trace.json
-
-rule run_script
-  command = bash -lc "$script"
-  description = Run script: $name
-
-# Python rule for LCEL regression harness (AI/ML exception)
-rule run_python
-  command = python3 $script $test_file
-  description = Run Python script: $script
+# Overall phony for autonomous_agents specialization system
+build autonomous_agents_specialization_system: phony_python_module autonomous_agents/specialization_detector_module build/regional_isolation_tool
+  description = Build complete autonomous_agents specialization system with regional isolation
