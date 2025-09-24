@@ -1,8 +1,0 @@
-main: () = {
-    x: i32 = 42;
-    y: u32 = 43;
-
-    if x < y { }                            // unsafe, therefore error by default
-
-    if unchecked_cmp_less(x,y) { }          // ok, explicit "trust me" opt-out
-}

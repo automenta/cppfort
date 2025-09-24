@@ -15,12 +15,10 @@ from typing import List, Dict, Any, Optional
 import sys
 from pathlib import Path
 
-# Add trace directory to path
-_trace_dir = Path(__file__).parent.parent / "trace"
-if str(_trace_dir) not in sys.path:
-    sys.path.insert(0, str(_trace_dir))
-
-from ..trace.schemas import TraceUnit
+try:
+    from trace.schemas import TraceUnit
+except ImportError:
+    TraceUnit = dict
 
 class ParserIssue(BaseModel):
     """Structured output for parser issues."""

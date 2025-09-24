@@ -97,23 +97,7 @@ Standards are enforced across all contributions. Violations will be addressed du
 - Use `scripts/ci_test_harness.sh` (Ninja-wrapped) for full suite.
 - Output: JSON deltas in `build/regression_results.json`.
 - Targets: >50 passes, track compiles/fails.
-
-### Unit Testing
-- C++: Google Test via Ninja.
-- Python (LCEL/LangGraph): Pytest in isolated subdirs.
-- Coverage: Aim for 80%+ on new code.
-
-### Validation
-- Lint: `deno lint` for TypeScript (if used); custom Cpp2 linter via Ninja.
-- Static analysis: Clang-Tidy via Ninja rules.
-- Run all tests pre-commit.
-
-## 6. Documentation
-
-- Inline: Use Cpp2 comments (`//`) for complex logic.
-- Files: Markdown in `docs/`, no wikis.
-- Standards: This document; update via PR.
-- API: Generate from code via transpiler hooks.
+ 
 
 ## 7. Contribution Guidelines
 
@@ -123,8 +107,6 @@ Standards are enforced across all contributions. Violations will be addressed du
 
 ## Enforcement
 
-- CI: Ninja-only builds; fail on scripting detection.
-- Linting: Pre-commit hooks for standards.
-- Audits: Quarterly review of Python usage.
+- CI: Ninja-only builds; fail on scripting detection.  
 
 Last Updated: 2025-09-23

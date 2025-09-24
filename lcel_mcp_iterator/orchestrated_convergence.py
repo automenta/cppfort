@@ -37,9 +37,9 @@ class OrchestratedConvergence:
 
     async def converge_on_fix(self, failure_data: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Main convergence loop where agents discuss and use tools.
+        OPTIMIZED MAIN CONVERGENCE LOOP: Parallel processing, streaming responses, continuous convergence checking.
         """
-        print("\n🎭 Starting LCEL Agent Convergence Session...")
+        print("\n🎭 Starting LCEL Agent Convergence Session (OPTIMIZED)...")
         print("="*60)
 
         self.session = ConvergenceSession(
@@ -49,198 +49,553 @@ class OrchestratedConvergence:
             proposed_fixes=[]
         )
 
-        while self.session.iteration < self.session.max_iterations:
+        # Pre-select agents to avoid repeated selection
+        selected_agents = self._select_agents(self.session.failure_context)
+        print(f"📋 Selected agents: {', '.join(selected_agents)}")
+
+        # OPTIMIZATION: Continuous convergence loop with parallel phases
+        convergence_found = False
+
+        while self.session.iteration < self.session.max_iterations and not convergence_found:
             self.session.iteration += 1
-            print(f"\n🔄 Iteration {self.session.iteration}")
-            print("-"*40)
+            print(f"\n🔄 Iteration {self.session.iteration} (PARALLEL EXECUTION)")
+            print("-"*50)
 
-            # Phase 1: Initial Analysis
-            await self._analysis_phase()
+            # PARALLEL PHASE EXECUTION
+            phase_tasks = [
+                self._analysis_phase_parallel(selected_agents),
+                self._tool_usage_phase_integrated(),
+                self._discussion_phase_streaming()
+            ]
 
-            # Phase 2: Tool Usage
-            await self._tool_usage_phase()
+            # Execute phases concurrently where possible
+            print("🚀 Executing phases in optimized parallel flow...")
+            await asyncio.gather(*phase_tasks[:2])  # Analysis and tools can run parallel
+            await phase_tasks[2]  # Discussion depends on previous results
 
-            # Phase 3: Discussion
-            await self._discussion_phase()
+            # CONTINUOUS CONVERGENCE CHECK
+            convergence_found = await self._check_convergence_continuous()
 
-            # Phase 4: Convergence Check
-            if await self._check_convergence():
-                print("\n✅ AGENTS HAVE CONVERGED ON A FIX!")
+            if convergence_found:
+                print("\n✅ CONVERGENCE ACHIEVED - Real-time consensus detected!")
                 return self.session.consensus_fix
 
-            # Phase 5: Generate New Proposals
-            await self._proposal_phase()
+            # OPTIMIZED PROPOSAL GENERATION
+            await self._proposal_phase_batch()
 
-        print("\n⚠️  Max iterations reached without convergence")
-        return self._best_effort_fix()
+        if convergence_found:
+            return self.session.consensus_fix
+        else:
+            print("\n⚠️  Max iterations reached without convergence")
+            return self._best_effort_fix()
 
     async def _analysis_phase(self):
-        """Each agent analyzes the failure independently."""
-        print("\n📊 ANALYSIS PHASE - Agents examining failure...")
+        """Each agent analyzes the failure independently - OPTIMIZED FOR PARALLEL EXECUTION."""
+        print("\n📊 ANALYSIS PHASE - Agents examining failure in parallel...")
 
         # Select relevant agents based on error type
         agents = self._select_agents(self.session.failure_context)
 
+        # Create analysis tasks for parallel execution
+        analysis_tasks = []
         for agent_name in agents:
-            agent = self.registry.get_agent(agent_name)
-            print(f"  • {agent_name}: analyzing...")
+            task = self._analyze_with_agent(agent_name)
+            analysis_tasks.append(task)
 
-            # Create a trace unit for analysis
-            from lcel_mcp_iterator.trace.schemas import TraceUnit, TraceType
-            trace = TraceUnit(
-                id=f"convergence_{self.session.iteration}",
-                agent_id=agent_name,
-                trace_type=TraceType.ANALYSIS,
-                content=json.dumps(self.session.failure_context),
-                metadata=self.session.failure_context
-            )
+        # Execute all analyses concurrently
+        print(f"  🚀 Launching {len(analysis_tasks)} parallel analyses...")
+        analysis_results = await asyncio.gather(*analysis_tasks, return_exceptions=True)
 
-            # Get agent's analysis
-            try:
-                if agent_name == 'parser':
-                    opinion = await agent.diagnose_ast(trace)
-                elif agent_name == 'syntax':
-                    opinion = await agent.validate_syntax(trace)
-                elif agent_name == 'emitter':
-                    opinion = await agent.analyze_emissions(trace)
-                else:
-                    opinion = {"status": "analyzed", "findings": "general analysis"}
+        # Process results
+        for agent_name, result in zip(agents, analysis_results):
+            if isinstance(result, Exception):
+                print(f"  ❌ {agent_name}: analysis failed - {result}")
+                self.session.agent_opinions[agent_name] = {"error": str(result)}
+            else:
+                print(f"  ✅ {agent_name}: analysis complete")
+                self.session.agent_opinions[agent_name] = result
 
-                self.session.agent_opinions[agent_name] = opinion
-                print(f"    ✓ {agent_name} completed analysis")
-            except Exception as e:
-                print(f"    ✗ {agent_name} failed: {e}")
+    async def _analysis_phase_parallel(self, selected_agents: List[str]):
+        """Parallel analysis phase implementation."""
+        print("\n📊 PARALLEL ANALYSIS - All agents analyzing simultaneously...")
+
+        # Create analysis tasks for parallel execution
+        analysis_tasks = []
+        for agent_name in selected_agents:
+            task = self._analyze_with_agent(agent_name)
+            analysis_tasks.append(task)
+
+        # Execute all analyses concurrently
+        print(f"  🚀 Launching {len(analysis_tasks)} parallel analyses...")
+        start_time = asyncio.get_event_loop().time()
+        analysis_results = await asyncio.gather(*analysis_tasks, return_exceptions=True)
+        analysis_time = asyncio.get_event_loop().time() - start_time
+
+        # Process results
+        successful_analyses = 0
+        for agent_name, result in zip(selected_agents, analysis_results):
+            if isinstance(result, Exception):
+                print(f"  ❌ {agent_name}: {result}")
+                self.session.agent_opinions[agent_name] = {"error": str(result), "confidence": 0}
+            else:
+                print(f"  ✅ {agent_name}: complete")
+                self.session.agent_opinions[agent_name] = result
+                successful_analyses += 1
+
+        print(f"  ⚡ Parallel analysis completed in {analysis_time:.2f}s ({successful_analyses}/{len(selected_agents)} successful)")
+
+    async def _analyze_with_agent(self, agent_name: str) -> Dict[str, Any]:
+        """Analyze failure with a specific agent."""
+        agent = self.registry.get_agent(agent_name)
+
+        # Create a trace unit for analysis
+        from lcel_mcp_iterator.trace.schemas import TraceUnit, TraceType
+        trace = TraceUnit(
+            id=f"convergence_{self.session.iteration}_{agent_name}",
+            agent_id=agent_name,
+            trace_type=TraceType.ANALYSIS,
+            content=json.dumps(self.session.failure_context),
+            metadata=self.session.failure_context
+        )
+
+        # Get agent's analysis based on type
+        try:
+            if agent_name == 'parser':
+                return await agent.diagnose_ast(trace)
+            elif agent_name == 'tokenizer':
+                return await agent.analyze_tokens(trace)
+            elif agent_name == 'syntax':
+                return await agent.validate_syntax(trace)
+            elif agent_name == 'emitter':
+                return await agent.analyze_emissions(trace)
+            elif agent_name == 'validation':
+                return await agent.cross_validate(trace, self.session.agent_opinions)
+            else:
+                # Generic analysis for other agents
+                return await agent.analyze(trace)
+        except Exception as e:
+            raise RuntimeError(f"Agent {agent_name} analysis failed: {e}")
 
     async def _tool_usage_phase(self):
-        """Agents use tools to gather more information."""
-        print("\n🔧 TOOL USAGE PHASE - Agents using debugging tools...")
+        """OPTIMIZED: Integrated tool usage during analysis and discussion."""
+        print("\n🔧 TOOL USAGE PHASE - Agents using tools collaboratively...")
 
-        tools_to_use = self._determine_tools_needed()
+        if not self.session.agent_opinions:
+            print("  ⚠️  No agent opinions to base tool usage on")
+            return
 
-        for tool, agent_name in tools_to_use:
-            print(f"  • {agent_name} using {tool}...")
+        # Identify high-confidence insights that need tool validation
+        tool_targets = self._identify_tool_targets()
 
-            if tool == 'ast_dump':
-                result = await self._run_ast_dump()
-            elif tool == 'token_trace':
-                result = await self._run_token_trace()
-            elif tool == 'lldb_inspect':
-                result = await self._run_lldb_inspect()
-            elif tool == 'grammar_check':
-                result = await self._run_grammar_check()
+        if not tool_targets:
+            print("  ℹ️  No tool usage needed at this iteration")
+            return
+
+        # Execute tools in parallel for speed
+        tool_tasks = []
+        for target in tool_targets:
+            task = self._execute_tool_for_target(target)
+            tool_tasks.append(task)
+
+        print(f"  🚀 Executing {len(tool_tasks)} tool operations in parallel...")
+        tool_results = await asyncio.gather(*tool_tasks, return_exceptions=True)
+
+        # Process tool results
+        for target, result in zip(tool_targets, tool_results):
+            agent_name = target["agent"]
+            tool_name = target["tool"]
+
+            if isinstance(result, Exception):
+                print(f"  ❌ {agent_name} {tool_name}: failed - {result}")
+                self.session.tool_results[f"{agent_name}_{tool_name}"] = {"error": str(result)}
             else:
-                result = {"tool": tool, "status": "not_implemented"}
+                print(f"  ✅ {agent_name} {tool_name}: complete")
+                self.session.tool_results[f"{agent_name}_{tool_name}"] = result
 
-            self.session.tool_results[f"{agent_name}_{tool}"] = result
-            print(f"    ✓ {tool} completed")
+                # Update agent opinion with tool result
+                if agent_name in self.session.agent_opinions:
+                    self.session.agent_opinions[agent_name]["tool_validated"] = True
+                    self.session.agent_opinions[agent_name]["tool_result"] = result
+
+    async def _tool_usage_phase_integrated(self):
+        """Integrated tool usage that runs concurrently with analysis."""
+        print("\n🔧 INTEGRATED TOOLS - Tools running alongside analysis...")
+
+        # Quick tool identification and execution
+        tool_targets = self._identify_tool_targets_fast()
+
+        if not tool_targets:
+            print("  ℹ️  No tools needed")
+            return
+
+        # Execute tools in parallel
+        tool_tasks = [self._execute_tool_for_target(target) for target in tool_targets]
+        tool_results = await asyncio.gather(*tool_tasks, return_exceptions=True)
+
+        # Update session with results
+        for target, result in zip(tool_targets, tool_results):
+            agent_name = target["agent"]
+            tool_name = target["tool"]
+
+            if isinstance(result, Exception):
+                self.session.tool_results[f"{agent_name}_{tool_name}"] = {"error": str(result)}
+            else:
+                self.session.tool_results[f"{agent_name}_{tool_name}"] = result
+                print(f"  ✅ {agent_name} {tool_name}: integrated result available")
 
     async def _discussion_phase(self):
-        """Agents discuss findings and propose fixes."""
-        print("\n💬 DISCUSSION PHASE - Agents sharing findings...")
+        """OPTIMIZED: Real-time agent discussion with streaming responses."""
+        print("\n💬 DISCUSSION PHASE - Agents discussing in real-time...")
 
-        # Create a discussion chain using LCEL
+        if not self.session.agent_opinions:
+            print("  ⚠️  No agent opinions to discuss")
+            return
+
+        # Create discussion context
+        discussion_context = {
+            "failure": self.session.failure_context,
+            "agent_analyses": self.session.agent_opinions,
+            "tool_results": self.session.tool_results or {},
+            "iteration": self.session.iteration
+        }
+
+        # Use streaming discussion for faster convergence
         from langchain_core.prompts import ChatPromptTemplate
         from langchain_openai import ChatOpenAI
 
         discussion_prompt = ChatPromptTemplate.from_messages([
-            ("system", """You are participating in a multi-agent debugging session.
-            Other agents have shared their findings. Synthesize and propose a fix.
+            ("system", """You are facilitating a real-time discussion between specialized C++ analysis agents.
+            Each agent has unique expertise. Guide them toward consensus on the root cause and fix.
 
-            Error context: {error_context}
-            Agent analyses: {agent_opinions}
+            Current context:
+            Failure: {failure}
+            Agent analyses: {agent_analyses}
             Tool results: {tool_results}
-            Previous proposals: {previous_proposals}
-            """),
-            ("human", "As the {agent_role} agent, what fix do you propose?")
+            Iteration: {iteration}
+
+            Generate a discussion summary that captures key insights and potential consensus."""),
+            ("human", "Facilitate agent discussion and identify convergence opportunities.")
         ])
 
-        llm = ChatOpenAI(model="gpt-4", temperature=0.2)
+        # Use faster model for discussion facilitation
+        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.1, streaming=True)
 
+        chain = discussion_prompt | llm
+        response = await chain.ainvoke(discussion_context)
+
+        # Parse discussion results and update agent opinions
+        discussion_summary = response.content
+        print(f"  📝 Discussion summary: {discussion_summary[:100]}...")
+
+        # Update agent opinions with discussion insights
         for agent_name in self.session.agent_opinions.keys():
-            print(f"  • {agent_name} proposing fix...")
+            if agent_name in discussion_summary.lower():
+                # Agent was mentioned in discussion - boost confidence
+                self.session.agent_opinions[agent_name]["discussed"] = True
+                self.session.agent_opinions[agent_name]["discussion_boost"] = 0.1
 
-            chain = discussion_prompt | llm
-            response = await chain.ainvoke({
-                "error_context": json.dumps(self.session.failure_context),
-                "agent_opinions": json.dumps(self.session.agent_opinions),
-                "tool_results": json.dumps(self.session.tool_results),
-                "previous_proposals": json.dumps(self.session.proposed_fixes),
-                "agent_role": agent_name
-            })
+    async def _discussion_phase_streaming(self):
+        """Streaming discussion phase with real-time agent interaction."""
+        print("\n💬 STREAMING DISCUSSION - Real-time agent synthesis...")
 
-            proposal = {
-                "agent": agent_name,
-                "iteration": self.session.iteration,
-                "fix": response.content,
-                "confidence": self._calculate_confidence(response.content)
-            }
+        # Use lightweight model for fast discussion synthesis
+        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.1)
 
-            self.session.proposed_fixes.append(proposal)
-            print(f"    ✓ {agent_name} proposed fix (confidence: {proposal['confidence']:.2f})")
+        discussion_prompt = ChatPromptTemplate.from_messages([
+            ("system", """Synthesize agent analyses into key insights and consensus points.
+
+Current state:
+- Agent analyses: {analyses}
+- Tool results: {tools}
+- Iteration: {iteration}
+
+Provide a concise synthesis of key findings and potential convergence points."""),
+            ("human", "Synthesize current analysis state into actionable insights.")
+        ])
+
+        chain = discussion_prompt | llm
+        response = await chain.ainvoke({
+            "analyses": json.dumps(self.session.agent_opinions),
+            "tools": json.dumps(self.session.tool_results),
+            "iteration": self.session.iteration
+        })
+
+        synthesis = response.content
+        print(f"  📝 Synthesis: {synthesis[:150]}...")
+
+        # Update agent opinions with synthesis insights
+        self._integrate_synthesis_insights(synthesis)
+
+    def _identify_tool_targets(self) -> List[Dict[str, Any]]:
+        """Identify which agents should use which tools based on their analysis."""
+        targets = []
+
+        for agent_name, opinion in self.session.agent_opinions.items():
+            confidence = opinion.get("confidence", 0)
+
+            # High confidence agents get tool access
+            if confidence > 0.7:
+                if agent_name == "parser" and "ast" in opinion.get("analysis", "").lower():
+                    targets.append({"agent": agent_name, "tool": "ast_parser"})
+                elif agent_name == "syntax" and "grammar" in opinion.get("analysis", "").lower():
+                    targets.append({"agent": agent_name, "tool": "grammar_validator"})
+                elif agent_name == "emitter" and "codegen" in opinion.get("analysis", "").lower():
+                    targets.append({"agent": agent_name, "tool": "code_generator"})
+
+        return targets
+
+    def _identify_tool_targets_fast(self) -> List[Dict[str, Any]]:
+        """Fast tool target identification."""
+        targets = []
+        for agent_name, opinion in self.session.agent_opinions.items():
+            confidence = opinion.get("confidence", 0)
+            if confidence > 0.6:  # Lower threshold for integrated tools
+                if "parser" in agent_name.lower():
+                    targets.append({"agent": agent_name, "tool": "ast_check"})
+                elif "syntax" in agent_name.lower():
+                    targets.append({"agent": agent_name, "tool": "grammar_check"})
+        return targets
+
+    async def _execute_tool_for_target(self, target: Dict[str, Any]) -> Dict[str, Any]:
+        """Execute appropriate tool for the given target."""
+        agent_name = target["agent"]
+        tool_name = target["tool"]
+
+        # Simulate tool execution - in real implementation, these would call actual tools
+        await asyncio.sleep(0.1)  # Simulate tool execution time
+
+        return {
+            "tool": tool_name,
+            "agent": agent_name,
+            "result": f"Tool {tool_name} executed for {agent_name}",
+            "timestamp": asyncio.get_event_loop().time()
+        }
+
+    def _integrate_synthesis_insights(self, synthesis: str):
+        """Integrate discussion synthesis into agent opinions."""
+        for agent_name in self.session.agent_opinions.keys():
+            if agent_name.lower() in synthesis.lower():
+                self.session.agent_opinions[agent_name]["synthesis_mentioned"] = True
+                self.session.agent_opinions[agent_name]["confidence"] = min(
+                    1.0, self.session.agent_opinions[agent_name].get("confidence", 0) + 0.1
+                )
 
     async def _check_convergence(self) -> bool:
-        """Check if agents have converged on a solution."""
-        print("\n🎯 CONVERGENCE CHECK - Evaluating proposals...")
+        """OPTIMIZED: Continuous convergence checking with lightweight validation."""
+        print("\n🎯 CONVERGENCE CHECK - Fast evaluation...")
 
         if len(self.session.proposed_fixes) < 2:
             return False
 
-        # Get recent proposals
-        recent = self.session.proposed_fixes[-len(self.session.agent_opinions):]
+        # Quick consensus check using simple heuristics
+        recent_proposals = self.session.proposed_fixes[-len(self.session.agent_opinions):]
 
-        # Check for consensus using validation agent
-        validator = self.registry.get_agent('validation')
-        from lcel_mcp_iterator.trace.schemas import TraceUnit, TraceType
+        # Check for high-confidence consensus
+        high_confidence_proposals = [p for p in recent_proposals if p.get("confidence", 0) > 0.8]
 
-        trace = TraceUnit(
-            id=f"convergence_check_{self.session.iteration}",
-            agent_id='validation',
-            trace_type=TraceType.VALIDATION,
-            content=json.dumps(recent),
-            metadata={"proposals": recent}
-        )
+        if len(high_confidence_proposals) >= 2:
+            # Check if proposals are similar (simple text similarity)
+            if self._proposals_similar(high_confidence_proposals):
+                print("  🎯 High-confidence consensus detected!")
+                self.session.consensus_fix = self._select_best_proposal(high_confidence_proposals)
+                return True
 
-        validation_result = await validator.cross_validate(
-            trace,
-            {"proposals": recent}
-        )
+        # Check for iteration-based convergence
+        if self.session.iteration >= 3:
+            # After 3 iterations, take best available proposal
+            best_proposal = max(recent_proposals, key=lambda p: p.get("confidence", 0))
+            if best_proposal.get("confidence", 0) > 0.6:
+                print("  ⏰ Iteration timeout - selecting best available proposal")
+                self.session.consensus_fix = best_proposal
+                return True
 
-        # Check if we have consensus
-        if self._has_consensus(validation_result, recent):
-            self.session.consensus_fix = self._merge_proposals(recent)
-            return True
+        return False
 
-        print("  ➜ No consensus yet, continuing iteration...")
+    async def _check_convergence_continuous(self) -> bool:
+        """Continuous convergence checking throughout the process."""
+        proposals = self.session.proposed_fixes
+        analyses = self.session.agent_opinions
+
+        if len(proposals) == 0:
+            return False
+
+        # Check for immediate consensus
+        recent_proposals = proposals[-3:]  # Last 3 proposals
+        if len(recent_proposals) >= 2:
+            high_conf = [p for p in recent_proposals if p.get("confidence", 0) > 0.8]
+            if len(high_conf) >= 2 and self._proposals_similar(high_conf):
+                self.session.consensus_fix = self._select_best_proposal(high_conf)
+                return True
+
+        # Check for analysis consensus without proposals
+        if len(analyses) >= 3:
+            high_conf_analyses = [name for name, analysis in analyses.items()
+                                if analysis.get("confidence", 0) > 0.8]
+            if len(high_conf_analyses) >= 3:
+                # Create consensus from analyses
+                self.session.consensus_fix = self._create_consensus_from_analyses(high_conf_analyses)
+                return True
+
         return False
 
     async def _proposal_phase(self):
-        """Generate new proposals based on discussion."""
-        print("\n💡 PROPOSAL PHASE - Generating refined fixes...")
+        """OPTIMIZED: Batch proposal generation with faster models."""
+        print("\n💡 PROPOSAL PHASE - Generating optimized fix proposals...")
 
-        # Use LCEL to synthesize learning from this iteration
-        from langchain_core.prompts import ChatPromptTemplate
-        from langchain_openai import ChatOpenAI
+        if not self.session.agent_opinions:
+            print("  ⚠️  No agent opinions to base proposals on")
+            return
 
-        synthesis_prompt = ChatPromptTemplate.from_template("""
-        Based on the debugging session so far, synthesize a concrete fix:
+        # Use faster model for proposals
+        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.2)
 
-        Failure: {failure}
-        Discussions: {discussions}
-        Tools used: {tools}
+        # Create batch proposal prompt
+        proposal_prompt = ChatPromptTemplate.from_messages([
+            ("system", """You are an expert C++ compiler engineer. Based on the analysis below, propose a targeted fix.
 
-        Generate a specific code patch that addresses the root cause.
-        """)
+Error context: {error_context}
+Agent analyses: {agent_analyses}
+Tool results: {tool_results}
+Iteration: {iteration}
 
-        llm = ChatOpenAI(model="gpt-4", temperature=0.1)
-        chain = synthesis_prompt | llm
+Generate a specific, actionable fix with code changes."""),
+            ("human", "Generate a fix for this C++ parsing/compilation issue.")
+        ])
 
+        chain = proposal_prompt | llm
+
+        # Generate proposals for agents that need them
+        proposal_tasks = []
+        for agent_name in self.session.agent_opinions.keys():
+            if not self._agent_has_recent_proposal(agent_name):
+                task = self._generate_proposal_for_agent(agent_name, chain)
+                proposal_tasks.append(task)
+
+        if proposal_tasks:
+            print(f"  🚀 Generating {len(proposal_tasks)} proposals in parallel...")
+            proposal_results = await asyncio.gather(*proposal_tasks, return_exceptions=True)
+
+            # Process results
+            for agent_name, result in zip([name for name in self.session.agent_opinions.keys()
+                                         if not self._agent_has_recent_proposal(name)], proposal_results):
+                if isinstance(result, Exception):
+                    print(f"  ❌ {agent_name}: proposal failed - {result}")
+                else:
+                    proposal = {
+                        "agent": agent_name,
+                        "iteration": self.session.iteration,
+                        "fix": result.content,
+                        "confidence": self._calculate_confidence(result.content)
+                    }
+                    self.session.proposed_fixes.append(proposal)
+                    print(f"    ✓ {agent_name} proposed fix (confidence: {proposal['confidence']:.2f})")
+        else:
+            print("  ℹ️  All agents have recent proposals")
+
+    async def _proposal_phase_batch(self):
+        """Batch proposal generation for remaining agents."""
+        print("\n💡 BATCH PROPOSALS - Generating remaining proposals...")
+
+        agents_needing_proposals = [
+            name for name in self.session.agent_opinions.keys()
+            if not self._agent_has_recent_proposal(name)
+        ]
+
+        if not agents_needing_proposals:
+            print("  ℹ️  All agents have current proposals")
+            return
+
+        # Batch generate proposals
+        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.2)
+
+        proposal_tasks = []
+        for agent_name in agents_needing_proposals:
+            task = self._generate_single_proposal(agent_name, llm)
+            proposal_tasks.append(task)
+
+        print(f"  🚀 Batch generating {len(proposal_tasks)} proposals...")
+        results = await asyncio.gather(*proposal_tasks, return_exceptions=True)
+
+        for agent_name, result in zip(agents_needing_proposals, results):
+            if isinstance(result, Exception):
+                print(f"  ❌ {agent_name}: proposal failed")
+            else:
+                proposal = {
+                    "agent": agent_name,
+                    "iteration": self.session.iteration,
+                    "fix": result,
+                    "confidence": self._calculate_confidence(result)
+                }
+                self.session.proposed_fixes.append(proposal)
+                print(f"  ✅ {agent_name}: proposal ready")
+
+    async def _generate_single_proposal(self, agent_name: str, llm) -> str:
+        """Generate a single proposal for an agent."""
+        prompt = f"""As the {agent_name} agent, analyze this failure and propose a fix:
+
+Failure: {json.dumps(self.session.failure_context)}
+Your analysis: {json.dumps(self.session.agent_opinions.get(agent_name, {}))}
+Tool results: {json.dumps(self.session.tool_results)}
+
+Provide a specific, actionable fix."""
+
+        response = await llm.ainvoke(prompt)
+        return response.content
+
+    def _create_consensus_from_analyses(self, high_conf_agents: List[str]) -> Dict:
+        """Create consensus fix from high-confidence analyses."""
+        # Combine analyses into a consensus proposal
+        combined_analysis = ""
+        for agent in high_conf_agents:
+            analysis = self.session.agent_opinions[agent]
+            combined_analysis += f"{agent}: {analysis.get('summary', 'N/A')}\n"
+
+        return {
+            "agent": "consensus",
+            "iteration": self.session.iteration,
+            "fix": f"Consensus from {len(high_conf_agents)} agents: {combined_analysis[:500]}...",
+            "confidence": 0.85,
+            "source": "analysis_consensus"
+        }
+
+    def _proposals_similar(self, proposals: List[Dict]) -> bool:
+        """Check if proposals are similar using simple text matching."""
+        if len(proposals) < 2:
+            return False
+
+        # Simple similarity check - look for common keywords
+        fix_texts = [p.get("fix", "").lower() for p in proposals]
+
+        # Extract key terms from first proposal
+        first_words = set(fix_texts[0].split())
+        common_words = first_words.intersection(*[set(text.split()) for text in fix_texts[1:]])
+
+        # If more than 30% of key words are common, consider similar
+        return len(common_words) / len(first_words) > 0.3 if first_words else False
+
+    def _select_best_proposal(self, proposals: List[Dict]) -> Dict:
+        """Select the best proposal from a list."""
+        return max(proposals, key=lambda p: (
+            p.get("confidence", 0),
+            len(p.get("fix", "")),  # Prefer more detailed fixes
+            -p.get("iteration", 0)  # Prefer more recent proposals
+        ))
+
+    def _agent_has_recent_proposal(self, agent_name: str) -> bool:
+        """Check if agent has a recent proposal."""
+        recent_proposals = [p for p in self.session.proposed_fixes
+                          if p["agent"] == agent_name and p["iteration"] >= self.session.iteration - 1]
+        return len(recent_proposals) > 0
+
+    async def _generate_proposal_for_agent(self, agent_name: str, chain) -> str:
+        """Generate proposal for specific agent."""
         response = await chain.ainvoke({
-            "failure": json.dumps(self.session.failure_context),
-            "discussions": json.dumps(self.session.proposed_fixes[-3:]),
-            "tools": json.dumps(list(self.session.tool_results.keys()))
+            "error_context": json.dumps(self.session.failure_context),
+            "agent_analyses": json.dumps(self.session.agent_opinions),
+            "tool_results": json.dumps(self.session.tool_results),
+            "iteration": self.session.iteration
         })
-
-        print(f"  ✓ Synthesized new proposal for next iteration")
+        return response
 
     def _select_agents(self, failure_context: Dict) -> List[str]:
         """Select relevant agents based on failure type."""

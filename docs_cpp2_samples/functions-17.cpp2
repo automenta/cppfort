@@ -1,1 +1,0 @@
-equals: <T, U> (in a: T, in b: U) -> _ = { return a == b; }

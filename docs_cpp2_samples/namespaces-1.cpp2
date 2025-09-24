@@ -1,9 +1,0 @@
-//  A namespace to put all the names provided by a widget library
-widgetlib: namespace = {
-    widget: type = { /*...*/ }
-    // ... more things ...
-}
-
-main: () = {
-    w: widgetlib::widget = /*...*/;
-}

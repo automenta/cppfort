@@ -1,5 +1,0 @@
-std::ranges::for_each( a, :(x) = std::cout << x );
-
-std::ranges::transform( a, std::back_inserter(b), :(x) = x+1 );
-
-where_is = std::ranges::find_if( b, :(x) = x == waldo$ );

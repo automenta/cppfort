@@ -1,7 +1,0 @@
-//  'BufferSize' is an object defined as a synonym for the value 1'000'000
-BufferSize: i32 == 1'000'000;
-
-main: () = {
-    buf: std::array<std::byte, BufferSize> = ();
-    static_assert( buf.size() == BufferSize );
-}

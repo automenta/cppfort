@@ -1,8 +1,0 @@
-//  A line comment: After //, the entire
-//  rest of the line is part of the comment
-
-/*
-    A stream comment: After /*, everything until the
-    next * / (without a space between) is part of the
-    comment. Note that stream comments do not nest.
- */

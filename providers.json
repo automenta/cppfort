@@ -1,0 +1,25 @@
+{
+  "providers": {
+    "gemini": {
+      "type": "gemini",
+      "api_key_env": "GEMINI_API_KEY",
+      "base_url": "https://generativelanguage.googleapis.com",
+      "models": ["gemini-1.5-pro", "gemini-1.5-flash"],
+      "quota": null
+    },
+    "openrouter": {
+      "type": "openrouter",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "base_url": "https://openrouter.ai/api/v1",
+      "models": ["openai/gpt-4o-mini", "anthropic/claude-3-haiku"],
+      "quota": null
+    },
+    "nvidia": {
+      "type": "nvidia",
+      "api_key_env": "NVIDIA_API_KEY",
+      "base_url": "https://integrate.api.nvidia.com/v1",
+      "models": ["nvidia/llama-3.1-8b-instruct", "nvidia/llama-3.1-70b-instruct"],
+      "quota": null
+    }
+  }
+}

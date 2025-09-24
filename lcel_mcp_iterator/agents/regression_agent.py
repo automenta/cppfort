@@ -11,27 +11,8 @@ import subprocess
 import tempfile
 import difflib
 import os
-import shutil
-from langchain_core.prompts import PromptTemplate
-from langchain_core.output_parsers import JsonOutputParser
-from langchain_openai import ChatOpenAI
-from langchain_core.runnables import RunnablePassthrough, RunnableLambda
-from pydantic import BaseModel, Field
-33from typing import List, Dict, Any, Optional
-import json
-import subprocess
-import tempfile
-import difflib
-import os
-import sys
-from pathlib import Path
 
-# Add trace directory to path
-_trace_dir = Path(__file__).parent.parent / "trace"
-if str(_trace_dir) not in sys.path:
-    sys.path.insert(0, str(_trace_dir))
-
-from ..trace.schemas import TraceUnit, TraceType
+from lcel_mcp_iterator.trace.schemas import TraceUnit, TraceType
 
 class RegressionHypothesis(BaseModel):
     """Structured output for regression hypotheses."""

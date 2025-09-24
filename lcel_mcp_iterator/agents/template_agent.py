@@ -6,13 +6,6 @@ from langchain_openai import ChatOpenAI
 from langchain_core.runnables import RunnablePassthrough, RunnableLambda
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
-import sys
-from pathlib import Path
-
-# Add trace directory to path
-_trace_dir = Path(__file__).parent.parent / "trace"
-if str(_trace_dir) not in sys.path:
-    sys.path.insert(0, str(_trace_dir))
 
 from lcel_mcp_iterator.trace.schemas import TraceUnit
 

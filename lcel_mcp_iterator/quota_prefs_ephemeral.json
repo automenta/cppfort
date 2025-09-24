@@ -1,10 +1,11 @@
 {
-  "timestamp": "2025-09-23T20:52:59.785864",
+  "timestamp": "2025-09-23T21:51:21.371776",
   "cache_ttl": 3600,
-  "total_configs": 7,
+  "total_configs": 8,
   "providers": [
+    "nvidia",
     "openrouter",
-    "vertex_ai"
+    "gemini"
   ],
   "models": [
     "kimi2",
@@ -13,7 +14,8 @@
     "grok4",
     "qwen3max",
     "flash",
-    "gemini25pro"
+    "gemini",
+    "nvidia"
   ],
   "kimi2_rpm": 20,
   "kimi2_provider": "openrouter",
@@ -27,7 +29,10 @@
   "qwen3max_provider": "openrouter",
   "flash_rpm": 60,
   "flash_provider": "openrouter",
-  "gemini25pro_rpm": 0,
-  "gemini25pro_provider": "vertex_ai",
-  "gemini25pro_daily_limit": 10000
+  "gemini_rpm": 15,
+  "gemini_provider": "gemini",
+  "gemini_daily_limit": 1500,
+  "nvidia_rpm": 1000,
+  "nvidia_provider": "nvidia",
+  "nvidia_daily_limit": 50000
 }

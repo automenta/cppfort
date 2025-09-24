@@ -1,6 +1,0 @@
-//  If requested is in the range of values [lo, hi)
-if lo <= requested < hi {
-    // ... do something ...
-}
-
-//  Equivalent result to: (lo ..< hi).contains( requested )

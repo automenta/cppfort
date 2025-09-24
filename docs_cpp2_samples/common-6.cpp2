@@ -1,3 +1,0 @@
-if !vec.empty() {
-    vec.emplace_back( -123.45 );
-}

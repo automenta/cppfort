@@ -1,5 +1,5 @@
 {
-  "updated": 1758565340,
+  "updated": 1758682266,
   "providers": {
     "openai": {
       "name": "openai",
@@ -9,7 +9,7 @@
         "source": "env",
         "env_var": "OPENAI_API_KEY"
       },
-      "last_seen": 1758565340
+      "last_seen": 1758682266
     },
     "huggingface": {
       "name": "huggingface",
@@ -30,6 +30,46 @@
         "path": "/Users/jim/work/cppfort/venv/lib/python3.13/site-packages/langchain/chat_models/azure_openai.py"
       },
       "last_seen": 1758565339
+    },
+    "xai": {
+      "name": "xai",
+      "type": "xai",
+      "quota": null,
+      "meta": {
+        "source": "env",
+        "env_var": "XAI_API_KEY"
+      },
+      "last_seen": 1758682153
+    },
+    "nvidia": {
+      "name": "nvidia",
+      "type": "nvidia",
+      "quota": null,
+      "meta": {
+        "source": "env",
+        "env_var": "NVIDIA_API_KEY"
+      },
+      "last_seen": 1758682153
+    },
+    "openrouter": {
+      "name": "openrouter",
+      "type": "openrouter",
+      "quota": null,
+      "meta": {
+        "source": "env",
+        "env_var": "OPENROUTER_API_KEY"
+      },
+      "last_seen": 1758682153
+    },
+    "gemini": {
+      "name": "gemini",
+      "type": "gemini",
+      "quota": null,
+      "meta": {
+        "source": "env",
+        "env_var": "GEMINI_API_KEY"
+      },
+      "last_seen": 1758682153
     }
   }
 }

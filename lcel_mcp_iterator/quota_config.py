@@ -138,31 +138,56 @@ class QuotaConfigManager:
             os.environ[f"QUOTA_FREE_RPM_{env_prefix}"] = str(config.rpm)
             os.environ[f"{env_prefix}_MODEL_ID"] = config.model_id
 
-        # Special case: Gemini 2.5 Pro (Vertex AI)
+        # Special case: Gemini (Google AI API)
         self._setup_gemini_config()
+
+        # Special case: NVIDIA API
+        self._setup_nvidia_config()
 
         print(f"🎯 Configured {len(self.configs)} quota models")
         return True
 
     def _setup_gemini_config(self):
-        """Setup Gemini 2.5 Pro with Vertex AI quotas"""
+        """Setup Gemini with Google AI API quotas"""
         config = QuotaConfig(
-            model_id="gemini-2.5-pro",
-            endpoint="https://us-central1-aiplatform.googleapis.com/v1/projects/{project}/locations/us-central1/publishers/google/models/gemini-2.5-pro",
-            rpm=0,  # No free RPM
-            daily_limit=10000,  # Free grounding prompts per day
-            provider="vertex_ai",
+            model_id="gemini-1.5-pro",
+            endpoint="https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent",
+            rpm=15,  # Gemini free tier RPM limit
+            daily_limit=1500,  # Daily request limit for free tier
+            provider="gemini",
             last_updated=datetime.now()
         )
 
-        self.configs["gemini25pro"] = config
+        self.configs["gemini"] = config
 
         # Set environment variables
-        os.environ["GEMINI25PRO_ENDPOINT"] = config.endpoint
-        os.environ["QUOTA_FREE_GROUNDING_GEMINI25PRO"] = str(config.daily_limit)
-        os.environ["GEMINI25PRO_MODEL_ID"] = config.model_id
+        os.environ["GEMINI_ENDPOINT"] = config.endpoint
+        os.environ["QUOTA_FREE_RPM_GEMINI"] = str(config.rpm)
+        os.environ["QUOTA_FREE_DAILY_GEMINI"] = str(config.daily_limit)
+        os.environ["GEMINI_MODEL_ID"] = config.model_id
 
-        print("✅ gemini25pro: Vertex AI grounding quotas - 10,000/day")
+        print("✅ gemini: Google AI API quotas - 15 RPM, 1,500/day")
+
+    def _setup_nvidia_config(self):
+        """Setup NVIDIA API with quotas"""
+        config = QuotaConfig(
+            model_id="nvidia/llama-3.1-8b-instruct",
+            endpoint="https://integrate.api.nvidia.com/v1/chat/completions",
+            rpm=1000,  # NVIDIA free tier RPM limit
+            daily_limit=50000,  # Daily token limit
+            provider="nvidia",
+            last_updated=datetime.now()
+        )
+
+        self.configs["nvidia"] = config
+
+        # Set environment variables
+        os.environ["NVIDIA_ENDPOINT"] = config.endpoint
+        os.environ["QUOTA_FREE_RPM_NVIDIA"] = str(config.rpm)
+        os.environ["QUOTA_FREE_DAILY_NVIDIA"] = str(config.daily_limit)
+        os.environ["NVIDIA_MODEL_ID"] = config.model_id
+
+        print("✅ nvidia: NVIDIA API quotas - 1,000 RPM, 50,000/day")
 
     def get_config(self, model_name: str) -> Optional[QuotaConfig]:
         """Get quota configuration for a model"""

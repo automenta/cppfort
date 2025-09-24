@@ -1,8 +1,0 @@
-is_checked_build: bool == SEE_BUILD_FLAG;   // a static (compile-time) predicate
-
-checking_enabled: bool =  /*...*/ ;         // a dynamic (run-time) predicate,
-                                            // could change as the program runs
-
-func: () = {
-    assert<audit, is_checked_build, checking_enabled>( condition );
-}

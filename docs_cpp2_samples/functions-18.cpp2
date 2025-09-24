@@ -1,1 +1,0 @@
-equals: (in a: _, in b: _) -> _ = { return a == b; }

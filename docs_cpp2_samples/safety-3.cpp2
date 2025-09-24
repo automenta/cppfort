@@ -1,7 +1,0 @@
-main: () = {
-    p: *int = cpp1_func();                  // could be initialized to null
-
-    p* = 42;                                // unsafe, therefore run-time checked
-
-    unchecked_dereference(p) = 42;          // ok, explicit "trust me" opt-out
-}

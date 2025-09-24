@@ -11,8 +11,14 @@ import json
 from pathlib import Path
 import asyncio
 
-from lcel.chains import AgentRegistry, cpp2_debug_chain
-from trace.schemas import TraceUnit
+# Ensure repository root is on sys.path so package-absolute imports resolve when
+# running this script directly (not installed as a package).
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from lcel_mcp_iterator.lcel.chains import AgentRegistry, cpp2_debug_chain
+from lcel_mcp_iterator.trace.schemas import TraceUnit
 from tools.provider_manager import ProviderManager  # Quota rotation
 
 class MCPRegressionIterator:

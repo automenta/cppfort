@@ -1,2 +1,0 @@
-//  number's type is deduced, but must match the std::regular concept
-number: _ is std::regular = some_factory_function();

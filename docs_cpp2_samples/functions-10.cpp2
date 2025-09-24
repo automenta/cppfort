@@ -1,6 +1,0 @@
-if vec.ssize() > 100 {
-    do_general_algorithm( container );
-}
-else {
-    do_linear_scan( vec );
-}

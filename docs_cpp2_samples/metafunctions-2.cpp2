@@ -1,4 +1,0 @@
-shape: @interface @print type = {
-    draw   : (this);
-    move_by: (this, dx: double, dy: double);
-}

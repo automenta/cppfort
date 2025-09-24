@@ -1,0 +1,17 @@
+{
+  "analysis_results": {
+    "summary": "Demo analysis - errors identified"
+  },
+  "hypotheses": [
+    "Possible silent deletion",
+    "Missing include"
+  ],
+  "recommendations": [
+    "Add PassthroughNode fallback",
+    "Verify header paths"
+  ],
+  "trace_received": {
+    "trace_id": "t1",
+    "events": []
+  }
+}

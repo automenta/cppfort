@@ -1,6 +1,0 @@
-//  Cpp1 examples, from cppfront's own source code:
-//      address = &(*tokens)[pos + num];
-//      is_void = *(*u)->identifier == "void";
-//  Cpp2 equivalents:
-        address = tokens*[pos + num]&;
-        is_void = u**.identifier* == "void";

@@ -2,7 +2,7 @@
 # One ninja file per directory, wheel-only Python integration
 
 # Variables
-wheel = ../../mcp-lcel-bridge/dist/lcel_mcp_bridge-0.1.0-py3-none-any.whl
+wheel = ../../../mcp-lcel-bridge/dist/lcel_mcp_bridge-0.1.0-py3-none-any.whl
 stage1 = ../transpiler/stage1_transpiler
 python = python3
 
@@ -11,10 +11,10 @@ rule cpp2_cas_process
   command = $python cas_import_handler.py $in $out.cpp2_processed
   description = Process Cpp2 CAS imports and markdown $in
 
-# Rule: Test with Enhanced LCEL Orchestration trap
+# Rule: Test with Enhanced LCEL Orchestration trap - transpile + trap failures
 rule enhanced_lcel_test
-  command = $python enhanced_lcel_orchestration_trap.py $in $out
-  description = Enhanced LCEL orchestration trap test $in
+  command = (../../../build/stage1_transpiler $in.cpp2 -o $in.cpp 2>&1 && g++ $in.cpp -o $in 2>&1 && ./$in > $out 2>&1) || $python enhanced_lcel_orchestration_trap.py $in $out
+  description = Transpile, compile, run $in with LCEL trap on failure
 
 # Rule: Evolution Iterator Trap - The Meta-Story Engine
 rule evolution_iterator
@@ -33,7 +33,7 @@ pool evolution
   depth = 2
 
 # All regression tests with Enhanced LCEL Orchestration trapping
-build mixed-hello.result: enhanced_lcel_test mixed-hello
+build mixed-hello.result: enhanced_lcel_test mixed-hello.cpp2
 build mixed-bounds-check.result: enhanced_lcel_test mixed-bounds-check
 build mixed-template-basic.result: enhanced_lcel_test mixed-template-basic
 build mixed-function-expression.result: enhanced_lcel_test mixed-function-expression

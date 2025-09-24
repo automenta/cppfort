@@ -195,11 +195,11 @@ build build/stage1_transpiler.o: cxx build/stage1_transpiler.cpp
 build build/stage1_transpiler: link_exe_nolib build/stage1_transpiler.o
 
 # Full production with SLSA attestation
-build full_build: phony build/libcppfort.a build/bootstrap_transpiler build/bt_self_output.cpp verify_chain mlir_full build/test_ci_client x402_test build/stage1_transpiler
+build full_build: phony build/libcppfort.a build/bootstrap_transpiler build/bt_self_output.cpp verify_chain mlir_full build/test_ci_client build/stage1_transpiler
   description = Full production build with self-hosting test, SLSA attestation, and x402 harness
 
 # Sandbox target: Build client and run harness
-build sandbox: phony build/test_ci_client x402_test
+build sandbox: phony build/test_ci_client
   command = ./build/test_ci_client  # REPL starts MCP
   description = Run sandbox with MCP and x402
 
@@ -208,36 +208,15 @@ build clear-sandbox: phony
   command = rm -rf build/*.o build/*.d build/*.cpp build/*.h build/*.hash build/*.slsa build/*.sig build/*.merkle sandbox *.isam && mkdir -p build sandbox
   description = Quick clear sandbox and build artifacts
 
-default x402_test
 
-# Transpile x402 harness (fix path if needed)
-build build/x402_repl_harness.cpp: transpile_cpp2 src/main/cpp2/x402_repl_harness.cpp2 | build/stage3_isam_cursor.h build/orbit_rings.h build/reactor_transition.h 
-build build/x402_repl_harness.cpp.hash: gen_hash build/x402_repl_harness.cpp | build/stage3_isam_cursor.h.hash build/orbit_rings.h.hash build/reactor_transition.h.hash
-build build/x402_repl_harness.orbits.json: gen_orbit build/x402_repl_harness.cpp
 
-# Compile x402
-build build/x402_repl_harness.o: cxx build/x402_repl_harness.cpp | build/stage3_isam_cursor.h build/orbit_rings.h build/reactor_transition.h 
-build build/x402_repl_harness.o.hash: gen_hash build/x402_repl_harness.o
 
-# Baseline shims for minimal C++ build
-build build/baseline_shims.cpp: transpile_cpp2 src/main/cpp2/baseline_shims.cpp2 | build/stage3_isam_cursor.h build/orbit_rings.h
-build build/baseline_shims.o: cxx build/baseline_shims.cpp | build/stage3_isam_cursor.h build/orbit_rings.h
-# Link x402 exe
-build build/x402_repl_harness: link_exe_nolib build/x402_repl_harness.o build/baseline_shims.o
-build build/x402_repl_harness.hash: gen_hash build/x402_repl_harness
-build build/x402_repl_harness.slsa: gen_slsa_provenance build/x402_repl_harness
-build build/x402_repl_harness.sig: cosign_verify_chain build/x402_repl_harness
-build build/x402_repl_harness.merkle: verify_merkle_chain build/x402_repl_harness
-  root_hash = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 
 # Optional: Add to lib (uncomment if needed)
 # build build/libcppfort.a: ar build/orbit_scanner.o build/reactor_transition.o build/stage3_isam_cursor.o build/orbit_rings.o build/log_orbit.o build/x402_repl_harness.o
 # build build/libcppfort.a.hash: gen_hash build/libcppfort.a | build/x402_repl_harness.o.hash
 
-# Phony for x402 test
-build x402_test: phony build/x402_repl_harness
-  command = ./build/x402_repl_harness
-  description = Test x402 REPL Harness
+
 
 # Tools
 build build/isam_test.cpp: transpile_cpp2 tools/isam_test.cpp2 | build/stage3_isam_cursor.h

@@ -5,6 +5,7 @@ import sys
 import json
 from pathlib import Path
 import asyncio
+import warnings
 
 # Add lcel_mcp_iterator to path - assume it's installed alongside or in repo
 _repo_root = Path(__file__).resolve().parents[2]
@@ -24,6 +25,13 @@ except ImportError as e:
     _import_error = str(e)
 
 def main():
+    # Quiet noisy urllib3 warning when Python is built with LibreSSL (CI/macOS)
+    try:
+        from urllib3.exceptions import NotOpenSSLWarning
+        warnings.filterwarnings("ignore", category=NotOpenSSLWarning)
+    except Exception:
+        pass
+
     """Main implementation - same as original lcel_mcp_bridge.py"""
     if _import_error:
         print(json.dumps({'error': f'LCEL modules not available: {_import_error}'}), flush=True)
