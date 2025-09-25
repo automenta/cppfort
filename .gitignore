@@ -1,34 +1,14 @@
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.Python
-env/
-venv/
-pip-selfcheck.json
-
-# C++
-*.o
-*.out
-*.exe
-*.so
-*.a
-*.dSYM/
+# Dependencies
+/node_modules
 
 # Build artifacts
-*.hash
-.target/
+/dist
+/build
 
-# Logs and temporary files
-*.log
-tmp/
-tmp.*
-build/
-dist/
-.ninja_log
-test_crash.dSYM/
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
 
-# OS-specific
+# Misc
 .DS_Store
-Thumbs.db

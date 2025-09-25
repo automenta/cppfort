@@ -1,0 +1,22 @@
+{
+  "name": "lcel-regression-harness-js",
+  "version": "1.0.0",
+  "description": "A Node.js-based regression harness using LangChain.js",
+  "main": "run_regressions.js",
+  "type": "module",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "lcel",
+    "regression",
+    "langchain"
+  ],
+  "author": "Jules",
+  "license": "MIT",
+  "dependencies": {
+    "@huggingface/transformers": "^3.7.3",
+    "@langchain/openai": "^0.6.13",
+    "langchain": "^0.3.34"
+  }
+}

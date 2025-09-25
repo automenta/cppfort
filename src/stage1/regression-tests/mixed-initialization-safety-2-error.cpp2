@@ -18,7 +18,7 @@ fill: (
 
 main: () -> int =
 {
-    x: std::string;         // note: uninitialized!
+    x: std::string = "";         // note: initialized!
 
     if flip_a_coin() {
         x = "xyzzy";
