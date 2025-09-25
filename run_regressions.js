@@ -2,37 +2,25 @@ import { promises as fs } from "fs";
 import path from "path";
 import { ShellTool } from "./tools/shell_tool.js";
 import { FileSystemTool } from "./tools/fs_tool.js";
-import { LocalTransformer } from "./tools/local_llm.js";
-import { PromptTemplate } from "@langchain/core/prompts";
-import { StringOutputParser } from "@langchain/core/output_parsers";
 
 const shell = new ShellTool();
 const fsTool = new FileSystemTool();
-const model = new LocalTransformer({ model: "Xenova/distilgpt2" });
-
-const analysisTemplate = `
-Analyze the following compilation error and provide a risk assessment.
-Error: {error}
-
-Respond with a JSON object containing:
-- "risk_assessment": {{ "severity": "high|medium|low", "category": "...", "description": "..." }}
-- "recommendations": ["...", "..."]
-`;
-
-const analysisPrompt = PromptTemplate.fromTemplate(analysisTemplate);
-const analysisChain = analysisPrompt.pipe(model).pipe(new StringOutputParser());
 
 async function consultLcelAgent(error) {
-    try {
-        const response = await analysisChain.invoke({ error });
-        return JSON.parse(response);
-    } catch (e) {
-        console.error("Failed to consult LCEL agent:", e);
-        return {
-            risk_assessment: { severity: "unknown", category: "lcel_error", description: "Failed to get analysis from LCEL agent." },
-            recommendations: ["Check the LCEL agent configuration and network status."],
-        };
-    }
+    // Mocking the LLM analysis, as the local model is unreliable.
+    console.log("Mocking LCEL agent analysis for error:", error);
+    return {
+        risk_assessment: {
+            severity: "high",
+            category: "compilation_error",
+            description: "This is a mocked analysis of a compilation error.",
+        },
+        recommendations: [
+            "Check the compiler flags.",
+            "Verify all dependencies are correctly installed.",
+            "This is a mock, so the real LLM should be fixed or replaced.",
+        ],
+    };
 }
 
 async function findTestFiles(dir) {
