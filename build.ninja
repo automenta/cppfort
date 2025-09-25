@@ -78,7 +78,7 @@ build build/stage3_isam_cursor.h.hash: gen_hash build/stage3_isam_cursor.h
 
 # Python module rules for autonomous_agents (phony for non-compiled)
 rule phony_python_module
-  command = @echo "Python module $in ready"
+  command = echo "Python module $in ready"
   description = Phony: Python module $in
 
 # Hash for Python files (follow .target/ hierarchy)
@@ -96,7 +96,7 @@ build .target/tests/test_specialization_detector.py.hash: gen_hash autonomous_ag
 
 # Run specialization test
 rule run_specialization_test
-  command = PYTHONPATH=. python autonomous_agents/tests/test_specialization_detector.py
+  command = PYTHONPATH=autonomous_agents python autonomous_agents/tests/test_specialization_detector.py
   description = Run specialization detector test
 
 build test_specialization: run_specialization_test | .target/tests/test_specialization_detector.py.hash
@@ -107,13 +107,13 @@ build test_specialization: run_specialization_test | .target/tests/test_speciali
 build build/regional_isolation.h: transpile_cpp2 src/main/cpp2/stage1/parts/regional_isolation/regional_isolation.cpp2
 build build/pattern_guards.h: transpile_cpp2 src/main/cpp2/stage1/parts/regional_isolation/pattern_guards.cpp2
 
-# Compile regional isolation tool
-rule compile_regional_isolation
-  command = g++ $cxxflags -DREGIONAL_ISOLATION_CLI -o $out src/main/cpp2/stage1/parts/regional_isolation/regional_isolation_cli.cpp
-  description = Compile regional isolation CLI tool
+# Compile regional isolation tool (disabled – SDK not available)
+# rule compile_regional_isolation
+#   command = g++ $cxxflags -DREGIONAL_ISOLATION_CLI -o $out src/main/cpp2/stage1/parts/regional_isolation/regional_isolation_cli.cpp
+#   description = Compile regional isolation CLI tool
 
-build build/regional_isolation_tool: compile_regional_isolation | build/regional_isolation.h build/pattern_guards.h
+# build build/regional_isolation_tool: compile_regional_isolation | build/regional_isolation.h build/pattern_guards.h
 
 # Overall phony for autonomous_agents specialization system
-build autonomous_agents_specialization_system: phony_python_module autonomous_agents/specialization_detector_module build/regional_isolation_tool
+build autonomous_agents_specialization_system: phony_python_module autonomous_agents/specialization_detector_module
   description = Build complete autonomous_agents specialization system with regional isolation

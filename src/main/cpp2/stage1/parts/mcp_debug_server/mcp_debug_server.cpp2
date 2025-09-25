@@ -436,8 +436,13 @@ std::string run_build_command(const std::vector<std::string>& cmd, const std::st
         return "{\"status\": \"success\", \"output\": \"" + stdout_str + "\"}";
     }
 
-    // Error: create trace JSON
-    nlohmann::json trace = {
+    // Determine if this is a Ninja‑driven compilation error
+    bool is_ninja_cmd = cmd_str.find("ninja") != std::string::npos;
+
+    // Error handling – only generate detailed trace for Ninja commands
+    if (exit_code != 0 && is_ninja_cmd) {
+        // Error: create trace JSON
+        nlohmann::json trace = {
         {"trace_id", generate_uuid()},
         {"session_id", get_current_session_id()},
         {"agent_id", "build_tool"},

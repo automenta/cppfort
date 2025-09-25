@@ -1,0 +1,4 @@
+# Configuration for Variant B (experimental)
+mode: orchestrator
+debug: true
+temperature: 0.8

@@ -6,10 +6,21 @@ import json
 from pathlib import Path
 from typing import Optional
 
-from .orchestrator import MCPIteratorOrchestrator
+from .mcp.orchestrator import MCPIteratorOrchestrator
 from .config.settings import get_settings, reload_settings
 from .config.logging import setup_logging
-from .mcp.session import SessionStatus
+from .mcp.session import MCPSession
+
+# Minimal placeholder for session status used in the CLI.
+# The full implementation lives elsewhere; this enum provides the
+# required attributes for basic operation of the script.
+from enum import Enum
+
+class SessionStatus(Enum):
+    """Simple session status enumeration for CLI compatibility."""
+    ACTIVE = "active"
+    COMPLETED = "completed"
+    FAILED = "failed"
 
 
 class LCELMCPIteratorCLI:
@@ -23,7 +34,17 @@ class LCELMCPIteratorCLI:
     async def cmd_run(self, args) -> int:
         """Run build iteration on target."""
         try:
-            self.orchestrator = MCPIteratorOrchestrator(self.settings)
+            # Create a session for the orchestrator.
+            # The original code passed the settings object, which lacks the required
+            # attributes (e.g., trace_collector). We instantiate a minimal MCPSession
+            # with a placeholder session ID. The cpp2_mode flag is derived from settings
+            # if present; otherwise it defaults to False.
+            from .mcp.session import MCPSession
+            session = MCPSession(
+                session_id="cli_session",
+                cpp2_mode=getattr(self.settings, "cpp2_mode", False)
+            )
+            self.orchestrator = MCPIteratorOrchestrator(session)
 
             # Start orchestrator in background
             orchestrator_task = asyncio.create_task(self.orchestrator.start())
@@ -71,7 +92,7 @@ class LCELMCPIteratorCLI:
             return 130
         except Exception as e:
             print(f"💥 Fatal error: {e}")
-            self.logger.error("CLI run command failed", error=str(e))
+            self.logger.error("CLI run command failed: %s", e)
             return 1
         finally:
             if self.orchestrator:
@@ -187,6 +208,25 @@ class LCELMCPIteratorCLI:
 
         except Exception as e:
             print(f"💥 Provider management failed: {e}")
+            return 1
+
+    async def cmd_agent_demo(self, args) -> int:
+        """Run a minimal agent demo using the Harmony shim."""
+        from .lcel.chains import harmony_cpp2_debug
+        # Dummy trace object with required attributes
+        from types import SimpleNamespace
+        dummy_trace = SimpleNamespace(
+            metadata={},
+            source_code="int main() { return 0; }",
+            trace_summary="Demo trace for agents"
+        )
+        try:
+            result = await harmony_cpp2_debug(dummy_trace)
+            print("🚀 Agent demo result:")
+            print(result)
+            return 0
+        except Exception as e:
+            print(f"❌ Agent demo failed: {e}")
             return 1
 
     async def cmd_health(self, args) -> int:
@@ -308,6 +348,8 @@ Examples:
 
     # Health command
     health_parser = subparsers.add_parser("health", help="Perform health check")
+    # Agent demo command - runs a simple agent sequence to showcase functionality
+    subparsers.add_parser("agent-demo", help="Run a minimal agent demonstration")
 
     # Config command
     config_parser = subparsers.add_parser("config", help="Configuration management")
@@ -337,6 +379,7 @@ async def main():
         "providers": cli.cmd_providers,
         "health": cli.cmd_health,
         "config": cli.cmd_config,
+        "agent-demo": cli.cmd_agent_demo,
     }
 
     handler = command_map.get(args.command)

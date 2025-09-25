@@ -10,6 +10,8 @@ from pathlib import Path
 
 # Import agents using absolute imports - fixed
 import os
+import openai_harmony as harmony
+import subprocess
 import importlib.util
 
 def import_agent(agent_name: str):
@@ -35,7 +37,12 @@ class AgentRegistry:
     """Comprehensive registry for specialized Cpp2 analysis agents."""
     def __init__(self):
         self.agents: Dict[str, Any] = {}
-        self.llm = ChatOpenAI(model="grok-4-fast", temperature=0.1)
+        self.llm = ChatOpenAI(
+            model="openai/gpt-oss-120b",
+            openai_api_base="https://openrouter.ai/api/v1",
+            openai_api_key=os.getenv("OPENROUTER_API_KEY"),
+            temperature=0.1
+        )
         self._register_agents()
 
     def _register_agents(self):
@@ -117,19 +124,47 @@ class AgentRegistry:
         return sequences.get(problem_type, sequences["general"])
 
 # Basic LCEL chains for general use
-def create_build_analysis_chain(llm_model: str = "grok-4-fast"):
+
+# Meta-prompting registry extending AgentRegistry
+class MetaPromptRegistry(AgentRegistry):
+    """Registry with meta‑prompting capabilities for dynamic prompt generation."""
+    def __init__(self):
+        super().__init__()
+        # Use the same LLM for meta‑prompting
+        self.meta_llm = self.llm
+
+    async def generate_optimal_prompt(self, task: str, context: dict, history: str = "") -> str:
+        """Generate a context‑aware prompt using a meta‑prompt."""
+        meta_prompt = ChatPromptTemplate.from_template(
+                    '''Task: {task}
+        Cpp2 Context: {context}
+        Previous Results: {history}
+        Generate the most effective prompt for this specific cpp2 debugging scenario.
+        Consider: error patterns, AST structure, template complexity, namespace issues.
+        '''
+                )
+        return await (meta_prompt | self.meta_llm | StrOutputParser()).ainvoke({
+            "task": task,
+            "context": context,
+            "history": history,
+        })
+def create_build_analysis_chain(llm_model: str = "openai/gpt-oss-120b"):
     """Create chain for build analysis."""
     prompt = ChatPromptTemplate.from_template(
         "Analyze build output: {build_log}\nProvide strategy: {strategy_prompt}"
     )
     chain = (
         prompt
-        | ChatOpenAI(model=llm_model)
+        | ChatOpenAI(
+            model=llm_model,
+            openai_api_base="https://openrouter.ai/api/v1",
+            openai_api_key=os.getenv("OPENROUTER_API_KEY")
+        )
         | StrOutputParser()
     )
     return chain
 
-def create_conversation_chain(llm_model: str = "grok-4-fast"):
+def create_conversation_chain(llm_model: str = "openai/gpt-oss-120b"):
     """Create conversation chain for LLM turns."""
     prompt = PromptTemplate(
         template="""Previous conversation: {history}
@@ -140,19 +175,198 @@ Respond as {agent_role}: {user_input}""",
     chain = (
         {"history": RunnablePassthrough(), "trace_summary": RunnablePassthrough(), "agent_role": RunnablePassthrough(), "user_input": RunnablePassthrough()}
         | prompt
-        | ChatOpenAI(model=llm_model)
+        | ChatOpenAI(
+            model=llm_model,
+            openai_api_base="https://openrouter.ai/api/v1",
+            openai_api_key=os.getenv("OPENROUTER_API_KEY")
+        )
         | StrOutputParser()
     )
     return chain
 
 # Integration with registry
-registry = AgentRegistry()
+registry = MetaPromptRegistry()
+
+# ----------------------------------------------------------------------
+# Ninja Build Error Capture & LLM Analysis
+
+import asyncio
+
+async def analyze_ninja_build(build_dir: str, meta_registry: MetaPromptRegistry) -> str:
+    """
+    Run ``ninja`` in the specified ``build_dir`` and, on failure,
+    feed the compiler error output to the meta‑prompting registry to obtain
+    an LLM‑generated analysis.
+
+    Returns a human‑readable string containing either the success message
+    or the LLM analysis of the compile errors.
+    """
+    # Execute Ninja, capturing stdout/stderr
+    proc = subprocess.run(
+        ["ninja", "-C", build_dir],
+        capture_output=True,
+        text=True,
+    )
+
+    # If the build succeeded, simply report success
+    if proc.returncode == 0:
+        return "✅ Ninja build completed successfully."
+
+    # Build failed – prepare context for meta‑prompting
+    error_output = proc.stderr or proc.stdout
+    task_desc = "Analyze Ninja compile errors and suggest remediation"
+    context = {
+        "build_directory": build_dir,
+        "error_output": error_output,
+    }
+
+    # Generate a dynamic prompt using the MetaPromptRegistry
+    dynamic_prompt = await meta_registry.generate_optimal_prompt(
+        task=task_desc,
+        context=context,
+        history="",  # No prior history for this simple case
+    )
+
+    # Use the same LLM configuration as the rest of the system
+    analysis_chain = (
+        ChatPromptTemplate.from_template("{prompt}")
+        | ChatOpenAI(
+            model="openai/gpt-oss-120b",
+            openai_api_base="https://openrouter.ai/api/v1",
+            openai_api_key=os.getenv("OPENROUTER_API_KEY"),
+            temperature=0.1,
+        )
+        | StrOutputParser()
+    )
+
+    # Invoke the chain with the generated prompt
+    analysis = await analysis_chain.ainvoke({"prompt": dynamic_prompt})
+
+    # Return the LLM's analysis prefixed with a clear marker
+    return f"🚨 Ninja build failed. LLM analysis:\n\n{analysis}"
+
+
+def run_ninja_and_analyze(build_dir: str) -> str:
+    """
+    Synchronous convenience wrapper around :func:`analyze_ninja_build`.
+
+    Example:
+        result = run_ninja_and_analyze("./build")
+        print(result)
+    """
+    return asyncio.run(analyze_ninja_build(build_dir, registry))
+# ----------------------------------------------------------------------
+import subprocess
+from typing import Optional
+
+async def analyze_ninja_build(build_dir: str, meta_registry: MetaPromptRegistry) -> str:
+    """
+    Run ``ninja`` in the specified ``build_dir`` and, on failure,
+    feed the compiler error output to the meta‑prompting registry to obtain
+    an LLM‑generated analysis.
+
+    Returns a human‑readable string containing either the success message
+    or the LLM analysis of the compile errors.
+    """
+    # Execute Ninja, capturing stdout/stderr
+    proc = subprocess.run(
+        ["ninja", "-C", build_dir],
+        capture_output=True,
+        text=True,
+    )
+
+    # If the build succeeded, simply report success
+    if proc.returncode == 0:
+        return "✅ Ninja build completed successfully."
+
+    # Build failed – prepare context for meta‑prompting
+    error_output = proc.stderr or proc.stdout
+    task_desc = "Analyze Ninja compile errors and suggest remediation"
+    context = {
+        "build_directory": build_dir,
+        "error_output": error_output,
+    }
+
+    # Generate a dynamic prompt using the MetaPromptRegistry
+    dynamic_prompt = await meta_registry.generate_optimal_prompt(
+        task=task_desc,
+        context=context,
+        history="",  # No prior history for this simple case
+    )
+
+    # Use the same LLM configuration as the rest of the system
+    analysis_chain = (
+        ChatPromptTemplate.from_template("{prompt}")
+        | ChatOpenAI(
+            model="openai/gpt-oss-120b",
+            openai_api_base="https://openrouter.ai/api/v1",
+            openai_api_key=os.getenv("OPENROUTER_API_KEY"),
+            temperature=0.1,
+        )
+        | StrOutputParser()
+    )
+
+    # Invoke the chain with the generated prompt
+    analysis = await analysis_chain.ainvoke({"prompt": dynamic_prompt})
+
+    # Return the LLM's analysis prefixed with a clear marker
+    return f"🚨 Ninja build failed. LLM analysis:\n\n{analysis}"
 
 async def cpp2_debug_chain(trace: TraceUnit, sequence: List[str] = None) -> Dict[str, Any]:
     """Chain for Cpp2 debugging using comprehensive agent sequence."""
     if sequence is None:
         sequence = registry.get_optimal_sequence("comprehensive")
     return await registry.sequence_agents(sequence, trace)
+
+# ----------------------------------------------------------------------
+# Harmony-based orchestration for dynamic agent selection
+# ----------------------------------------------------------------------
+from ..openai_harmony_shim import Pipeline, Context
+
+async def harmony_cpp2_debug(trace: TraceUnit) -> Dict[str, Any]:
+    """
+    Dynamically select and run agents using Harmony based on a meta-prompt.
+
+    Steps:
+    1. Generate a meta-prompt that suggests an optimal agent sequence.
+    2. Parse the returned comma-separated list of agent names.
+    3. Build a Harmony ``Pipeline`` with the selected agents.
+    4. Execute the pipeline in parallel, aggregating results into a Context.
+    5. Return the aggregated Context as a plain dict.
+    """
+    # 1. Ask the meta-prompt registry for a suggested sequence
+    meta_prompt = await registry.generate_optimal_prompt(
+        task="Select agents for cpp2 debugging",
+        context={"trace_summary": str(trace)},
+    )
+    # 2. Parse the response (expecting a comma‑separated list)
+    selected_agents = [name.strip() for name in meta_prompt.split(",") if name.strip()]
+
+    # 3. Resolve agent callables from the registry
+    steps = []
+    for name in selected_agents:
+        agent = registry.get_agent(name)
+        if agent and hasattr(agent, "run"):
+            # Assume each agent implements an async ``run`` method accepting a Context
+            steps.append(agent.run)
+        elif agent:
+            # Fallback: if the agent is callable directly (e.g., async function)
+            steps.append(agent)
+
+    if not steps:
+        # Fallback to the default comprehensive sequence if meta‑prompt fails
+        steps = [
+            registry.get_agent(name).run
+            for name in registry.get_optimal_sequence("comprehensive")
+            if registry.get_agent(name) and hasattr(registry.get_agent(name), "run")
+        ]
+
+    # Build and execute the Harmony pipeline
+    pipeline = Pipeline(steps=steps, parallel=True, retry_on_failure=True)
+    result_context: Context = await pipeline.run(Context(trace=trace))
+
+    # Return a plain dict for downstream consumption
+    return dict(result_context)
 
 # Example usage
 if __name__ == "__main__":

@@ -33,6 +33,10 @@ from collections import defaultdict, deque, Counter
 import importlib.util
 import re
 
+# Ensure the directory containing regression-test modules is importable
+import pathlib
+sys.path.append(str(pathlib.Path(__file__).parent))
+
 # Integration availability checks
 LCEL_DISCOVERY_AVAILABLE = True
 FLEXIBLE_REGISTRY_AVAILABLE = True

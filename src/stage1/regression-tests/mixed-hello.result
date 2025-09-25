@@ -1,8 +1,0 @@
-{
-  "test_file": "mixed-hello.cpp2",
-  "transpiler": "../../../src/main/cpp/stage0/build/stage0_transpiler",
-  "exit_code": 0,
-  "stdout": "Stub transpiler running successfully\n",
-  "stderr": "",
-  "success": true
-}

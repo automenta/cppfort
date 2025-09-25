@@ -620,6 +620,8 @@ def main():
     parser = argparse.ArgumentParser(description="Cppfort Regression Harness")
     parser.add_argument("--dir", default="regression-tests", help="Test directory")
     parser.add_argument("--filter", help="Glob filter for tests")
+    parser.add_argument("--repeat", type=int, default=1, help="Number of times to repeat the full regression suite (default: 1)")
+    parser.add_argument("--retry", type=int, default=0, help="Number of retry attempts per failing test (default: 0)")
     parser.add_argument("files", nargs="*", help="Specific test files (for Ninja integration)")
     args = parser.parse_args()
     
@@ -633,21 +635,48 @@ def main():
             test_files = [f for f in test_files if args.filter in f]
         test_files = [Path(f) for f in test_files]
     
-    results = []
-    for tf in test_files:
-        result = run_regression_test(tf)
-        results.append(result)
-        print(f"{result['outcome']}: {result['file']}")
+    # Outer repeat loop for full suite
+    all_results = []
+    for repeat_idx in range(args.repeat):
+        if args.repeat > 1:
+            print(f"\n=== Regression Run {repeat_idx + 1}/{args.repeat} ===")
+        # Use same test_files for each repeat
+        results = []
+        for tf in test_files:
+            attempt = 0
+            while True:
+                result = run_regression_test(tf)
+                results.append(result)
+                print(f"{result['outcome']}: {result['file']}")
+                if result['outcome'] == 'PASS' or attempt >= args.retry:
+                    break
+                else:
+                    attempt += 1
+                    print(f"↻ Retry {attempt}/{args.retry} for {tf.name}")
+        # Append this iteration's results to overall list
+        all_results.extend(results)
+
+        # Summary for this run
+        passes = sum(1 for r in results if r['outcome'] == 'PASS')
+        xpasses = sum(1 for r in results if r['outcome'] == 'XPASS')
+        fails = sum(1 for r in results if r['outcome'] == 'FAIL')
+        xfails = sum(1 for r in results if r['outcome'] == 'XFAIL')
+        print(f"\nRun {repeat_idx + 1} Summary: PASS={passes}, XPASS={xpasses}, FAIL={fails}, XFAIL={xfails}")
+
+    # Overall Summary
+    total_pass = sum(1 for r in all_results if r['outcome'] == 'PASS')
+    total_xpass = sum(1 for r in all_results if r['outcome'] == 'XPASS')
+    total_fail = sum(1 for r in all_results if r['outcome'] == 'FAIL')
+    total_xfail = sum(1 for r in all_results if r['outcome'] == 'XFAIL')
+    print(f"\nOverall Summary: PASS={total_pass}, XPASS={total_xpass}, FAIL={total_fail}, XFAIL={total_xfail}")
     
-    # Summary
-    passes = sum(1 for r in results if r['outcome'] == 'PASS')
-    xpasses = sum(1 for r in results if r['outcome'] == 'XPASS')
-    fails = sum(1 for r in results if r['outcome'] == 'FAIL')
-    xfails = sum(1 for r in results if r['outcome'] == 'XFAIL')
-    
-    print(f"\nSummary: PASS={passes}, XPASS={xpasses}, FAIL={fails}, XFAIL={xfails}")
-    if fails or xpasses:
+    if total_fail or total_xpass:
         sys.exit(1)
 
 if __name__ == "__main__":
+    # Support repeat functionality: execute the suite multiple times if requested
+    args_repeat = None
+    # The main function now accepts repeat argument internally
+    # We'll invoke main() directly; it handles repeat internally
+    # To avoid double parsing of arguments, we simply call main()
     main()

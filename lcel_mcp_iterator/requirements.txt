@@ -39,3 +39,13 @@ ninja>=1.11.0  # External dependency
 # nvidia-ml-py>=12.0.0  # For NVIDIA NIM
 # anthropic>=0.8.0      # Direct Anthropic SDK
 # openai>=1.10.0        # Direct OpenAI SDK
+
+# Harmony library for orchestration
+# NOTE: PyPI has an unrelated package named "harmony" (a programming-language
+# project). This project expects OpenAI's Harmony (rendering/parsing for the
+# harmony response format). The authoritative PyPI package is `openai-harmony`.
+# Use the OpenAI package to avoid installing the wrong project. If you need the
+# Rust-backed version for performance parity, build from source (see README
+# or https://github.com/openai/harmony) and use `maturin develop` to install.
+openai-harmony>=0.0.4
+openai_harmony

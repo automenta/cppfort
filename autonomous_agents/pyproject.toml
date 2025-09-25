@@ -7,13 +7,12 @@ name = "autonomous_agents"
 version = "0.1.0"
 description = "Agent specialization emerging from usage patterns"
 authors = [{name = "cppfort project", email = "noreply@example.com"}]
-license = {text = "MIT"}
+license = "AGPL-3.0-or-later"
 readme = "README.md"
 requires-python = ">=3.8"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
@@ -24,6 +23,7 @@ classifiers = [
 
 [project.scripts]
 agent-specialization = "autonomous_agents.specialization.test_runner:main"
+lcel-lathe = "autonomous_agents.lcel_lathe:run_lcel_lathe"
 
 [project.optional-dependencies]
 test = [
@@ -36,4 +36,4 @@ where = ["."]
 include = ["autonomous_agents*"]
 
 [tool.setuptools.package-data]
-"autonomous_agents" = ["*.json", "data/*"]
+"autonomous_agents" = ["*.json", "data/*", "tools/*"]

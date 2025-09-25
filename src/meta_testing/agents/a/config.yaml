@@ -1,0 +1,4 @@
+# Configuration for Variant A (baseline)
+mode: orchestrator
+debug: false
+temperature: 0.7

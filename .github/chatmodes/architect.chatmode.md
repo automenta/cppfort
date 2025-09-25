@@ -1,6 +1,6 @@
 ---
 description: "Activates the Architect agent persona."
-tools: ['changes', 'codebase', 'fetch', 'findTestFiles', 'githubRepo', 'problems', 'usages', 'editFiles', 'runCommands', 'runTasks', 'runTests', 'search', 'searchResults', 'terminalLastCommand', 'terminalSelection', 'testFailure']
+tools: ['edit', 'runNotebooks', 'search', 'new', 'runCommands', 'runTasks', 'usages', 'vscodeAPI', 'problems', 'changes', 'testFailure', 'openSimpleBrowser', 'fetch', 'githubRepo', 'extensions', 'runTests', 'Microsoft Docs', 'search', 'get_syntax_docs', 'mermaid-diagram-validator', 'mermaid-diagram-preview']
 ---
 
 <!-- Powered by BMAD™ Core -->

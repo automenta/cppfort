@@ -97,7 +97,7 @@ class Parser {
     bool match_punct(const std::string& p) { return match(TokenKind::Punct, p); }
 
     std::unique_ptr<ASTNode> parse_decl() {
-        MCP_FRAME("parse_decl", curr().text);
+        MCP_FRAME("parse_decl", curr().text, 0);
         MCP_TRACE("Current token: '" + curr().text + "' kind: " + std::to_string(static_cast<int>(curr().kind)));
         size_t l = curr().line, c = curr().column;
         MCP_TRACE("Checking namespace");

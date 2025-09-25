@@ -1,0 +1,91 @@
+#include <string>
+#include <vector>
+#include <unordered_set>
+#include <iostream>
+#include <sstream>
+
+namespace stage1::ast {
+
+AliasDecl: struct = {
+    name: std::string   // Missing semicolon to simulate error
+    type: std::string;
+    line: std::size_t = 0;
+};
+
+std::unordered_set<std::string> builtin_types = {
+    "i8", "i16", "i32", "i64",
+    "u8", "u16", "u32", "u64",
+    "ushort", "uint", "ulong", "longlong", "ulonglong", "longdouble"
+};
+
+parse_alias: (tokens: std::vector<syntax::Token> const&, i: std::size_t&) -> std::unique_ptr<AliasDecl> = {
+    if (*i >= tokens.size() || tokens[*i].kind != syntax::TokenKind::Identifier) {
+        return nullptr;
+    }
+
+    alias: std::unique_ptr<AliasDecl> = std::make_unique<AliasDecl>();
+    alias->name = tokens[*i].text;
+    alias->line = tokens[*i].line;
+    ++(*i);
+
+    if (*i < tokens.size() && tokens[*i].text == ":") {
+        ++(*i);
+        if (*i < tokens.size() && tokens[*i].text == "type") {
+            ++(*i);
+        }
+        if (*i < tokens.size() && tokens[*i].text == "==") {
+            ++(*i);
+            if (*i < tokens.size() && tokens[*i].kind == syntax::TokenKind::Identifier) {
+                alias->type = tokens[*i].text;
+                ++(*i);
+            }
+        }
+    }
+
+    return alias;
+};
+
+inject_headers: (aliases: std::vector<std::unique_ptr<AliasDecl>> const&) -> std::string = {
+    needs_cstdint: bool = false;
+    for (const auto& alias : aliases) {
+        if (builtin_types.count(alias->type)) {
+            needs_cstdint = true;
+            break;
+        }
+    }
+
+    if (needs_cstdint) {
+        return "#include <cstdint>\n";
+    }
+    return "";
+};
+
+// Test
+test_alias_inject: () -> bool = {
+    aliases: std::vector<std::unique_ptr<stage1::ast::AliasDecl>> = {};
+    alias1: std::unique_ptr<stage1::ast::AliasDecl> = std::make_unique<stage1::ast::AliasDecl>();
+    alias1->name = "MyInt";
+    alias1->type = "i32";
+    aliases.push_back(std::move(alias1));
+
+    alias2: std::unique_ptr<stage1::ast::AliasDecl> = std::make_unique<stage1::ast::AliasDecl>();
+    alias2->name = "MyFloat";
+    alias2->type = "float";  // No injection
+    aliases.push_back(std::move(alias2));
+
+    headers := inject_headers(aliases);
+    if (headers.find("#include <cstdint>") == std::string::npos) {
+        return false;
+    }
+
+    return true;
+};
+
+main: (argc: int, argv: char**) -> int = {
+    if (!test_alias_inject()) {
+        std::cerr << "Alias injection test failed\n";
+        return 1;
+    }
+    std::cout << "Alias injection test passed\n";
+    return 0;
+}
