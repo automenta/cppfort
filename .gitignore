@@ -1,68 +1,34 @@
-# Build artifacts
-target/
-.target/
-.local/
-build/
-*.o
-*.gcm
-*.pcm
-*.a
-*.so
-*.dylib
-
-# Generated files - NO C++ (dogfooding cpp2)
-*.cpp
-*.cxx
-*.cc
-*.C
-*.CPP
-*.c++
-*.cp
-
-# Executables
-simple_test
-mlir_demo
-hrm_demo
-cas_cli
-comprehensive_orbit_test
-cas_tests
-cppfort_orbits_presence_test
-
-# Binary data
-*.bin
-isam_model.bin
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-.DS_Store
-
-# Temporary files
-tmp_*
-temp_*
-*.tmp
-*.bak
-
-# Old structure (to be removed)
-modules/
-include/
-tests/target
-.ninja_log
-# BMAD (local only)
-# BMAD (local only)
-
-litter
-mcp-lcel-bridge/node_modules/
-..bfg-report/
-# BMAD (local only)
-*/__pycache__
-.kilocode
-*.pyc
+# Python
 __pycache__/
-*.egg-info/
-build_transcript.txt
-regression_log.txt
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+pip-selfcheck.json
+
+# C++
+*.o
+*.out
+*.exe
+*.so
+*.a
+*.dSYM/
+
+# Build artifacts
+*.hash
+.target/
+
+# Logs and temporary files
+*.log
+tmp/
+tmp.*
+build/
+dist/
 .ninja_log
+test_crash.dSYM/
+
+# OS-specific
+.DS_Store
+Thumbs.db

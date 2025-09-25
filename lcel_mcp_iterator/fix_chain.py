@@ -28,7 +28,7 @@ def apply_fix_to_transpiler(error_data):
     chain = create_fix_chain()
 
     # Get the actual error
-    with open('/Users/jim/work/cppfort/src/stage1/regression-tests/mixed-inspect-templates.cpp2', 'r') as f:
+    with open('src/stage1/regression-tests/mixed-inspect-templates.cpp2', 'r') as f:
         code_context = f.read()
 
     # Generate fix
@@ -47,7 +47,7 @@ def apply_fix_to_transpiler(error_data):
         """
 
         # Save the fix
-        with open('/Users/jim/work/cppfort/build/applied_fixes.json', 'a') as f:
+        with open('build/applied_fixes.json', 'a') as f:
             json.dump({
                 'error': 'template_struct',
                 'fix': fix,

@@ -58,7 +58,6 @@ int main(int argc, char** argv) {
     std::string content((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
 
     // Very small, safe "transformation": wrap with a header comment so output is a valid C++ file
-int broken = 0; // placeholder: intentional syntax error removed
     std::string out;
     out += "// Transpiled (stub) from Cpp2 by stage0 transpiler\n";
     out += "// Source: "; out += in_file; out += "\n\n";

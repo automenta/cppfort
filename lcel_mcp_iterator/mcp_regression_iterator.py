@@ -22,7 +22,7 @@ from lcel_mcp_iterator.trace.schemas import TraceUnit
 from tools.provider_manager import ProviderManager  # Quota rotation
 
 class MCPRegressionIterator:
-    def __init__(self, workspace_root: str = "/Users/jim/work/cppfort"):
+    def __init__(self, workspace_root: str = "."):
         self.workspace_root = Path(workspace_root)
         self.registry = AgentRegistry()
         self.quota_manager = ProviderManager()  # For agent LLM rotation

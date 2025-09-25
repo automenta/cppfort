@@ -54,25 +54,20 @@ class RegionalIsolationBridge:
         self._ensure_cpp_tool_built()
 
     def _ensure_cpp_tool_built(self) -> bool:
-        """Ensure the C++ regional isolation tool is built."""
+        """
+        Ensure the C++ regional isolation tool is built.
+
+        NOTE: The C++ tool is disabled in the main build.ninja file as of 2025-09
+        because of a missing SDK. This function is modified to reflect that the
+        tool is not available, preventing it from trying to recursively call ninja.
+        The calling functions already handle the tool's absence gracefully.
+        """
         if self.regional_executable.exists():
             return True
 
-        try:
-            # Build the regional isolation tool using ninja
-            result = subprocess.run([
-                "ninja", "-f", "build.ninja", "regional_isolation_tool"
-            ], capture_output=True, text=True, cwd=".")
-
-            if result.returncode == 0:
-                return True
-            else:
-                print(f"Failed to build regional isolation tool: {result.stderr}")
-                return False
-
-        except subprocess.CalledProcessError as e:
-            print(f"Error building regional isolation tool: {e}")
-            return False
+        # Do not attempt to build, as the 'regional_isolation_tool' target is
+        # known to be disabled in the build configuration.
+        return False
 
     def validate_regional_boundaries(self, file_path: str,
                                    max_complexity: int = 150) -> HookResult:
