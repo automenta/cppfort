@@ -1,67 +1,69 @@
-# CppFort Architecture
+# System Architecture: The Evolutionary Bootstrap
 
-This document outlines the architectural approach for the CppFort transpiler system. It serves as the guiding architectural blueprint for transpiler development, testing infrastructure, and continuous improvement capabilities.
+This document describes the core architecture of Project Harmony, a system designed to evolve a language transpiler from a minimal seed into a fully self-hosting compiler. The architecture is not based on a traditional, monolithic design process but on a reactive, evolutionary loop that uses AI to guide its growth.
 
-## Existing Project Analysis
+## Core Concept: The Evolutionary Loop
 
-### Current Project State
+The central idea is to "grow" a compiler rather than build it. We start with a transpiler that is intentionally incomplete and guaranteed to fail. We then use a powerful AI-driven reactive engine to analyze those failures and generate intelligent fixes. By repeatedly failing, learning, and adapting, the transpiler evolves its capabilities until it is powerful enough to compile itself.
 
-- **Primary Purpose:** C++ transpiler (cppfront) for converting Cpp2 syntax to standard C++
-- **Current Tech Stack:** C++, Cpp2, extensive regression testing infrastructure, emerging MCP integration
-- **Architecture Style:** Transpiler with pattern-based parsing and error detection
-- **Deployment Method:** Command-line tool with build system integration
+This process is called the **"MCP Iterator"**—not because it is a simple loop, but because it iteratively drives the evolution of the system via the **Model Context Protocol (MCP)**.
 
-### Available Documentation
+## The Three-Stage Bootstrap Process
 
-- Comprehensive Cpp2 language documentation (expressions, functions, declarations, types, safety)
-- Integration guides and welcome documentation
-- Story-driven development documentation with MCP integration plans
-- Regression test suite with 100+ test cases
+The evolution happens across three distinct stages:
 
-### Identified Constraints
+### Stage 0: The Seed
+-   **What it is:** A minimal, hand-written C++ program.
+-   **Its Purpose:** Its one and only job is to be *just capable enough* to parse and build a very basic version of the Stage 1 transpiler from its `cpp2` source code. It does not need to be a complete or robust `cpp2` transpiler itself.
 
-- Must maintain existing transpiler API compatibility
-- Extensive regression test suite must continue to pass
-- Pattern-based error detection system is already in place
-- MCP server integration framework is partially implemented
+### Stage 1: The Organism
+-   **What it is:** The "real" `cpp2` transpiler, written entirely in the `cpp2` language.
+-   **Its Purpose:** This is the component that evolves. Initially, it is built by the Stage 0 stub. It will then attempt to transpile more complex `cpp2` code, including its own source code. These attempts will frequently fail, which is the intended behavior that fuels the evolutionary loop.
 
-## Change Log
+### Stage 2: Self-Hosting (The Goal)
+-   **What it is:** The successful end-state.
+-   **Its Definition:** Self-hosting is achieved when the Stage 1 transpiler, written in `cpp2`, becomes powerful enough to successfully compile its own source code into valid, working C++. At this point, the Stage 0 stub is no longer needed, and the transpiler has become self-sufficient.
 
-| Change | Date | Version | Description | Author |
-|--------|------|---------|-------------|--------|
-| Initial Architecture | 2025-09-22 | v1.0 | CppFort transpiler architecture definition | CppFort Team |
+## The Architecture of the Loop
 
-## Stage1 Modularization (Verification Integration)
+The evolutionary process is a continuous cycle. Here is a step-by-step breakdown:
 
-Context:
-The recent Sprint Change Proposal (see docs/changes/sprint-change-proposal-20250923.md:1) requires adding explicit verification integration for Stage1 so that Stage1 artifacts can provide "real evidence" (ci harness run + JSON deltas) before downstream stories proceed.
+```
+                                      +---------------------------------+
+                                      | 4. Analyze Failure &            |
+                                      |    Generate Intelligent Variants|
+                                      |    (LCEL Reactive Engine)       |
+                                      +-----------------+---------------+
+                                                        |
+                                                        | (MCP: mutate)
+                                                        v
++-----------------------------+       +-----------------+---------------+
+| 2. Transpilation Fails      +-----> | 3. Capture Failure Context      |
+|    (Expected Behavior)      |       |    (Error, AST, Tokens)         |
++-----------------------------+       +---------------------------------+
+          ^                                           |
+          |                                           | (MCP: capture)
+          |                                           v
++-----------------------------+       +-----------------+---------------+
+| 1. Stage1 Transpiler        |       | 5. Test Variants in Parallel    |
+|    attempts to compile      <-------+    (Keep the first success)     |
+|    a .cpp2 source file      |       +---------------------------------+
++-----------------------------+
+          ^
+          | (Apply successful fix)
+          |
++-----------------------------+
+| 6. Evolve Transpiler        |
+|    (Stage1 source is updated) |
++-----------------------------+
 
-Required changes (high level):
+```
 
-- Add a formal "harness integration" responsibility to the Stage1 Modularization section:
-  - Ensure each Stage1 part that produces build/test artifacts exposes a ninja subtarget to invoke the verification harness.
-  - Introduce a top-level `parts/verification/` module that provides `ci_test_harness.sh` (or equivalent) and a `build.ninja` target `verify-stage1` which:
-    - Runs stage0 forward pass where required.
-    - Invokes the `ci_test_harness.sh` script to run the regression harness and emit `build/regression_results.json`.
-    - Records pass/fail totals and JSON deltas used by the QA gate.
-- Add guidance for where verification artifacts live:
-  - `build/test-results/` for harness output
-  - `build/regression_results.json` for summarized deltas (QA consumes this)
-- Define gating rules:
-  - Story-level gating: any Stage1 story that changes parsing/lexer/emitter must include a passing `verify-stage1` run (or a created task in the story that ensures the run completes and evidence is uploaded).
-  - CI integration: ninja target `verify-stage1` must be invocable from the Stage1 parts ninja hierarchy and call the existing modular `build.ninja` rules rather than invoking compilers directly.
-- Minimal implementation notes:
-  - Prefer composing existing ninja rules (add a `parts/verification/build.ninja` that depends on relevant part targets).
-  - `ci_test_harness.sh` should be added under `scripts/` or `src/main/cpp/` per repo conventions; reference to location must be added to PRD.
-  - QA/SM/PO handoff: reference sprint change proposal for acceptance criteria (docs/changes/sprint-change-proposal-20250923.md:1).
+1.  **Attempt:** The current version of the Stage 1 transpiler tries to compile a `cpp2` source file.
+2.  **Failure:** The compilation fails, producing an error.
+3.  **Capture (MCP):** The system captures the complete context of the failure—the error message, the partial Abstract Syntax Tree (AST), the token stream, etc.—and packages it into a JSON message using the Model Context Protocol (MCP).
+4.  **Analyze & Vary (LCEL Reactor):** The MCP failure message is sent to the reactive engine. This engine, built with LCEL, uses a state-of-the-art LLM to analyze the failure. Based on its deep understanding of C++, parsing theory, and the `cpp2` language specification, it generates a set of *intelligent variations*—potential fixes for the Stage 1 transpiler's source code. These are not random mutations.
+5.  **Test & Succeed:** The system tests these variations in parallel. The first variation that resolves the compilation error is considered a success.
+6.  **Evolve:** The successful variation is permanently applied to the Stage 1 transpiler's `cpp2` source code. The loop then begins again from Step 1 with a slightly more capable transpiler.
 
-Impact and timeline:
-
-- Low disruption to code structure; adds orchestration targets and a small harness script.
-- Target completion: 2025-09-30 (per sprint proposal) to unblock 001.002.
-- Responsibility: Architect to update docs and ninja wiring; Dev to implement harness script and ninja target; QA to verify outputs and update gate.
-
-Notes:
-
-- Do not alter part internals unless necessary for harness outputs.
-- Keep verification steps deterministic and log-rich to support QA reproducibility and trace diffs.
+Over thousands of these cycles, the transpiler's ability to handle the `cpp2` language grows until it can fully compile itself. The reactive engine also learns from successful and failed patterns, optimizing its own fix-generation strategies over time.
